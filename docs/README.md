@@ -5,6 +5,7 @@ Persistent project knowledge. If behaviour changes, the doc describing it change
 | Folder | Contains | Changes when |
 |---|---|---|
 | [`progress.md`](progress.md) | Current phase, active story, done/next, blockers | Every story |
+| [`product/`](product/) | Production readiness assessment, requirements gap backlog, delivery roadmap and client demo, blocker resolution guide, INPDP processing inventory, competitive gap for flights and hotels | Readiness is re-assessed or the roadmap is re-forecast |
 | [`requirements/`](requirements/) | Product scope, non-functional requirements, glossary, open business questions | Scope or requirements change; questions answered |
 | [`architecture/`](architecture/) | System overview, booking and payment lifecycles, provider integration, security, observability | Design changes (and major ones need an ADR) |
 | [`adr/`](adr/) | Architecture Decision Records | A significant decision is made or superseded |

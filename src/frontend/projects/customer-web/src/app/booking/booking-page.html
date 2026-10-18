@@ -141,7 +141,7 @@
             @case ('Open') {
               <p>
                 You asked to cancel this booking on
-                {{ state.order.cancellationRequest!.requestedAt.slice(0, 10) }}. Our team is
+                {{ instantDate(state.order.cancellationRequest!.requestedAt) }}. Our team is
                 handling it with the {{ supplier() }}; your booking stays as it is until we email
                 you.
               </p>

@@ -96,16 +96,20 @@
               <div class="slice">
                 <div class="slice-head">
                   <h3 class="slice-label">{{ sliceLabel(sliceIndex) }}</h3>
-                  <span class="flight-no">
+                  <div class="flight-no">
                     <span class="carrier-code" aria-hidden="true">{{
                       first(slice).marketingCarrier
                     }}</span>
-                    <span class="visually-hidden">Flight</span>
-                    {{ flightNumbers(slice) }}
-                    @if (operatedBy(slice)) {
-                      · {{ operatedBy(slice) }}
-                    }
-                  </span>
+                    <ul class="meta-list">
+                      <li>
+                        <span class="visually-hidden">Flight</span>
+                        {{ flightNumbers(slice) }}
+                      </li>
+                      @if (operatedBy(slice)) {
+                        <li>{{ operatedBy(slice) }}</li>
+                      }
+                    </ul>
+                  </div>
                 </div>
                 <div class="timeline">
                   <p class="point">

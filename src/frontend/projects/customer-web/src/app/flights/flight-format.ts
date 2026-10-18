@@ -32,6 +32,16 @@ export function localDate(localDateTime: string, locale = displayLocale): string
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+/**
+ * An instant from the API ("2026-10-04T08:00:00+00:00", e.g. when an order was made) → "4 October 2026": the
+ * calendar date in the customer's own time zone, unlike `localDate`, which keeps an airport's.
+ */
+export function instantDate(instant: string, locale = displayLocale): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(
+    new Date(instant),
+  );
+}
+
 /** Flying time from the API's minutes: 475 → "7h 55m", 60 → "1h", 45 → "45m". */
 export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);

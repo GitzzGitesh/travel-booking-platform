@@ -8,6 +8,18 @@ _Last updated: 2026-10-09 (Phase 3 complete with mock providers; Phase 4: identi
 >
 > **2026-12-20, dependency fix:** `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 (it came in transitively at 10.0.2) for GHSA-jhxf-6qff-p2jg (CVE-2026-128145, a .NET denial of service), which failed every backend build with NU1903. The same advisory covers the .NET runtime up to 10.0.15: hosts must run on runtime 10.0.16 or later.
 
+> **Production readiness assessment (2026-10-11):** see [`product/ota-production-readiness-assessment.md`](product/ota-production-readiness-assessment.md), with its [gap backlog](product/ota-requirements-gap-backlog.md) and [delivery roadmap](product/ota-delivery-roadmap.md).
+> - It raises four architecture reviews, for decision before the next integration work:
+>   - a Tunisian payment gateway instead of Stripe;
+>   - Amadeus Enterprise instead of Self-Service;
+>   - capture after ticketing;
+>   - the hosting location and the INPDP data-transfer authorisation.
+> - Pilot forecast: likely July–August 2027, for one developer, subject to external contracts.
+> - **2026-10-12:** the client is a licensed, IATA-accredited agency (seller, merchant of record and ticketing party); it is obtaining the Amadeus and payment APIs. Hosting and INPDP steps, and every blocker with its unblocking steps: [`product/ota-blocker-resolution-guide.md`](product/ota-blocker-resolution-guide.md), with a draft [INPDP processing inventory](product/inpdp-processing-inventory.md).
+> - **2026-10-18:** [competitive gap for flights and hotels](product/competitive-gap-flights-hotels.md) against a large OTA (MakeMyTrip), unconfirmed until a manual walkthrough, with a six-step UI and API plan. **ADR 0034:** REA is used only on our own builds (bundle, network and screenshot checks), never on a third party or on production.
+>   - First bundle check (production builds of both apps): no secret-shaped strings, no hosts other than `js.stripe.com` (customer-web only), and no admin paths in customer-web. The `development-sign-in` paths ship as unused code behind the `DEVELOPMENT_BUILD` token; the Api maps them only in Development. A possible follow-up is to tree-shake them out of production builds.
+>   - **Step 1 (clean-up and trips), 2026-10-18:** the search page's three highlight cards became one line; typed " · " separators in the flight number and hotel selection became `.meta-list`; My trips shows each trip as its itinerary (route codes or hotel, local dates, "Booked" date) with Upcoming and Past tabs; the cancellation request date is in en-GB. customer-web unit tests 88/88. E2E runs in CI now that the `System.Security.Cryptography.Pkcs` pin (#94) is on `main`. The client-facing launch action guide and INPDP processing inventory (`product/client-*`, Markdown with PDF and Word copies) were added in the same PR.
+
 **Q1 answered 2026-09-25: we are merchant of record for flights (Option A).** **Q8 answered 2026-09-26: customers sign in before booking (no guest checkout).** **Q6 answered 2026-09-27: Amadeus is the first production flight supplier (ADR 0019), not yet credentialed or verified.** Hotels (Q1), markets (Q2), currencies and FX (Q5), retention (Q9), fraud (Q10), refund thresholds (Q11) and group or child-only bookings (Q13) stay open. **ADR 0005 was accepted for flights**, since its Q1 gate is now met. **ADR 0006 stays Proposed**: accepting it also fixes the payment provider (Stripe), which depends on Q2 and Q5.
 
 ### Phase 3: plan

@@ -122,46 +122,14 @@ h1 {
   padding-block: var(--space-8) var(--space-8);
 }
 
-/* What booking here means: three plain statements under hairlines, not a row of icon cards. */
-.highlights h2 {
-  margin-block-end: var(--space-5);
-  font-size: var(--text-2xl);
-}
-
-.highlights ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--space-5) var(--space-6);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.highlights li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  gap: var(--space-1) var(--space-3);
-  padding: var(--space-4) 0 0;
-  border: 0;
+/* What booking here means: one quiet line under a hairline. */
+.assurance {
+  max-width: 75ch;
+  padding-block-start: var(--space-4);
   border-block-start: 2px solid var(--color-ink);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
 }
 
-.highlights .icon {
-  grid-row: span 2;
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--color-accent-text);
-}
-
-.highlights h3 {
-  font-size: var(--text-lg);
-}
-
-.highlights p,
+.assurance,
 .search-summary {
   color: var(--color-muted);
 }

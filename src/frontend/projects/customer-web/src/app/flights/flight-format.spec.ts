@@ -1,5 +1,12 @@
 import type { FlightFareResponse } from '@travel-booking/api-client';
-import { fareSummary, formatDuration, formatMoney, localDate, localTime } from './flight-format';
+import {
+  fareSummary,
+  formatDuration,
+  formatMoney,
+  instantDate,
+  localDate,
+  localTime,
+} from './flight-format';
 
 describe('flight formatting', () => {
   it('formats money from the string amount without float rounding', () => {
@@ -19,6 +26,10 @@ describe('flight formatting', () => {
   it('shows local airport times without any time-zone conversion', () => {
     expect(localTime('2027-02-14T23:55:00')).toBe('23:55');
     expect(localDate('2027-02-14T23:55:00', 'en-GB')).toBe('Sun 14 Feb');
+  });
+
+  it('formats an instant as a British English date', () => {
+    expect(instantDate('2026-10-04T08:00:00+00:00')).toBe('4 October 2026');
   });
 
   it('formats flying time in hours and minutes', () => {

@@ -254,11 +254,13 @@
                   @case ('saved') {
                     <div class="sel-main">
                       <h3 id="selection-heading" tabindex="-1" #selectionHeading>Your selection</h3>
-                      <p class="sel-route">
-                        {{ chosen.selection.property.name }} ·
-                        {{ shortDate(chosen.selection.checkIn) }} –
-                        {{ shortDate(chosen.selection.checkOut) }}
-                      </p>
+                      <ul class="meta-list sel-route">
+                        <li>{{ chosen.selection.property.name }}</li>
+                        <li>
+                          {{ shortDate(chosen.selection.checkIn) }} –
+                          {{ shortDate(chosen.selection.checkOut) }}
+                        </li>
+                      </ul>
                       <p class="sel-room">{{ agreedRoom(chosen.selection) }}</p>
                       <p>
                         {{
