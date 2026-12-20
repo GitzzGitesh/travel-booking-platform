@@ -57,9 +57,8 @@ describe('TripsPage', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Reference REFA');
-    expect(element.querySelector('li.trip a')?.textContent).toContain(
-      'Hotel stay booked on 2026-10-04',
-    );
+    expect(element.querySelector('li.trip a')?.textContent?.trim()).toBe('Hotel stay');
+    expect(element.textContent).toContain('Booked 4 October 2026');
 
     element.querySelector<HTMLButtonElement>('button')!.click();
     await vi.advanceTimersByTimeAsync(0);
@@ -71,8 +70,79 @@ describe('TripsPage', () => {
 
     expect(element.querySelectorAll('li.trip').length).toBe(2);
     expect(element.textContent).toContain('Expired: nothing was charged');
-    expect(element.querySelectorAll('li.trip a')[1].textContent).toContain('Flight booked on');
+    expect(element.querySelectorAll('li.trip a')[1].textContent?.trim()).toBe('Flight');
     expect(element.querySelector('button')).toBeNull(); // the last page
+  });
+
+  it('sets each trip as its itinerary and splits upcoming from past trips', async () => {
+    vi.setSystemTime(new Date('2026-10-18T10:00:00Z'));
+    const segment = (origin: string, destination: string, departs: string, arrives: string) => ({
+      origin,
+      destination,
+      departureLocal: departs,
+      arrivalLocal: arrives,
+      flightNumber: 'ZZ101',
+      marketingCarrier: 'ZZ',
+      originTimeZone: null,
+      destinationTimeZone: null,
+    });
+    const roundTrip = order('R', 'Confirmed');
+    roundTrip.items[0] = {
+      ...roundTrip.items[0],
+      flight: {
+        adults: 1,
+        children: 0,
+        infants: 0,
+        cabin: 'Economy',
+        legs: [
+          { segments: [segment('LHR', 'JFK', '2027-02-14T07:05:00', '2027-02-14T10:00:00')] },
+          { segments: [segment('JFK', 'LHR', '2027-02-21T19:00:00', '2027-02-22T07:00:00')] },
+        ],
+      },
+    } as (typeof roundTrip.items)[0];
+    const pastStay = order('H', 'Confirmed', 'Hotel');
+    pastStay.items[0] = {
+      ...pastStay.items[0],
+      hotel: {
+        hotel: 'Harbour View Hotel',
+        address: '1 Quay Street',
+        checkIn: '2026-09-01',
+        checkOut: '2026-09-04',
+        nights: 3,
+        room: 'Double room',
+        board: 'RoomOnly',
+      },
+    } as (typeof pastStay.items)[0];
+
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TripsPage);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne((r) => r.url === '/api/v1/orders')
+      .flush({ orders: [roundTrip, pastStay], nextCursor: null });
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const trips = () => [...element.querySelectorAll('li.trip')];
+
+    expect(trips().length).toBe(1);
+    const title = trips()[0].querySelector('a')!;
+    expect([...title.querySelectorAll('.codes')].map((c) => c.textContent)).toEqual(['LHR', 'JFK']);
+    expect(title.querySelector('.visually-hidden')?.textContent).toBe(' to '); // read as "LHR to JFK"
+    expect(trips()[0].textContent).toContain('Sun 14 Feb – Sun 21 Feb');
+    expect(trips()[0].textContent).toContain('Return');
+
+    element.querySelector<HTMLInputElement>('input[name="when"][value="past"]')!.click();
+    fixture.detectChanges();
+    expect(trips().length).toBe(1);
+    expect(trips()[0].querySelector('a')?.textContent?.trim()).toBe('Harbour View Hotel');
+    expect(trips()[0].textContent).toContain('Tue 1 Sept – Fri 4 Sept');
   });
 
   // BUG-003: signing out (from the header) takes the customer's trips off the screen at once.

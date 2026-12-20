@@ -191,34 +191,11 @@
 @let current = state();
 <div class="page content">
   @if (current.kind === 'idle') {
-    <section class="highlights" aria-labelledby="highlights-heading">
-      <h2 id="highlights-heading">Book with confidence</h2>
-      <ul>
-        <li class="card">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
-            <path d="m9 12 2 2 4-4" />
-          </svg>
-          <h3>Fares checked before you pay</h3>
-          <p>We confirm the price with the airline again before any payment is taken.</p>
-        </li>
-        <li class="card">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7v5l3 2" />
-          </svg>
-          <h3>Local times, always</h3>
-          <p>Departure and arrival times are shown in each airport’s local time.</p>
-        </li>
-        <li class="card">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 3h12v18l-6-4-6 4z" />
-          </svg>
-          <h3>Your pick is saved</h3>
-          <p>Choose a flight and we keep your selection until the fare’s offer ends.</p>
-        </li>
-      </ul>
-    </section>
+    <!-- What booking here means, said once and quietly (design brief: no row of icon cards). -->
+    <p class="assurance">
+      We check every fare with the airline again before you pay, show each airport’s local time, and
+      keep your pick until the fare’s offer ends.
+    </p>
   } @else {
     <section
       class="outcome"

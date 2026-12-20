@@ -48,7 +48,7 @@ import {
 } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
-import { formatMoney, localDate, localTime } from '../flights/flight-format';
+import { formatMoney, instantDate, localDate, localTime } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
 import { orderStatusLabel } from './order-status';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
@@ -107,6 +107,7 @@ export class BookingPage {
   private readonly destroyed = signal(false);
   protected readonly session = inject(CustomerSession);
   protected readonly formatMoney = formatMoney;
+  protected readonly instantDate = instantDate;
   protected readonly statusLabel = orderStatusLabel;
 
   protected readonly orderId = inject(ActivatedRoute).snapshot.paramMap.get('orderId') ?? '';
