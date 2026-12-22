@@ -22,7 +22,10 @@ public sealed class OrderTests
         [OrderItemStatus.ManualReview] = [OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation],
         [OrderItemStatus.Confirmed] = [OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation, OrderItemStatus.ManualReview],
         [OrderItemStatus.Failed] = [OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation, OrderItemStatus.ManualReview],
-        [OrderItemStatus.Cancelled] = [OrderItemStatus.Confirmed], // ADR 0027: cancelled at the supplier after confirmation
+        [OrderItemStatus.Cancelled] = [OrderItemStatus.Confirmed, OrderItemStatus.Fulfilled], // ADR 0027: cancelled at the supplier after confirmation
+        [OrderItemStatus.Ticketing] = [OrderItemStatus.Confirmed], // ADR 0036
+        [OrderItemStatus.Fulfilled] = [OrderItemStatus.Confirmed, OrderItemStatus.Ticketing],
+        [OrderItemStatus.FulfilmentFailed] = [OrderItemStatus.Ticketing],
     };
 
     [Fact]
@@ -263,6 +266,9 @@ public sealed class OrderTests
         OrderItemStatus.Confirmed => order.Confirm(item, "mock", "ABC234", _system),
         OrderItemStatus.Failed => order.Fail(item, "Rejected", _system),
         OrderItemStatus.Cancelled => order.CancelConfirmed(item, "DESK-1", _system),
+        OrderItemStatus.Ticketing => order.StartTicketing(item, _system),
+        OrderItemStatus.Fulfilled => order.Fulfil(item, ["9990000000001"], _system),
+        OrderItemStatus.FulfilmentFailed => order.FailFulfilment(item, "Not issued", _system),
         _ => throw new ArgumentOutOfRangeException(nameof(to)),
     };
 
@@ -283,14 +289,18 @@ public sealed class OrderTests
         }
 
         order.StartBooking("auth-1", _system).IsSuccess.ShouldBeTrue();
-        if (status is OrderItemStatus.Cancelled)
-        {
-            Apply(order, item, OrderItemStatus.Confirmed).IsSuccess.ShouldBeTrue();
-        }
 
-        if (status is not OrderItemStatus.Booking)
+        // The legal path to each status after Booking (ADR 0027, ADR 0036).
+        OrderItemStatus[] path = status switch
         {
-            Apply(order, item, status).IsSuccess.ShouldBeTrue();
+            OrderItemStatus.Booking => [],
+            OrderItemStatus.Cancelled or OrderItemStatus.Ticketing or OrderItemStatus.Fulfilled => [OrderItemStatus.Confirmed, status],
+            OrderItemStatus.FulfilmentFailed => [OrderItemStatus.Confirmed, OrderItemStatus.Ticketing, status],
+            _ => [status],
+        };
+        foreach (var step in path)
+        {
+            Apply(order, item, step).IsSuccess.ShouldBeTrue();
         }
 
         return order;

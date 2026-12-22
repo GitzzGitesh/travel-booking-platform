@@ -31,10 +31,13 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
 
     public string Id => ProviderId;
 
-    // What the mock actually does: deterministic search, revalidation and booking by our reference; nothing after booking.
+    // What the mock actually does: deterministic search, revalidation, booking, ticketing and cancellation by our reference.
     public FlightProviderCapabilities Capabilities { get; } = new(
         AdapterStage.Mock,
-        [ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking],
+        [
+            ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking,
+            ProviderOperation.IssueTickets, ProviderOperation.CancelBooking,
+        ],
         new Dictionary<FlightCapability, CapabilityDeclaration>
         {
             [FlightCapability.Search] = new(CapabilitySupport.Supported),
@@ -51,11 +54,11 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             [FlightCapability.BookingLookupByOwnReference] = new(CapabilitySupport.Supported),
             [FlightCapability.BookingLookupBySupplierReference] = new(CapabilitySupport.Unsupported),
             [FlightCapability.IdempotentBookingByOwnReference] = new(CapabilitySupport.Supported),
-            [FlightCapability.Cancellation] = new(CapabilitySupport.Unsupported),
+            [FlightCapability.Cancellation] = new(CapabilitySupport.Supported, "Unticketed: cancelled; ticketed the same UTC day: voided; later: refunded (amount not stated)"),
             [FlightCapability.Refunds] = new(CapabilitySupport.Unsupported),
             [FlightCapability.Exchanges] = new(CapabilitySupport.Unsupported),
             [FlightCapability.ScheduleChangeNotifications] = new(CapabilitySupport.Unsupported),
-            [FlightCapability.Ticketing] = new(CapabilitySupport.Unsupported),
+            [FlightCapability.Ticketing] = new(CapabilitySupport.Supported, "Issued on request, within 24 hours of booking"),
             [FlightCapability.Ancillaries] = new(CapabilitySupport.Unsupported),
             [FlightCapability.SeatSelection] = new(CapabilitySupport.Unsupported),
             [FlightCapability.RequestedCurrency] = new(CapabilitySupport.Unsupported, "Always prices in TND (the development display currency)"),
@@ -104,7 +107,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         // Idempotent by our reference, as a supplier with client-reference support is: never a second booking.
         if (_bookings.TryGetValue(details.ClientReference.Value, out var existing))
         {
-            return Task.FromResult(Result<FlightBookingConfirmation, ProviderError>.Success(existing));
+            return Task.FromResult(Result<FlightBookingConfirmation, ProviderError>.Success(existing.Confirmation));
         }
 
         var current = Reprice(details.Offer, out var criteria);
@@ -123,19 +126,98 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             return Task.FromResult(BookingFailure(ProviderErrorKind.PriceChanged, "Mock offer price differs from the expected price."));
         }
 
-        // The mock tickets at once: a deterministic supplier with instant ticketing.
+        // Booked unticketed, with a ticketing deadline, as a GDS booking is (ADR 0036): tickets come from IssueTicketsAsync.
         var confirmation = new FlightBookingConfirmation(
-            details.ClientReference, new ProviderBookingRef(ProviderId, Locator(details.ClientReference)), current.Value.TotalPrice, TicketingStatus.Issued);
-        var scenario = details.Passengers.Select(p => p.FamilyName.ToUpperInvariant()).FirstOrDefault(MockBookingScenarios.All.Contains);
-        var result = scenario switch
+            details.ClientReference,
+            new ProviderBookingRef(ProviderId, Locator(details.ClientReference)),
+            current.Value.TotalPrice,
+            TicketingStatus.Pending,
+            TicketingDeadline: timeProvider.GetUtcNow() + _ticketingWindow);
+        var names = details.Passengers.Select(p => p.FamilyName.ToUpperInvariant()).ToList();
+        var stored = new MockBooking(confirmation, names.FirstOrDefault(MockBookingScenarios.AfterBooking.Contains), details.Passengers.Count, null);
+        var result = names.FirstOrDefault(MockBookingScenarios.All.Contains) switch
         {
             MockBookingScenarios.RejectedFamilyName => BookingFailure(ProviderErrorKind.Rejected, "Mock booking rejected (scenario)."),
             MockBookingScenarios.TimeoutNotBookedFamilyName => BookingFailure(ProviderErrorKind.Unknown, "Mock booking timed out; nothing was booked (scenario)."),
-            MockBookingScenarios.TimeoutBookedFamilyName => Store(confirmation, BookingFailure(ProviderErrorKind.Unknown, "Mock booking timed out after booking (scenario).")),
-            _ => Store(confirmation, Result<FlightBookingConfirmation, ProviderError>.Success(confirmation)),
+            MockBookingScenarios.TimeoutBookedFamilyName => Store(stored, BookingFailure(ProviderErrorKind.Unknown, "Mock booking timed out after booking (scenario).")),
+            _ => Store(stored, Result<FlightBookingConfirmation, ProviderError>.Success(confirmation)),
         };
 
         return Task.FromResult(result);
+    }
+
+    public Task<Result<FlightTicketingConfirmation, ProviderError>> IssueTicketsAsync(FlightTicketingDetails request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (ConfiguredFailure() is { } failure)
+        {
+            return Task.FromResult(Result<FlightTicketingConfirmation, ProviderError>.Failure(failure));
+        }
+
+        lock (_gate)
+        {
+            if (!_bookings.TryGetValue(request.ClientReference.Value, out var booking) || booking.Confirmation.Booking != request.Booking)
+            {
+                return Task.FromResult(TicketingFailure(ProviderErrorKind.InvalidRequest, "No such mock booking."));
+            }
+
+            // At most one issue per booking: a repeat returns the tickets already issued.
+            if (booking.Confirmation.Ticketing is TicketingStatus.Issued)
+            {
+                return Task.FromResult(Tickets(booking));
+            }
+
+            if (booking.Confirmation.State is FlightBookingState.Cancelled)
+            {
+                return Task.FromResult(TicketingFailure(ProviderErrorKind.Rejected, "Mock booking is cancelled."));
+            }
+
+            if (booking.Confirmation.TotalPrice.Currency != request.MaximumTotalPrice.Currency
+                || booking.Confirmation.TotalPrice.Amount > request.MaximumTotalPrice.Amount)
+            {
+                return Task.FromResult(TicketingFailure(ProviderErrorKind.PriceChanged, "Mock booking price is above the agreed price."));
+            }
+
+            switch (booking.Scenario)
+            {
+                case MockBookingScenarios.TicketingRejectedFamilyName:
+                    return Task.FromResult(TicketingFailure(ProviderErrorKind.Rejected, "Mock ticketing rejected (scenario)."));
+                case MockBookingScenarios.TicketingTimeoutNotIssuedFamilyName:
+                    return Task.FromResult(TicketingFailure(ProviderErrorKind.Unknown, "Mock ticketing timed out; nothing was issued (scenario)."));
+            }
+
+            var issued = Issue(booking);
+            _bookings[request.ClientReference.Value] = issued;
+            return Task.FromResult(booking.Scenario is MockBookingScenarios.TicketingTimeoutIssuedFamilyName
+                ? TicketingFailure(ProviderErrorKind.Unknown, "Mock ticketing timed out after issuing (scenario).")
+                : Tickets(issued));
+        }
+    }
+
+    public Task<Result<FlightCancellationConfirmation, ProviderError>> CancelBookingAsync(FlightCancellationDetails request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (ConfiguredFailure() is { } failure)
+        {
+            return Task.FromResult(Result<FlightCancellationConfirmation, ProviderError>.Failure(failure));
+        }
+
+        lock (_gate)
+        {
+            if (!_bookings.TryGetValue(request.ClientReference.Value, out var booking) || booking.Confirmation.Booking != request.Booking)
+            {
+                return Task.FromResult(Result<FlightCancellationConfirmation, ProviderError>.Failure(new ProviderError(ProviderErrorKind.InvalidRequest, "No such mock booking.")));
+            }
+
+            // Idempotent by our reference: a repeat returns the same cancellation.
+            var cancelled = booking.Cancellation is null ? Cancel(booking) : booking;
+            _bookings[request.ClientReference.Value] = cancelled;
+            return Task.FromResult(booking.Scenario is MockBookingScenarios.CancelTimeoutFamilyName && booking.Cancellation is null
+                ? Result<FlightCancellationConfirmation, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unknown, "Mock cancellation timed out after cancelling (scenario)."))
+                : Result<FlightCancellationConfirmation, ProviderError>.Success(cancelled.Cancellation!));
+        }
     }
 
     public Task<Result<FlightBookingLookup, ProviderError>> RetrieveBookingAsync(ClientReference clientReference, CancellationToken cancellationToken)
@@ -148,17 +230,62 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         }
 
         _bookings.TryGetValue(clientReference.Value, out var booking);
-        return Task.FromResult(Result<FlightBookingLookup, ProviderError>.Success(new FlightBookingLookup(booking)));
+        return Task.FromResult(Result<FlightBookingLookup, ProviderError>.Success(new FlightBookingLookup(booking?.Confirmation)));
     }
 
     // Bookings made by this mock, by our reference. In memory: they last as long as the process (Development only).
-    private readonly ConcurrentDictionary<string, FlightBookingConfirmation> _bookings = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, MockBooking> _bookings = new(StringComparer.Ordinal);
+
+    // Ticketing and cancellation change a stored booking: one at a time, so a parallel repeat sees the first one's result.
+    private readonly Lock _gate = new();
 
     // One booking per reference even under parallel requests: the first stored booking wins and is returned.
-    private Result<FlightBookingConfirmation, ProviderError> Store(FlightBookingConfirmation confirmation, Result<FlightBookingConfirmation, ProviderError> result)
+    private Result<FlightBookingConfirmation, ProviderError> Store(MockBooking booking, Result<FlightBookingConfirmation, ProviderError> result)
     {
-        var stored = _bookings.GetOrAdd(confirmation.ClientReference.Value, confirmation);
-        return result.IsSuccess ? Result<FlightBookingConfirmation, ProviderError>.Success(stored) : result;
+        var stored = _bookings.GetOrAdd(booking.Confirmation.ClientReference.Value, booking);
+        return result.IsSuccess ? Result<FlightBookingConfirmation, ProviderError>.Success(stored.Confirmation) : result;
+    }
+
+    // Deterministic 13-digit ticket numbers (the fictional airline prefix 999), one per passenger.
+    private MockBooking Issue(MockBooking booking)
+    {
+        var seed = StableHash(booking.Confirmation.ClientReference.Value) % 1_000_000_000L;
+        var numbers = Enumerable.Range(0, booking.Passengers)
+            .Select(i => string.Create(CultureInfo.InvariantCulture, $"999{(seed * 10) + i:D10}"))
+            .ToList();
+        return booking with
+        {
+            Confirmation = booking.Confirmation with { Ticketing = TicketingStatus.Issued, TicketNumbers = numbers },
+            IssuedOn = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime),
+        };
+    }
+
+    // Unticketed: cancelled. Ticketed the same UTC day: voided, refunded in full. Later: refunded, amount not stated.
+    private MockBooking Cancel(MockBooking booking)
+    {
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+        var confirmation = booking.Confirmation;
+        var cancellation = booking.IssuedOn switch
+        {
+            null => new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, FlightCancellationKind.BookingCancelled, null),
+            { } issued when issued == today => new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, FlightCancellationKind.TicketsVoided, confirmation.TotalPrice),
+            _ => new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, FlightCancellationKind.TicketsRefunded, null),
+        };
+        return booking with { Confirmation = confirmation with { State = FlightBookingState.Cancelled }, Cancellation = cancellation };
+    }
+
+    private static Result<FlightTicketingConfirmation, ProviderError> Tickets(MockBooking booking) =>
+        Result<FlightTicketingConfirmation, ProviderError>.Success(
+            new FlightTicketingConfirmation(booking.Confirmation.ClientReference, booking.Confirmation.Booking, booking.Confirmation.TicketNumbers ?? []));
+
+    private static Result<FlightTicketingConfirmation, ProviderError> TicketingFailure(ProviderErrorKind kind, string message) =>
+        Result<FlightTicketingConfirmation, ProviderError>.Failure(new ProviderError(kind, message));
+
+    /// <param name="Scenario">The after-booking scenario its passengers' family names select, if any.</param>
+    /// <param name="IssuedOn">The UTC day the tickets were issued; null while unticketed.</param>
+    private sealed record MockBooking(FlightBookingConfirmation Confirmation, string? Scenario, int Passengers, DateOnly? IssuedOn)
+    {
+        public FlightCancellationConfirmation? Cancellation { get; init; }
     }
 
     private ProviderError? ConfiguredFailure() => options.Value.Scenario switch

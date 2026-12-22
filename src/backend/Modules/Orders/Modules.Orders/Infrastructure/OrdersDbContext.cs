@@ -115,6 +115,9 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         item.HasIndex(i => i.SupplierLocator).HasFilter("[SupplierLocator] IS NOT NULL"); // staff search by booking reference
         item.Property(i => i.Ticketing).HasConversion<string>().HasMaxLength(10);
         item.HasIndex(i => new { i.Status, i.NextBookingLookupAt }); // the booking reconciliation's work list
+        item.Property(i => i.TicketNumbers).HasMaxLength(OrderItem.MaxTicketNumbersLength).IsUnicode(false); // ADR 0036
+        item.Property(i => i.SupplierCancelOutcome).HasConversion<string>().HasMaxLength(12).IsUnicode(false);
+        item.HasIndex(i => new { i.Status, i.NextTicketingLookupAt }); // the ticketing watch's work list
 
         // What the item needs from its travellers (Q9): optional, since items created before it have none.
         item.OwnsOne(i => i.TravellerNeeds, needs =>

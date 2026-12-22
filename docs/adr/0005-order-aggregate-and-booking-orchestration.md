@@ -1,6 +1,6 @@
 # 0005. Order aggregate and booking orchestration
 
-- **Status:** Accepted (2026-09-25), **for flights**. Its gate (Q1, merchant of record) was answered for flights: we are merchant of record. If hotels are sold on an agency model (Q1 is open for hotels), a superseding ADR must say how payment attaches to hotel items.
+- **Status:** Accepted (2026-09-25), **for flights**. Its gate (Q1, merchant of record) was answered for flights: we are merchant of record. If hotels are sold on an agency model (Q1 is open for hotels), a superseding ADR must say how payment attaches to hotel items. Step 3 is superseded **for flights** by [0036](0036-flight-ticketing-and-capture-on-ticket-issue.md): a flight is captured once its tickets are issued.
 - **Date:** 2026-09-24
 - **Related:** [0004](0004-supplier-provider-abstraction.md), [0006](0006-payments-stripe-manual-capture.md), [0007](0007-async-processing-worker-and-outbox.md), `docs/architecture/booking-lifecycle.md`, `docs/quality/failure-scenarios.md`
 

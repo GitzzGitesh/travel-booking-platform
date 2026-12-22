@@ -40,6 +40,7 @@ public static class FlightsModule
 
         // Supplier booking calls for the Phase 3 order orchestration; no endpoint maps them yet (ADR 0005).
         services.AddScoped<FlightSupplierBooking>();
+        services.AddScoped<FlightSupplierFulfilment>();
 
         // The module's public surface for other modules (Contracts): Orders read confirmed selections through it.
         services.AddScoped<Contracts.IFlightSelections, FlightSelections>();

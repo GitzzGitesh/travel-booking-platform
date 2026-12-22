@@ -65,6 +65,121 @@ public sealed class FlightBookingsTests
         _provider.Sent.Count.ShouldBe(1); // a lookup never books
     }
 
+    // ---------- Ticketing and cancellation (ADR 0036) ----------
+
+    [Fact]
+    public async Task Tickets_are_issued_for_the_customers_own_booking_under_our_reference_at_the_agreed_price()
+    {
+        var selection = Confirmed();
+
+        var result = await Bookings(selection).IssueTicketsAsync(Issue(selection, "item-1"), TestContext.Current.CancellationToken);
+
+        (result.Outcome, result.TicketNumbers.ShouldHaveSingleItem()).ShouldBe((FlightTicketingOutcome.Issued, "9990000000001"));
+        var sent = _provider.Ticketed.ShouldHaveSingleItem();
+        (sent.ClientReference.Value, sent.Booking, sent.MaximumTotalPrice).ShouldBe(("item-1", new ProviderBookingRef("stub", "PNR123"), _agreed));
+    }
+
+    [Theory]
+    [InlineData("someone-else", "stub", "PNR123", "item-1")]
+    [InlineData(SelectedOfferStateTests.Customer, "other-supplier", "PNR123", "item-1")]
+    [InlineData(SelectedOfferStateTests.Customer, "stub", " ", "item-1")]
+    [InlineData(SelectedOfferStateTests.Customer, "stub", "PNR123", " ")]
+    public async Task Ticketing_or_cancelling_anything_but_the_customers_own_booking_is_never_sent(string customer, string providerId, string locator, string reference)
+    {
+        var selection = Confirmed();
+        var bookings = Bookings(selection);
+
+        var issued = await bookings.IssueTicketsAsync(
+            Issue(selection, reference) with { CustomerId = customer, ProviderId = providerId, Locator = locator }, TestContext.Current.CancellationToken);
+        var cancelled = await bookings.CancelAsync(
+            new CancelFlightBookingRequest(selection.Id, customer, reference, providerId, locator), TestContext.Current.CancellationToken);
+
+        (issued.Outcome, cancelled.Outcome).ShouldBe((FlightTicketingOutcome.NotIssued, FlightCancellationOutcome.NotCancelled));
+        _provider.Ticketed.ShouldBeEmpty();
+        _provider.Cancelled.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(ProviderErrorKind.Rejected, FlightTicketingOutcome.NotIssued)]
+    [InlineData(ProviderErrorKind.InvalidRequest, FlightTicketingOutcome.NotIssued)]
+    [InlineData(ProviderErrorKind.PriceChanged, FlightTicketingOutcome.NotIssued)]
+    [InlineData(ProviderErrorKind.Unknown, FlightTicketingOutcome.Unknown)]
+    [InlineData(ProviderErrorKind.Unavailable, FlightTicketingOutcome.Unknown)]
+    [InlineData(ProviderErrorKind.RateLimited, FlightTicketingOutcome.Unknown)]
+    public async Task Only_a_definitive_supplier_refusal_means_the_tickets_were_not_issued(ProviderErrorKind kind, FlightTicketingOutcome expected)
+    {
+        var selection = Confirmed();
+        _provider.Issue = Result<FlightTicketingConfirmation, ProviderError>.Failure(new ProviderError(kind, "supplier said no"));
+
+        var result = await Bookings(selection).IssueTicketsAsync(Issue(selection, "item-1"), TestContext.Current.CancellationToken);
+
+        result.Outcome.ShouldBe(expected);
+        _provider.Ticketed.Count.ShouldBe(1); // one write, never retried
+    }
+
+    [Fact]
+    public async Task A_ticketing_success_without_tickets_or_for_another_booking_or_a_throw_is_unknown()
+    {
+        var selection = Confirmed();
+        var bookings = Bookings(selection);
+
+        _provider.Issue = Result<FlightTicketingConfirmation, ProviderError>.Success(
+            new FlightTicketingConfirmation(new ClientReference("item-1"), new ProviderBookingRef("stub", "PNR123"), []));
+        var empty = await bookings.IssueTicketsAsync(Issue(selection, "item-1"), TestContext.Current.CancellationToken);
+        _provider.Issue = Result<FlightTicketingConfirmation, ProviderError>.Success(
+            new FlightTicketingConfirmation(new ClientReference("item-1"), new ProviderBookingRef("stub", "OTHER9"), ["9990000000001"]));
+        var other = await bookings.IssueTicketsAsync(Issue(selection, "item-1"), TestContext.Current.CancellationToken);
+        _provider.IssueThrows = true;
+        var thrown = await bookings.IssueTicketsAsync(Issue(selection, "item-1"), TestContext.Current.CancellationToken);
+
+        (empty.Outcome, other.Outcome, thrown.Outcome).ShouldBe((FlightTicketingOutcome.Unknown, FlightTicketingOutcome.Unknown, FlightTicketingOutcome.Unknown));
+    }
+
+    [Theory]
+    [InlineData(null, FlightCancellationOutcome.Cancelled)]
+    [InlineData(ProviderErrorKind.Rejected, FlightCancellationOutcome.NotCancelled)]
+    [InlineData(ProviderErrorKind.InvalidRequest, FlightCancellationOutcome.NotCancelled)]
+    [InlineData(ProviderErrorKind.Unknown, FlightCancellationOutcome.Unknown)]
+    [InlineData(ProviderErrorKind.Unavailable, FlightCancellationOutcome.Unknown)]
+    public async Task A_cancellation_is_sent_once_and_classified(ProviderErrorKind? kind, FlightCancellationOutcome expected)
+    {
+        var selection = Confirmed();
+        if (kind is { } error)
+        {
+            _provider.Cancel = Result<FlightCancellationConfirmation, ProviderError>.Failure(new ProviderError(error, "supplier said no"));
+        }
+
+        var result = await Bookings(selection).CancelAsync(
+            new CancelFlightBookingRequest(selection.Id, SelectedOfferStateTests.Customer, "item-1", "stub", "PNR123"), TestContext.Current.CancellationToken);
+
+        result.Outcome.ShouldBe(expected);
+        _provider.Cancelled.ShouldBe(["item-1"]);
+        if (expected is FlightCancellationOutcome.Cancelled)
+        {
+            result.Kind.ShouldBe(nameof(FlightCancellationKind.BookingCancelled));
+        }
+    }
+
+    [Fact]
+    public async Task A_lookup_of_a_cancelled_booking_says_cancelled_and_carries_issued_tickets()
+    {
+        var selection = Confirmed();
+        _provider.Found = new FlightBookingConfirmation(new ClientReference("item-1"), new ProviderBookingRef("stub", "PNR123"), _agreed, TicketingStatus.Issued,
+            ["9990000000001"], SelectedOfferStateTests.Now.AddHours(24), FlightBookingState.Cancelled);
+        var cancelled = await Bookings(selection).ReconcileAsync(selection.Id, SelectedOfferStateTests.Customer, "item-1", _agreed, TestContext.Current.CancellationToken);
+
+        _provider.Found = _provider.Found with { State = FlightBookingState.Active };
+        var active = await Bookings(selection).ReconcileAsync(selection.Id, SelectedOfferStateTests.Customer, "item-1", _agreed, TestContext.Current.CancellationToken);
+
+        cancelled.Status.ShouldBe(FlightBookingStatus.Cancelled);
+        active.Status.ShouldBe(FlightBookingStatus.Booked);
+        active.TicketNumbers.ShouldBe(["9990000000001"]);
+        active.TicketingDeadline.ShouldBe(SelectedOfferStateTests.Now.AddHours(24));
+    }
+
+    private static IssueFlightTicketsRequest Issue(SelectedOffer selection, string itemId) =>
+        new(selection.Id, SelectedOfferStateTests.Customer, itemId, "stub", "PNR123", _agreed);
+
     private static SelectedOffer Confirmed()
     {
         var offer = SelectedOfferStateTests.NewSelection();
@@ -82,7 +197,8 @@ public sealed class FlightBookingsTests
         new Contracts.FlightBookingContact("ada@example.com", "+447700900123"));
 
     private FlightBookings Bookings(SelectedOffer selection) =>
-        new(new OneOfferStore(selection), new FlightSupplierBooking(new FlightProviders([_provider]), _clock, NullLogger<FlightSupplierBooking>.Instance));
+        new(new OneOfferStore(selection), new FlightSupplierBooking(new FlightProviders([_provider]), _clock, NullLogger<FlightSupplierBooking>.Instance),
+            new FlightSupplierFulfilment(new FlightProviders([_provider]), NullLogger<FlightSupplierFulfilment>.Instance));
 
     private sealed class RecordingProvider : IFlightProvider
     {
@@ -91,6 +207,34 @@ public sealed class FlightBookingsTests
         public List<FlightBookingDetails> Sent { get; } = [];
 
         public string? LookedUp { get; private set; }
+
+        public FlightBookingConfirmation? Found { get; set; }
+
+        public Result<FlightTicketingConfirmation, ProviderError>? Issue { get; set; }
+
+        public bool IssueThrows { get; set; }
+
+        public List<FlightTicketingDetails> Ticketed { get; } = [];
+
+        public Result<FlightCancellationConfirmation, ProviderError>? Cancel { get; set; }
+
+        public List<string> Cancelled { get; } = [];
+
+        public Task<Result<FlightTicketingConfirmation, ProviderError>> IssueTicketsAsync(FlightTicketingDetails details, CancellationToken cancellationToken)
+        {
+            Ticketed.Add(details);
+            return IssueThrows
+                ? throw new HttpRequestException("connection reset")
+                : Task.FromResult(Issue ?? Result<FlightTicketingConfirmation, ProviderError>.Success(
+                    new FlightTicketingConfirmation(details.ClientReference, details.Booking, ["9990000000001"])));
+        }
+
+        public Task<Result<FlightCancellationConfirmation, ProviderError>> CancelBookingAsync(FlightCancellationDetails details, CancellationToken cancellationToken)
+        {
+            Cancelled.Add(details.ClientReference.Value);
+            return Task.FromResult(Cancel ?? Result<FlightCancellationConfirmation, ProviderError>.Success(
+                new FlightCancellationConfirmation(details.ClientReference, details.Booking, FlightCancellationKind.BookingCancelled, null)));
+        }
 
         public string Id => "stub";
 
@@ -110,7 +254,7 @@ public sealed class FlightBookingsTests
         public Task<Result<FlightBookingLookup, ProviderError>> RetrieveBookingAsync(ClientReference clientReference, CancellationToken cancellationToken)
         {
             LookedUp = clientReference.Value;
-            return Task.FromResult(Result<FlightBookingLookup, ProviderError>.Success(new FlightBookingLookup(null)));
+            return Task.FromResult(Result<FlightBookingLookup, ProviderError>.Success(new FlightBookingLookup(Found)));
         }
     }
 

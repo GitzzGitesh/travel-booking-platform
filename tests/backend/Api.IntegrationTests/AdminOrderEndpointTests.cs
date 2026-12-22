@@ -8,9 +8,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TravelBooking.BuildingBlocks.Audit;
+using TravelBooking.BuildingBlocks.Background;
 using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.Integrations.Flights.Mock;
 using TravelBooking.Integrations.Payments.Mock;
+using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Domain;
 using TravelBooking.Modules.Orders.Infrastructure;
 
@@ -188,11 +190,13 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         var result = await Read(check);
         (result.GetProperty("itemStatus").GetString(), result.GetProperty("resolved").GetBoolean()).ShouldBe(("Confirmed", true));
         var order = await LoadOrder(orderId);
-        order.Timeline[^2].Actor.ShouldStartWith("staff:"); // the confirmation, by the staff member
+        var confirmation = order.Timeline.Single(e => e is { FromStatus: "ManualReview", ToStatus: "Confirmed" });
+        confirmation.Actor.ShouldStartWith("staff:"); // the confirmation, by the staff member
+        await IssueTickets();
         (await CountOutbox(orderId, "OrderPaymentCaptureRequested")).ShouldBe(1);
         var audit = (await AuditEntries(itemId)).ShouldHaveSingleItem();
         (audit.Action, audit.Before, audit.After).ShouldBe(("bookings.review.check", "ManualReview", "Confirmed; TICKET-123"));
-        audit.Actor.ShouldBe(order.Timeline[^2].Actor);
+        audit.Actor.ShouldBe(confirmation.Actor);
     }
 
     [Fact]
@@ -239,7 +243,7 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     }
 
     [Fact]
-    public async Task A_booking_seen_not_as_agreed_is_accepted_only_with_both_confirmations_and_charges_the_agreed_price()
+    public async Task A_booking_seen_not_as_agreed_is_accepted_only_with_both_confirmations_and_is_never_charged_before_its_tickets()
     {
         var orderId = await OrderInReview(MockBookingScenarios.TimeoutBookedFamilyName, seenBooking: "mock:SEEN42");
         var itemId = (await LoadOrder(orderId)).Items[0].Id;
@@ -252,7 +256,9 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         (await Read(accepted)).GetProperty("itemStatus").GetString().ShouldBe("Confirmed");
         var order = await LoadOrder(orderId);
         (order.Items[0].ProviderId, order.Items[0].SupplierLocator).ShouldBe(("mock", "SEEN42"));
-        (await CountOutbox(orderId, "OrderPaymentCaptureRequested")).ShouldBe(1); // the agreed price, never more
+        // Charged only once ticketed, and tickets are never issued above the agreed price (ADR 0036).
+        (await CountOutbox(orderId, "OrderPaymentCaptureRequested")).ShouldBe(0);
+        order.Items[0].AwaitsTickets.ShouldBeTrue();
     }
 
     [Fact]
@@ -290,6 +296,7 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
 
         responses.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBeGreaterThanOrEqualTo(1);
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict);
+        await IssueTickets(); // an accepted flight settles only through its tickets (here refused: the seen booking is not the mock's)
         var settled = (await CountOutbox(orderId, "OrderPaymentCaptureRequested")) + (await CountOutbox(orderId, "OrderPaymentReleaseRequested"));
         settled.ShouldBe(1);
         (await CountOutbox(orderId, "OrderBookingSettled")).ShouldBe(1);
@@ -335,6 +342,8 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         responses.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBeGreaterThanOrEqualTo(1);
         responses.ShouldAllBe(r => r.StatusCode == HttpStatusCode.OK || r.StatusCode == HttpStatusCode.Conflict);
         (await LoadOrder(orderId)).Timeline.Count(e => e is { FromStatus: "ManualReview", ToStatus: "Confirmed" }).ShouldBe(1);
+        (await CountOutbox(orderId, "OrderPaymentCaptureRequested")).ShouldBe(0); // charged only once ticketed (ADR 0036)
+        await IssueTickets();
         (await CountOutbox(orderId, "OrderPaymentCaptureRequested")).ShouldBe(1);
         foreach (var response in responses)
         {
@@ -345,6 +354,15 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     // ---------- Helpers ----------
 
     private static string Staff() => TestStaffTokens.For(TestStaffTokens.Operations);
+
+    // The Worker issues the tickets of flights confirmed outside checkout once booking is well past (ADR 0036).
+    private async Task IssueTickets()
+    {
+        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        var schedule = api.Services.GetServices<BackgroundJobSchedule>().Single(s => s.Name == WatchTicketingJob.Name);
+        using var scope = api.Services.CreateScope();
+        await ((IBackgroundJob)scope.ServiceProvider.GetRequiredService(schedule.JobType)).RunOnceAsync(Ct);
+    }
 
     private Task<HttpResponseMessage> Check(Guid orderId, Guid itemId, string reason) =>
         Send(HttpMethod.Post, $"{_orders}/{orderId}/items/{itemId}/review-checks", Staff(), new { reason });

@@ -67,6 +67,23 @@ public sealed class ProviderCapabilityTests
     }
 
     [Fact]
+    public async Task Checkout_refuses_an_offer_its_supplier_can_book_but_not_ticket()
+    {
+        // ADR 0036: a flight is charged only once ticketed, so a supplier that cannot issue tickets is never sold.
+        var offer = SelectedOfferStateTests.NewSelection();
+        var bookOnly = new StubProvider("stub", new FlightProviderCapabilities(AdapterStage.Mock,
+            [ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking], new Dictionary<FlightCapability, CapabilityDeclaration>()));
+        var providers = new FlightProviders([bookOnly], "stub");
+        var store = new OneOfferStore(offer);
+        var selections = new FlightSelections(store, new RevalidateSelectedOfferHandler(store, providers, new FakeTimeProvider(_now)), providers, new FakeTimeProvider(_now));
+
+        var result = await selections.RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBe(TravelBooking.Modules.Flights.Contracts.FlightSelectionUnavailable.SupplierCannotBook);
+        bookOnly.Calls.ShouldBe(0);
+    }
+
+    [Fact]
     public void A_search_provider_must_implement_search()
     {
         new FlightProviders([new StubProvider("duffel", _searchOnly), new StubProvider("sabre", _scaffolded)], "duffel").SearchProviderProblem().ShouldBeNull();

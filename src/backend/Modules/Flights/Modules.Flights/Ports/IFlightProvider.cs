@@ -5,7 +5,7 @@ namespace TravelBooking.Modules.Flights.Ports;
 
 /// <summary>
 /// The flight supplier port (ADR 0004). Implemented by Integrations.Flights.* adapters, which map supplier models to
-/// these types (ADR 0014). Operations are added story by story: cancellation comes later.
+/// these types (ADR 0014). Operations are added story by story.
 /// The port is not frozen until it has been validated against two real supplier shapes (Q6).
 /// </summary>
 public interface IFlightProvider
@@ -57,6 +57,28 @@ public interface IFlightProvider
     /// supplier's writes: each adapter's ADR records that consistency window, and reconciliation waits it out.
     /// </summary>
     Task<Result<FlightBookingLookup, ProviderError>> RetrieveBookingAsync(ClientReference clientReference, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Issues the tickets for a booking made under OUR reference (ADR 0036). A WRITE: never retried blindly. Adapters
+    /// MUST guarantee at most one issue per booking: a repeat on a ticketed booking returns the tickets already issued.
+    /// An adapter whose supplier tickets at booking implements this as that lookup. Only
+    /// <see cref="ProviderErrorKind.Rejected"/>, <see cref="ProviderErrorKind.InvalidRequest"/> and
+    /// <see cref="ProviderErrorKind.PriceChanged"/> mean the tickets were definitely not issued; anything else, and any
+    /// exception, is unknown: settled by <see cref="RetrieveBookingAsync"/>, never by issuing again.
+    /// Called only when the provider lists <see cref="ProviderOperation.IssueTickets"/> as implemented.
+    /// </summary>
+    Task<Result<FlightTicketingConfirmation, ProviderError>> IssueTicketsAsync(FlightTicketingDetails request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"Provider {Id} does not issue tickets.");
+
+    /// <summary>
+    /// Cancels a booking made under OUR reference, voiding or refunding its tickets as the supplier's rules allow
+    /// (ADR 0036). A WRITE that MUST be idempotent by our reference: a repeat returns the same cancellation. Only
+    /// <see cref="ProviderErrorKind.Rejected"/> and <see cref="ProviderErrorKind.InvalidRequest"/> mean it was
+    /// definitely not cancelled; anything else is unknown, settled by <see cref="RetrieveBookingAsync"/>.
+    /// Called only when the provider lists <see cref="ProviderOperation.CancelBooking"/> as implemented.
+    /// </summary>
+    Task<Result<FlightCancellationConfirmation, ProviderError>> CancelBookingAsync(FlightCancellationDetails request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"Provider {Id} does not cancel bookings.");
 }
 
 /// <summary>A search result. A wrapper, so that search-level data (partial results, paging) can be added without a port break.</summary>

@@ -99,6 +99,7 @@ import { StatusBadge } from '../shared/status';
               <th scope="col">Agreed price</th>
               <th scope="col">Supplier</th>
               <th scope="col">Booking reference</th>
+              <th scope="col">Tickets</th>
             </tr>
           </thead>
           <tbody>
@@ -110,6 +111,16 @@ import { StatusBadge } from '../shared/status';
                 <td>{{ item.agreedPrice | money }}</td>
                 <td>{{ item.providerId ?? '—' }}</td>
                 <td>{{ item.bookingReference ?? '—' }}</td>
+                <td class="mono">
+                  @if (item.ticketNumbers?.length) {
+                    {{ item.ticketNumbers!.join(', ') }}
+                  } @else if (item.ticketingDeadline) {
+                    Not issued; due by
+                    {{ item.ticketingDeadline | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC
+                  } @else {
+                    —
+                  }
+                </td>
               </tr>
             }
           </tbody>
@@ -157,9 +168,9 @@ import { StatusBadge } from '../shared/status';
             <section class="action" [attr.aria-labelledby]="'review-' + item.itemId">
               <h2 [id]="'review-' + item.itemId">Booking in manual review</h2>
               <p>
-                Item <span class="mono">{{ item.itemId }}</span
-                >: ask the supplier for this booking by our reference. The answer settles it (and
-                the payment) or leaves it in review; nothing is booked again.
+                Item <span class="mono">{{ item.itemId }}</span>: ask the supplier for this booking
+                by our reference. The answer settles it (and the payment) or leaves it in review;
+                nothing is booked again.
               </p>
               <adm-reason-form
                 action="Check with the supplier"

@@ -37,12 +37,12 @@ public sealed class BookingOrchestratorTests
     public async Task A_pending_booking_found_at_the_supplier_is_confirmed_and_charged_once_without_booking_again()
     {
         Pending();
-        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued);
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
 
         await Reconcile();
         await Reconcile(); // nothing left to look up
 
-        _order.Items[0].Status.ShouldBe(OrderItemStatus.Confirmed);
+        _order.Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled); // found already ticketed (ADR 0036)
         _order.Items[0].SupplierLocator.ShouldBe("LOC123");
         _bookings.Booked.ShouldBeEmpty();
         _bookings.LookedUp.ShouldBe([ItemId.ToString()]);
@@ -104,7 +104,7 @@ public sealed class BookingOrchestratorTests
     [Fact]
     public async Task An_interrupted_booking_is_left_alone_while_it_may_still_be_in_flight_then_looked_up_never_sent_again()
     {
-        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123");
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
         _clock.Advance(TimeSpan.FromMinutes(4)); // the request that booked may still be waiting for the supplier
 
         (await Reconcile()).ShouldBeFalse();
@@ -113,7 +113,7 @@ public sealed class BookingOrchestratorTests
         _clock.Advance(TimeSpan.FromMinutes(2));
         (await Reconcile()).ShouldBeTrue();
 
-        _order.Items[0].Status.ShouldBe(OrderItemStatus.Confirmed);
+        _order.Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled); // found already ticketed (ADR 0036): charged in the same save
         _bookings.Booked.ShouldBeEmpty();
         _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem();
     }
@@ -143,7 +143,7 @@ public sealed class BookingOrchestratorTests
         (await Reconcile()).ShouldBeFalse(); // the next wait is a minute
 
         _bookings.LookedUp.Count.ShouldBe(2);
-        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123");
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
         _clock.Advance(TimeSpan.FromSeconds(30));
         await Reconcile();
         _order.Timeline[^2].CorrelationId.ShouldNotBeNullOrEmpty(); // the confirmation and the charge note share it
@@ -156,9 +156,9 @@ public sealed class BookingOrchestratorTests
     public async Task A_review_check_finding_the_booking_as_agreed_confirms_and_charges()
     {
         InReview();
-        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued);
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
 
-        (await CheckReview()).ShouldBe(OrderItemStatus.Confirmed);
+        (await CheckReview()).ShouldBe(OrderItemStatus.Fulfilled); // found already ticketed (ADR 0036)
 
         _order.Items[0].Ticketing.ShouldBe(TicketingStatus.Issued);
         _store.Pending.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem();
@@ -224,6 +224,9 @@ public sealed class BookingOrchestratorTests
         _order.SettlePayment(context).ShouldBeNull(); // still booking
 
         _order.Confirm(ItemId, "mock", "LOC123", context);
+        _order.SettlePayment(context).ShouldBeNull(); // booked, but its tickets are not issued yet (ADR 0036)
+
+        _order.Fulfil(ItemId, ["9990000000001"], context);
         _order.SettlePayment(context).ShouldBe(new PaymentSettlement.Capture(_paymentId, OrderTests.Price));
         _order.SettlePayment(context).ShouldBeNull();
     }
@@ -289,7 +292,8 @@ public sealed class BookingOrchestratorTests
         using var listener = new System.Diagnostics.Metrics.MeterListener();
         listener.InstrumentPublished = (instrument, l) =>
         {
-            if (ReferenceEquals(instrument, BookingOrchestrator.BookingOutcomes))
+            // By name: the instrument may be published while its static field is still being assigned (type initialisation).
+            if (instrument is { Meter.Name: "TravelBooking.Orders", Name: "travelbooking.orders.booking_outcomes" })
             {
                 l.EnableMeasurementEvents(instrument);
             }
@@ -415,6 +419,8 @@ public sealed class BookingOrchestratorTests
         public Task<bool> IsReleaseRequestPendingAsync(Guid paymentId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Guid>> FindWithExpiredUnpaidItemsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Guid>> FindBookingsToReconcileAsync(DateTimeOffset startedBefore, DateTimeOffset now, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
 

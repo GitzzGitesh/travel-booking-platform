@@ -40,3 +40,15 @@ All queries are read-only.
 
 ## Escalate
 Booking engineering and the supplier desk, with the order id, the item id (our reference), the locator and the correlation ids from the timeline.
+
+## Flight ticketing (ADR 0036)
+A booked flight (`Confirmed`, PNR held) is charged only once its tickets are issued (`Fulfilled`). The Worker job `orders.watch-ticketing` handles the rest. Alerts (log event names):
+
+| Alert | Meaning | What to do |
+|---|---|---|
+| `TicketingDeadlineApproaching` | Tickets not issued, the supplier's deadline is under 2 h away | Check the item in admin-web (status `Ticketing` or `Confirmed`, the deadline in the Tickets column). If the supplier desk shows the tickets, note the numbers on the case; never issue them a second time from the desk without checking our reference first |
+| `TicketingUnresolved` | The ticketing outcome is still unknown 24 h after it was requested | Ask the supplier desk for the booking by our reference (the order item id). Issued → escalate to engineering to record the numbers (no staff action exists yet). Not issued → nothing is charged; it fails automatically once a lookup answers |
+| `TicketIssuedAfterFailure` | Tickets exist although ticketing was concluded failed (the hold was released) | The customer was not charged. Contact the supplier desk to void the tickets the same day, or ask the customer whether to keep them (a new payment). Never capture the old hold |
+| `SupplierCancelUnresolved` | The cancellation of a failed flight's booking is still unknown after 24 h | An unticketed PNR lapses at its deadline at no cost. Confirm with the supplier desk that it is cancelled or lapsed |
+
+**Do NOT** ask the supplier for tickets again after an unknown outcome, and do not charge a flight that is not `Fulfilled`.

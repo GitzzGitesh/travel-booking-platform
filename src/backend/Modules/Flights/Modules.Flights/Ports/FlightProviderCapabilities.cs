@@ -63,6 +63,8 @@ public enum ProviderOperation
     Revalidate,
     Book,
     RetrieveBooking,
+    IssueTickets,
+    CancelBooking,
 }
 
 /// <param name="Note">Why, or what must be confirmed (e.g. "needs a consolidator agreement for ticketing").</param>

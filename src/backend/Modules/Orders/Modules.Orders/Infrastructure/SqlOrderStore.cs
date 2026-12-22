@@ -96,6 +96,25 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+    // Mirrors OrderItem.AwaitsTickets / AwaitsSupplierCancel and FlightTicketing's due rules, so a listed order always
+    // has something to do (no order without progress can crowd the batch).
+    public async Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(
+        DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken) =>
+        await db.Orders.AsNoTracking()
+            .Where(o => o.Items.Any(i =>
+                (i.TicketsRequired && i.Product == OrderProduct.Flight && i.Status == OrderItemStatus.Confirmed && i.TicketNumbers == null
+                    && ((o.PaymentSettlementRequestedAt == null && (i.BookingStartedAt == null || i.BookingStartedAt <= startedBefore))
+                        || (i.TicketingDeadlineWarnedAt == null && i.TicketingDeadline <= deadlineBefore)))
+                || (i.Status == OrderItemStatus.Ticketing
+                    && ((i.TicketingStartedAt <= startedBefore && (i.NextTicketingLookupAt == null || i.NextTicketingLookupAt <= now))
+                        || (i.TicketingDeadlineWarnedAt == null && i.TicketingDeadline <= deadlineBefore)))
+                || (i.Status == OrderItemStatus.FulfilmentFailed && i.SupplierCancelSettledAt == null
+                    && (i.NextTicketingLookupAt == null || i.NextTicketingLookupAt <= now))))
+            .OrderBy(o => o.UpdatedAt)
+            .Select(o => o.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Order>> FindWithItemStatusAsync(
         OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
         await db.Orders.AsNoTracking().Include(o => o.Items)

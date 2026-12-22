@@ -6,7 +6,8 @@ namespace TravelBooking.Modules.Orders.UnitTests;
 /// <summary>The Flights booking contract, scripted: every booking and lookup is recorded, and answers as told.</summary>
 internal sealed class StubBookings : IFlightBookings
 {
-    public FlightBookingResult Next { get; set; } = new(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued);
+    // Booked already ticketed (ADR 0036): fulfilled and chargeable in the booking's own save.
+    public FlightBookingResult Next { get; set; } = new(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
 
     public FlightBookingResult NextLookup { get; set; } = new(FlightBookingStatus.Unknown, "mock");
 
@@ -20,6 +21,33 @@ internal sealed class StubBookings : IFlightBookings
     {
         Booked.Add(request);
         return Task.FromResult(Next);
+    }
+
+    /// <summary>The answer to a ticketing request (ADR 0036); each request is recorded by our reference.</summary>
+    public FlightTicketingResult NextTicketing { get; set; } = new(FlightTicketingOutcome.Issued, ["9990000000001"]);
+
+    public bool TicketingThrows { get; set; }
+
+    /// <summary>Runs while the ticketing call is in flight (for example, the Worker concluding failure meanwhile).</summary>
+    public Action? DuringTicketing { get; set; }
+
+    public List<string> Ticketed { get; } = [];
+
+    public FlightCancellationResult NextCancellation { get; set; } = new(FlightCancellationOutcome.Cancelled, "BookingCancelled", null, null);
+
+    public List<string> Cancelled { get; } = [];
+
+    public Task<FlightTicketingResult> IssueTicketsAsync(IssueFlightTicketsRequest request, CancellationToken cancellationToken)
+    {
+        Ticketed.Add(request.ClientReference);
+        DuringTicketing?.Invoke();
+        return TicketingThrows ? throw new HttpRequestException("supplier down") : Task.FromResult(NextTicketing);
+    }
+
+    public Task<FlightCancellationResult> CancelAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken)
+    {
+        Cancelled.Add(request.ClientReference);
+        return Task.FromResult(NextCancellation);
     }
 
     public Task<FlightBookingResult> ReconcileAsync(Guid selectedOfferId, string customerId, string clientReference, Money agreedPrice, CancellationToken cancellationToken)

@@ -54,6 +54,15 @@ internal interface IOrderStore
     /// </summary>
     Task<IReadOnlyList<Guid>> FindBookingsToReconcileAsync(DateTimeOffset startedBefore, DateTimeOffset now, int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Orders with ticketing work due at <paramref name="now"/> (ADR 0036), so every order listed makes progress:
+    /// a booked flight awaiting tickets on an unsettled order, booked before <paramref name="startedBefore"/>; a ticketing
+    /// request started before <paramref name="startedBefore"/> whose next lookup is due; a failed item whose supplier
+    /// cancellation is open and due; or an item awaiting tickets whose deadline falls before
+    /// <paramref name="deadlineBefore"/> and was not warned about yet. Least recently changed first.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken);
+
     /// <summary>Orders with an item under this supplier booking reference, or with this id (staff search, newest first).</summary>
     Task<IReadOnlyList<Order>> SearchAsync(string? bookingReference, Guid? orderId, int limit, CancellationToken cancellationToken);
 

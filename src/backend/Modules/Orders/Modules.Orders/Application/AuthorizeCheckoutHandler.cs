@@ -159,7 +159,8 @@ internal abstract record CheckoutFailure
 /// only by the request whose move to Booking was saved.
 /// </summary>
 internal sealed class AuthorizeCheckoutHandler(
-    IOrderStore store, OrderItemSelections selections, IOrderPayments payments, IOrderTravellers travellers, BookingOrchestrator booking, TimeProvider timeProvider)
+    IOrderStore store, OrderItemSelections selections, IOrderPayments payments, IOrderTravellers travellers, BookingOrchestrator booking, FlightTicketing ticketing,
+    TimeProvider timeProvider)
 {
     /// <summary>
     /// How long an offer must still be valid to start a payment: the authorization and the booking both need time, and
@@ -339,7 +340,9 @@ internal sealed class AuthorizeCheckoutHandler(
             // save of its outcome (the supplier calls have their own timeouts).
             try
             {
-                return Success(Booking(await booking.BookAsync(order, context, CancellationToken.None), payment.PaymentId));
+                // ADR 0036: booked flights are ticketed at once (the customer has paid); they are charged once ticketed.
+                var booked = await booking.BookAsync(order, context, CancellationToken.None);
+                return Success(Booking(await ticketing.IssueAsync(booked, context, CancellationToken.None), payment.PaymentId));
             }
             catch (OrderKeptChangingException)
             {

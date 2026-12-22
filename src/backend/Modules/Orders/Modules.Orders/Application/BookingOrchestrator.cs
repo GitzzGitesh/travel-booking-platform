@@ -43,7 +43,15 @@ internal enum ItemBookingStatus
 }
 
 /// <param name="Ticketing">For a booked flight: whether its tickets are issued. Null for a hotel stay.</param>
-internal sealed record ItemBookingOutcome(ItemBookingStatus Status, string? ProviderId = null, string? Locator = null, TicketingStatus? Ticketing = null, string? Detail = null);
+/// <param name="TicketNumbers">For a booked flight already ticketed: its ticket numbers (ADR 0036).</param>
+internal sealed record ItemBookingOutcome(
+    ItemBookingStatus Status,
+    string? ProviderId = null,
+    string? Locator = null,
+    TicketingStatus? Ticketing = null,
+    string? Detail = null,
+    IReadOnlyList<string>? TicketNumbers = null,
+    DateTimeOffset? TicketingDeadline = null);
 
 /// <summary>
 /// Books an order's items with their suppliers and settles its payment (ADR 0005, ADR 0021): authorize → book → capture.
@@ -157,7 +165,7 @@ internal sealed partial class BookingOrchestrator(
         switch (outcome.Status)
         {
             case ItemBookingStatus.Booked when outcome is { ProviderId: { } providerId, Locator: { } locator }:
-                order.Confirm(itemId, providerId, locator, context, outcome.Ticketing);
+                Confirm(order, itemId, providerId, locator, outcome, context);
                 break;
             case ItemBookingStatus.NotFound when sinceStart >= options.Value.NotFoundConclusiveAfter && !order.HadSupplierMismatch(itemId):
                 order.Fail(itemId, $"Checked with the supplier: no booking under our reference; nothing was booked ({reason})", context);
@@ -243,12 +251,30 @@ internal sealed partial class BookingOrchestrator(
             FlightBookingStatus.NotBooked => ItemBookingStatus.NotBooked,
             FlightBookingStatus.NotFound => ItemBookingStatus.NotFound,
             FlightBookingStatus.Mismatch => ItemBookingStatus.Mismatch,
-            _ => ItemBookingStatus.Unknown,
+            _ => ItemBookingStatus.Unknown, // including a booking found cancelled: a person decides
         },
         result.ProviderId,
         result.Locator,
         result.Ticketing is FlightTicketingStatus.Issued ? TicketingStatus.Issued : TicketingStatus.Pending,
-        result.Detail);
+        result.Detail,
+        result.TicketNumbers,
+        result.TicketingDeadline);
+
+    // Confirmed with its ticketing deadline; a flight that came back already ticketed is fulfilled in the same save (ADR 0036).
+    private static bool Confirm(Order order, Guid itemId, string providerId, string locator, ItemBookingOutcome outcome, TransitionContext context)
+    {
+        if (!order.Confirm(itemId, providerId, locator, context, outcome.Ticketing, outcome.TicketingDeadline).IsSuccess)
+        {
+            return false;
+        }
+
+        if (outcome.TicketNumbers is { Count: > 0 } numbers)
+        {
+            order.Fulfil(itemId, numbers, context);
+        }
+
+        return true;
+    }
 
     private static ItemBookingOutcome Map(HotelBookingResult result) => new(
         result.Status switch
@@ -311,7 +337,7 @@ internal sealed partial class BookingOrchestrator(
         switch (outcome.Status)
         {
             case ItemBookingStatus.Booked when outcome is { ProviderId: { } providerId, Locator: { } locator }:
-                if (!order.Confirm(itemId, providerId, locator, context, outcome.Ticketing).IsSuccess && item.Status is OrderItemStatus.Failed)
+                if (!Confirm(order, itemId, providerId, locator, outcome, context) && item.Status is OrderItemStatus.Failed)
                 {
                     // Found after it was concluded absent: its hold may be released already. A person must act now.
                     LogBookingFoundAfterFailure(logger, order.Id, itemId);
@@ -353,21 +379,32 @@ internal sealed partial class BookingOrchestrator(
     private static readonly Meter _meter = new("TravelBooking.Orders");
 
     internal static readonly Counter<long> BookingOutcomes = _meter.CreateCounter<long>(
-        "travelbooking.orders.booking_outcomes", unit: "{booking}", description: "Order items that reached a booking outcome (Confirmed, Failed, PendingConfirmation, ManualReview).");
+        "travelbooking.orders.booking_outcomes", unit: "{booking}", description: "Order items that reached a booking outcome (Confirmed, Failed, PendingConfirmation, ManualReview, Fulfilled, FulfilmentFailed).");
 
-    private static void RecordOutcomes(Order order, IReadOnlyDictionary<Guid, OrderItemStatus> before)
+    internal static void RecordOutcomes(Order order, IReadOnlyDictionary<Guid, OrderItemStatus> before)
     {
         foreach (var item in order.Items)
         {
             if (before.TryGetValue(item.Id, out var was) && was != item.Status
-                && item.Status is OrderItemStatus.Confirmed or OrderItemStatus.Failed or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview)
+                && item.Status is OrderItemStatus.Confirmed or OrderItemStatus.Failed or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview
+                    or OrderItemStatus.Fulfilled or OrderItemStatus.FulfilmentFailed)
             {
                 BookingOutcomes.Add(1, new("product", item.Product.ToString()), new("outcome", item.Status.ToString()));
             }
         }
     }
 
-    private void Settle(Order order, TransitionContext context)
+    private void Settle(Order order, TransitionContext context) => OrderSettlement.Publish(store, order, context);
+}
+
+/// <summary>
+/// Publishes an order's payment settlement, once every item is settled (ADR 0021, ADR 0036): the charge for the
+/// chargeable items (ticketed flights and confirmed hotels) with the customer's notice, or the release of the hold.
+/// Always in the same save as the transitions that settled the order (F-25). Shared by booking and ticketing.
+/// </summary>
+internal static class OrderSettlement
+{
+    public static void Publish(IOrderStore store, Order order, TransitionContext context)
     {
         switch (order.SettlePayment(context))
         {
@@ -376,9 +413,9 @@ internal sealed partial class BookingOrchestrator(
                 // The customer's notice, in the same save as the charge (ADR 0024): exactly once per settlement.
                 store.Publish(new OrderBookingSettled(Guid.NewGuid(), context.At, order.Id,
                     order.Status is OrderStatus.Confirmed ? BookingOutcome.Confirmed : BookingOutcome.PartiallyConfirmed,
-                    [.. order.Items.Where(i => i.Status is OrderItemStatus.Confirmed && i.SupplierLocator is not null).Select(i => i.SupplierLocator!)],
+                    [.. order.Items.Where(i => i.IsChargeable && i.SupplierLocator is not null).Select(i => i.SupplierLocator!)],
                     capture.Amount, context.CorrelationId,
-                    [.. order.Items.Where(i => i.Status is OrderItemStatus.Confirmed && i.SupplierLocator is not null)
+                    [.. order.Items.Where(i => i.IsChargeable && i.SupplierLocator is not null)
                         .Select(i => new BookedItem(i.Product.ToString(), i.SelectedOfferId, i.SupplierLocator!, i.CancellationTerms?.Refundable,
                             i.CancellationTerms?.FreeUntil, i.CancellationTerms?.PenaltyAmount, i.AgreedPrice.Currency.Value))]), context.CorrelationId);
                 break;
@@ -388,6 +425,10 @@ internal sealed partial class BookingOrchestrator(
                 break;
         }
     }
+}
+
+internal sealed partial class BookingOrchestrator
+{
 
     private static FlightBookingPassenger Passenger(BookingTraveller traveller) => new(
         traveller.Type switch { TravellerType.Child => FlightPassengerKind.Child, TravellerType.Infant => FlightPassengerKind.Infant, _ => FlightPassengerKind.Adult },
