@@ -49,11 +49,11 @@ each other (ADR 0009).
   - The hero is a travel photograph under a dark scrim (`public/images`, sources in `CREDITS.md`) that ends soon after the search card, so the next section shows on the first screen. Tunisia is the home base: suggested routes start from Tunis.
   - The search card is one row of fields (route, then a dashed tear line, then dates and travellers), with route chips and the search button below it.
   - The header is sticky: see-through over the hero photograph at the top of a search page, white once the page scrolls (and on every other page), where it also shows Flights and Hotels as icons. The hero has no headline: the product switch (Flights and Hotels; Villas and homestays, Holiday packages, Visa and Travel insurance marked Soon, with no link) is a wide white card of icons overlapping the search card's top edge, and the search button sits centred on the card's bottom edge.
-  - Below the search, on the flight and hotel search pages alike: offers (only what Ahlan Trips really offers, with photos and no discount until a real promotion exists, Q17), why book with us (icons), popular flights from Tunisia as a departure board (no prices: a price is only known once the airline is asked), and destination photo cards.
+  - Below the search, on the flight and hotel search pages alike: offers (only what Ahlan Trips really offers, with photos and no discount until a real promotion exists, Q17), why book with us (icons), flights from Tunisia as a departure board (no prices: a price is only known once the airline is asked), and destination photo cards.
   - The footer follows the Ahlan Trips site: near-black with a dot grid, logo and motto, the Tunis office's time, WhatsApp, a few of the company's pages and its contacts, and the name in outline.
   - Photographs are self-hosted (CSP) and decorative inside links that name the place.
 - **customer-web**
-  - A carbon header band.
+  - A sticky white header (see-through over the search pages' hero photograph until the page scrolls).
   - Pages on the stone canvas, with content on white surfaces.
   - Left-aligned, in a 1200px column.
   - Search is the boarding pass:

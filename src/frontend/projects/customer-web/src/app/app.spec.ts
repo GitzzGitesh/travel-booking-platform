@@ -1,14 +1,24 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Component } from '@angular/core';
+import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
 import { installDialogShim } from './ui/dialog.testing';
+
+@Component({ template: '' })
+class Blank {}
 
 describe('App', () => {
   beforeEach(async () => {
     installDialogShim();
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([])],
+      providers: [
+        provideRouter([
+          { path: '', component: Blank },
+          { path: 'hotels', component: Blank },
+          { path: 'trips', component: Blank },
+        ]),
+      ],
     }).compileComponents();
   });
 
@@ -51,6 +61,26 @@ describe('App', () => {
     } finally {
       Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
     }
+  });
+
+  it('keeps focus when a header product link opens a search page, where the header drops those links', async () => {
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl('/trips');
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    const hotels = [...element.querySelectorAll<HTMLAnchorElement>('.primary-nav .product a')].find(
+      (a) => a.textContent?.trim() === 'Hotels',
+    )!;
+    hotels.focus();
+
+    hotels.click();
+    await fixture.whenStable();
+
+    expect(router.url).toBe('/hotels');
+    expect(element.querySelector('.site-header')!.classList).toContain('over-hero');
+    expect(element.querySelector('.primary-nav .product')).toBeNull();
+    expect(document.activeElement).toBe(element.querySelector('header .brand'));
   });
 
   it('opens the menu dialog from the menu button', async () => {

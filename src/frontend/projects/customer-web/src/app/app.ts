@@ -4,12 +4,13 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -62,19 +63,18 @@ export class App {
   constructor() {
     void this.session.load(); // in the browser only: the server-side render is always signed out (ADR 0028)
 
+    // Over the hero the header's product links go (the hero's switch has them), whether the page scrolled back up or
+    // a link opened a search page: focus on one moves to the logo before the link is removed, so it is never lost.
+    const document = inject(DOCUMENT);
+    effect(() => {
+      if (this.overHero() && document.activeElement?.closest('.site-header .product')) {
+        this.brand().nativeElement.focus({ preventScroll: true });
+      }
+    });
+
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
-      const onScroll = (): void => {
-        const scrolled = window.scrollY > scrolledAfter;
-        // Back over the hero, the header's product links go (the hero's switch has them): focus on one moves first.
-        if (!scrolled && heroPaths.has(this.path())) {
-          const brand = this.brand().nativeElement;
-          if (brand.closest('.site-header')?.querySelector('.product a:focus')) {
-            brand.focus({ preventScroll: true });
-          }
-        }
-        this.scrolled.set(scrolled);
-      };
+      const onScroll = (): void => this.scrolled.set(window.scrollY > scrolledAfter);
       window.addEventListener('scroll', onScroll, { passive: true });
       onScroll();
 

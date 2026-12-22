@@ -227,8 +227,9 @@
   color: var(--color-muted);
 }
 
+/* Full on-night white over the photograph: the muted tone is too faint over its brightest parts. */
 .over-hero .trips-sub {
-  color: var(--color-on-night-muted);
+  color: var(--color-on-night);
 }
 
 .trips a.active .trips-title {

@@ -108,7 +108,7 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
 
     <section aria-labelledby="routes-heading">
       <div class="section-head">
-        <h2 id="routes-heading">Popular flights from Tunisia</h2>
+        <h2 id="routes-heading">Flights from Tunisia</h2>
         <p>Choose a route, then pick your dates.</p>
       </div>
       <ul class="board">

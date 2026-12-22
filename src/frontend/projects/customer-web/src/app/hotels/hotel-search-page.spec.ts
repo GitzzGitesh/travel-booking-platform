@@ -170,6 +170,19 @@ describe('HotelSearchPage', () => {
     await settle();
   }
 
+  it('shows the home sections below the search until a search starts', async () => {
+    const headings = (): string[] =>
+      [...element.querySelectorAll('.content h2')].map((h) => h.textContent!.trim());
+    expect(headings()).toEqual(
+      expect.arrayContaining(['Offers for you', 'Flights from Tunisia', 'Where to next']),
+    );
+
+    await searchWith([offer('offer-1', '300')]);
+
+    expect(element.querySelector('app-home-sections')).toBeNull();
+    expect(headings()).not.toContain('Offers for you');
+  });
+
   it('sends the stay with each child age at check-out, and nothing for an invalid search', async () => {
     await click(button('Search hotels'));
     expect(element.textContent).toContain('Destination: enter a three-letter city code.');

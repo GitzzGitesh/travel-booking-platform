@@ -103,8 +103,9 @@ const products: readonly Product[] = [
                   @case ('soon') {
                     <span class="soon">
                       <ng-container *ngTemplateOutlet="icon; context: { $implicit: item }" />
-                      <span class="label">{{ item.label }}</span>
-                      <span class="badge">Soon</span>
+                      <span class="label">{{ item.label }}</span>&ngsp;<span class="badge"
+                        >Soon</span
+                      >
                     </span>
                   }
                 }
@@ -156,7 +157,7 @@ const products: readonly Product[] = [
       background: linear-gradient(
         to bottom,
         color-mix(in srgb, var(--color-night) 75%, transparent) 0,
-        color-mix(in srgb, var(--color-night) 45%, transparent) var(--header-height),
+        color-mix(in srgb, var(--color-night) 70%, transparent) var(--header-height),
         color-mix(in srgb, var(--color-night) 30%, transparent) 60%,
         color-mix(in srgb, var(--color-night) 55%, transparent) 100%
       );
@@ -168,8 +169,8 @@ const products: readonly Product[] = [
 
     /*
      * The product switch: a wide white card of icons, centred, overlapping the pass's top edge (the pass leaves room
-     * for it). The chosen product has an orange label and the orange rule; the others lift their icon on hover. On a
-     * narrow screen the row scrolls sideways.
+     * for it). The chosen product has an orange label and the orange rule; the others lift their icon on hover. It
+     * wraps rather than scrolls, so every product stays in view and no focus ring is clipped; phones get two rows.
      */
     .product-tabs {
       position: relative;
@@ -184,12 +185,12 @@ const products: readonly Product[] = [
 
     .product-tabs ul {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
       gap: var(--space-1);
       margin: 0;
       padding: var(--space-2) var(--space-4) 0;
-      overflow-x: auto;
       list-style: none;
-      scrollbar-width: none;
     }
 
     .product-tabs li {
@@ -201,7 +202,7 @@ const products: readonly Product[] = [
     .product-tabs .soon {
       position: relative;
       display: grid;
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto auto 1fr;
       justify-items: center;
       align-content: start;
       gap: var(--space-1);
@@ -255,10 +256,10 @@ const products: readonly Product[] = [
       cursor: default;
     }
 
+    /* Under the label, so it never covers the icon; it is part of the item's text ("Villas and homestays Soon"). */
     .product-tabs .soon .badge {
-      position: absolute;
-      inset-block-start: 0;
-      inset-inline-end: var(--space-1);
+      align-self: start;
+      padding-block: 0;
       font-size: var(--text-xs);
     }
 
@@ -304,16 +305,19 @@ const products: readonly Product[] = [
       }
 
       .product-tabs {
-        max-width: 100%;
+        width: auto;
+        max-width: none;
       }
 
       .product-tabs ul {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         padding-inline: var(--space-2);
       }
 
       .product-tabs a,
       .product-tabs .soon {
-        width: 5.75rem;
+        width: auto;
         font-size: var(--text-xs);
       }
 

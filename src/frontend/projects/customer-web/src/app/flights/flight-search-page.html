@@ -167,7 +167,7 @@
               <button
                 type="button"
                 class="chip"
-                (click)="prefillRoute(route.from.code, route.to.code)"
+                (click)="prefillRoute({ origin: route.from.code, destination: route.to.code })"
               >
                 {{ route.from.city }}
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -367,8 +367,8 @@
                                     The price has changed
                                   </h4>
                                   <p class="tabular">
-                                    Was <s>{{ formatMoney(check.previous) }}</s
-                                    >, now <strong>{{ formatMoney(check.next) }}</strong> in total.
+                                    Was <s>{{ formatMoney(check.previous) }}</s>, now
+                                    <strong>{{ formatMoney(check.next) }}</strong> in total.
                                   </p>
                                   <p>Accept the new price to continue, or choose another flight.</p>
                                   <div class="actions">

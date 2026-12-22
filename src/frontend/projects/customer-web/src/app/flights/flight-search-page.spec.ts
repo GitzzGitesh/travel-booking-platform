@@ -89,7 +89,10 @@ describe('FlightSearchPage', () => {
   let fixture: ComponentFixture<FlightSearchPage>;
   let http: HttpTestingController;
   let element: HTMLElement;
-  const departure = addDays(localToday(), 10);
+  // Ten days out, but never the 1st of a month: the round-trip test checks that the day before departure is disabled,
+  // and the calendar opens on the departure's month, so that day must be in the same month.
+  const tenDaysOut = addDays(localToday(), 10);
+  const departure = tenDaysOut.endsWith('-01') ? addDays(tenDaysOut, 1) : tenDaysOut;
   const returning = addDays(localToday(), 17);
 
   beforeEach(async () => {
@@ -262,21 +265,37 @@ describe('FlightSearchPage', () => {
     });
 
     it('fills in a route linked from elsewhere (?from=&to=), and ignores anything but airport codes', async () => {
-      await TestBed.inject(Router).navigate([], { queryParams: { from: 'DXB', to: 'BOM' } });
-      await fixture.whenStable();
-      expect($<HTMLInputElement>('#origin').value).toBe('DXB');
-      expect($<HTMLInputElement>('#destination').value).toBe('BOM');
-      expect(document.activeElement?.id).toBe('departureDate');
-
-      await TestBed.inject(Router).navigate([], { queryParams: { to: 'SIN' } });
+      const router = TestBed.inject(Router);
+      await router.navigate([], { queryParams: { to: 'SIN' } });
       await fixture.whenStable();
       expect($<HTMLInputElement>('#origin').value).toBe('');
       expect($<HTMLInputElement>('#destination').value).toBe('SIN');
       expect(document.activeElement?.id).toBe('origin');
 
-      await TestBed.inject(Router).navigate([], { queryParams: { from: '<b>', to: 'LONDON' } });
+      await router.navigate([], { queryParams: { from: 'DXB', to: 'BOM' } });
       await fixture.whenStable();
-      expect($<HTMLInputElement>('#destination').value).toBe('SIN');
+      expect($<HTMLInputElement>('#origin').value).toBe('DXB');
+      expect($<HTMLInputElement>('#destination').value).toBe('BOM');
+      expect(document.activeElement?.id).toBe('departureDate');
+
+      // A link to a destination only (the destination photos) keeps the origin already there.
+      await router.navigate([], { queryParams: { to: 'CDG' } });
+      await fixture.whenStable();
+      expect($<HTMLInputElement>('#origin').value).toBe('DXB');
+      expect($<HTMLInputElement>('#destination').value).toBe('CDG');
+      expect(document.activeElement?.id).toBe('departureDate');
+
+      // An origin only (the flights offer) keeps the destination, and asks for it when there is none.
+      fill('destination', '');
+      await router.navigate([], { queryParams: { from: 'TUN' } });
+      await fixture.whenStable();
+      expect($<HTMLInputElement>('#origin').value).toBe('TUN');
+      expect(document.activeElement?.id).toBe('destination');
+
+      await router.navigate([], { queryParams: { from: '<b>', to: 'LONDON' } });
+      await fixture.whenStable();
+      expect($<HTMLInputElement>('#origin').value).toBe('TUN');
+      expect($<HTMLInputElement>('#destination').value).toBe('');
     });
 
     it('builds a round trip in one calendar: departure, then return', async () => {

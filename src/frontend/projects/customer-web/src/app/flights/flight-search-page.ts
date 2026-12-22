@@ -232,22 +232,29 @@ export class FlightSearchPage {
     inject(ActivatedRoute)
       .queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((params) => {
+        // Only the ends the link gives: a link to a destination keeps an origin already typed.
         const from = params.get('from') ?? '';
         const to = params.get('to') ?? '';
-        if (airportCode.test(from) || airportCode.test(to)) {
-          this.prefillRoute(airportCode.test(from) ? from : '', airportCode.test(to) ? to : '');
+        const route = {
+          ...(airportCode.test(from) ? { origin: from } : {}),
+          ...(airportCode.test(to) ? { destination: to } : {}),
+        };
+        if (route.origin || route.destination) {
+          this.prefillRoute(route);
         }
       });
   }
 
-  /** Fills in the route, then moves on to what is still missing: the origin, or the departure date. */
-  protected prefillRoute(origin: string, destination: string): void {
-    this.form.patchValue({ origin, destination });
+  /** Fills in the route (or the end given), then moves on to what is still missing: origin, destination or date. */
+  protected prefillRoute(route: { readonly origin?: string; readonly destination?: string }): void {
+    this.form.patchValue(route);
     afterNextRender(
       () => {
-        const next = origin
-          ? this.searchForm().nativeElement.querySelector<HTMLElement>('#departureDate')
-          : this.originInput().nativeElement;
+        const { origin, destination } = this.form.getRawValue();
+        const form = this.searchForm().nativeElement;
+        const next = !origin
+          ? this.originInput().nativeElement
+          : form.querySelector<HTMLElement>(destination ? '#departureDate' : '#destination');
         next?.focus();
       },
       { injector: this.injector },
