@@ -3,22 +3,22 @@ import { Routes } from '@angular/router';
 export const routes: Routes = [
   {
     path: '',
-    title: 'Search flights | Travel booking',
+    title: 'Search flights | Ahlan Trips',
     loadComponent: () => import('./flights/flight-search-page').then((m) => m.FlightSearchPage),
   },
   {
     path: 'hotels',
-    title: 'Search hotels | Travel booking',
+    title: 'Search hotels | Ahlan Trips',
     loadComponent: () => import('./hotels/hotel-search-page').then((m) => m.HotelSearchPage),
   },
   {
     path: 'trips',
-    title: 'My trips | Travel booking',
+    title: 'My trips | Ahlan Trips',
     loadComponent: () => import('./trips/trips-page').then((m) => m.TripsPage),
   },
   {
     path: 'booking/:orderId',
-    title: 'Your booking | Travel booking',
+    title: 'Your booking | Ahlan Trips',
     loadComponent: () => import('./booking/booking-page').then((m) => m.BookingPage),
   },
 ];

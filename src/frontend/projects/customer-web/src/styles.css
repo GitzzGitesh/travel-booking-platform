@@ -5,6 +5,74 @@
 @import '../../design-system/tokens.css';
 @import '../../design-system/primitives.css';
 
+/*
+ * The Ahlan Trips typefaces (public/fonts/FONTS.md): Figtree for text, Libre Caslon Display for display headings.
+ * Archivo stays for the itinerary: airport codes, times and prices in condensed numerals (--font-numeric).
+ */
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('/fonts/figtree-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('/fonts/figtree-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Libre Caslon Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/libre-caslon-display-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Libre Caslon Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/libre-caslon-display-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+:root {
+  /* The site header's height: the search hero's photograph runs up under it. */
+  --header-height: 4.5rem;
+  /* How far the search hero's product switch overlaps the top of the search pass. */
+  --switch-overlap: 2.75rem;
+  /* The footer, in the Ahlan Trips site's near-black and its two text tones (contrast on it: 12.8:1 and 7.9:1). */
+  --color-footer: #0e0d0c;
+  --color-footer-ink: #d6d1ca;
+  --color-footer-muted: #aba49c;
+  --font-numeric:
+    'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-sans:
+    'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --font-display: 'Libre Caslon Display', Georgia, 'Times New Roman', serif;
+}
+
 *,
 *::before,
 *::after {
@@ -12,6 +80,8 @@
 }
 
 html {
+  /* Nothing focused or scrolled to ends up under the sticky header (WCAG 2.2, 2.4.11). */
+  scroll-padding-block-start: calc(var(--header-height) + var(--space-2));
   scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
 }
@@ -154,6 +224,7 @@ svg.icon {
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: 0.005em;
+  font-family: var(--font-numeric);
   font-stretch: var(--stretch-condensed);
   font-variant-numeric: tabular-nums;
 }
@@ -186,6 +257,7 @@ svg.icon {
   color: inherit;
   font-size: var(--text-lg);
   font-weight: 700;
+  font-family: var(--font-numeric);
   font-stretch: var(--stretch-semi);
   font-variant-numeric: tabular-nums;
 }
@@ -380,49 +452,96 @@ dialog.modal-sheet[open]::backdrop {
 }
 
 /*
- * The boarding pass (flight and hotel search). The route is set as type, the airport codes joined by a dashed route line through the
- * swap control; a perforated carbon stub holds when and who, and the action that issues the search.
+ * The search pass (flight and hotel search): one wide white card on the hero band. Its fields read as one row, the route
+ * set as type (airport codes joined by a dashed route line through the swap control), then a dashed tear line before the
+ * pass's stub, which holds when and who. The search button sits on the card's bottom edge.
  */
 .search.pass.card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem);
-  grid-template-rows: auto 1fr;
-  padding: 0;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6) var(--space-6);
+  border: 0;
   border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
 }
 
-/* A stay has one code, not a route: its side of the pass is narrower, the stub wider. */
-.search.pass.card:not(:has(.trip-type)) {
-  grid-template-columns: minmax(0, 0.8fr) minmax(19rem, 1.2fr);
+/*
+ * On the search hero: room under the product switch, which overlaps the pass's top edge, and the search button centred
+ * on the pass's bottom edge.
+ */
+app-search-hero .search.pass.card {
+  padding-block: calc(var(--switch-overlap) + var(--space-5)) var(--space-8);
 }
 
-.search.pass .trip-type {
-  grid-column: 1;
-  grid-row: 1;
-  margin: 0;
-  padding: var(--space-5) var(--space-6) 0;
-}
-
-.search.pass .fields {
+app-search-hero .search.pass .pass-actions:not(:has(.suggestions)) {
   display: contents;
 }
 
+app-search-hero .search.pass .submit-row {
+  position: absolute;
+  inset-block-end: 0;
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  transform: translate(-50%, 50%);
+}
+
+app-search-hero .search.pass .submit-row .btn {
+  min-width: 16rem;
+  min-height: 3.25rem;
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-lg);
+}
+
+.search.pass .tile .value {
+  font-size: var(--text-xl);
+}
+
+.search.pass .trip-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+}
+
+.search.pass .pass-note {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+/* The row of fields: one frame, cells divided by hairlines. */
+.search.pass .fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.65fr);
+  gap: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+
+/* A stay has one code, not a route: its side of the row is narrower. */
+.search.pass.card:not(:has(.trip-type)) .fields {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr);
+}
+
 .search.pass .route {
-  grid-column: 1;
-  grid-row: 2;
   align-content: center;
-  padding: var(--space-6) var(--space-6) var(--space-7);
+  padding: var(--space-3) var(--space-5) var(--space-4);
 }
 
 .search.pass .route .pair {
-  grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1fr);
   align-items: end;
   gap: 0;
 }
 
 .search.pass .route .tile {
   min-height: 0;
-  padding: var(--space-2) var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-1) var(--space-2);
   border: 0;
   border-block-end: 2px solid var(--color-line);
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
@@ -441,21 +560,23 @@ dialog.modal-sheet[open]::backdrop {
 }
 
 .search.pass .code-input {
-  font-size: clamp(2.5rem, 1.5rem + 2.6vw, 3.75rem);
+  font-size: clamp(1.75rem, 1.3rem + 1.3vw, 2.5rem);
   line-height: 1;
   letter-spacing: 0.02em;
 }
 
 /* Empty, the field is as tall as its prompt; the code takes the full size once typed. */
 .search.pass .code-input:placeholder-shown {
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
+}
+
+/* The hint wraps under the code instead of being cut off. */
+.search.pass .route .sub {
+  white-space: normal;
 }
 
 /* The destination sits at the far end of the route. */
-.search.pass .route .pair > .tile:last-child {
-  text-align: end;
-}
-
+.search.pass .route .pair > .tile:last-child,
 .search.pass .route .pair > .tile:last-child .code-input {
   text-align: end;
 }
@@ -465,7 +586,7 @@ dialog.modal-sheet[open]::backdrop {
   position: relative;
   inset: auto;
   justify-self: center;
-  margin-block-end: var(--space-5);
+  margin-block-end: var(--space-4);
   border-color: var(--color-line-strong);
   box-shadow: none;
 }
@@ -475,132 +596,178 @@ dialog.modal-sheet[open]::backdrop {
   content: '';
   position: absolute;
   inset-block-start: 50%;
-  width: 2rem;
+  width: 1rem;
   border-block-start: 2px dashed var(--color-brand);
 }
 
 .search.pass .swap::before {
-  inset-inline-end: calc(100% + var(--space-2));
+  inset-inline-end: calc(100% + var(--space-1));
 }
 
 .search.pass .swap::after {
-  inset-inline-start: calc(100% + var(--space-2));
+  inset-inline-start: calc(100% + var(--space-1));
 }
 
+/* The stub: when and who, behind the tear line. */
 .search.pass .stub {
-  --color-danger: var(--color-danger-on-night);
-  position: relative;
-  grid-column: 2;
-  grid-row: 1 / span 2;
   display: grid;
-  align-content: start;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border-start-end-radius: var(--radius-xl);
-  border-end-end-radius: var(--radius-xl);
-  background-color: var(--color-night);
-  /* Perforation: a column of punched holes along the stub's edge. */
-  background-image: radial-gradient(circle at 0 50%, var(--color-canvas) 2.5px, transparent 3px);
-  background-size: 6px 14px;
-  background-repeat: repeat-y;
-  background-position: 0 0;
-  color: var(--color-on-night);
-}
-
-/* The notches where the stub tears off, cut out of the pass's top and bottom edges. */
-.search.pass .stub::before,
-.search.pass .stub::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: -13px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--color-canvas);
-}
-
-.search.pass .stub::before {
-  inset-block-start: -13px;
-}
-
-.search.pass .stub::after {
-  inset-block-end: -13px;
-}
-
-/* The stub's fields are carbon tiles (.on-night, styles.css). */
-.search.pass .stub .cell {
-  --tile-min-height: 76px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: stretch;
+  border-inline-start: 2px dashed var(--color-line-strong);
 }
 
 .search.pass .stub .dates {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+}
+
+.search.pass .stub > .cell {
+  align-content: stretch;
+  gap: 0;
+}
+
+.search.pass .stub > .cell + .cell {
+  border-inline-start: 1px solid var(--color-line);
+}
+
+.search.pass .stub .dates > .tile + .tile {
+  border-inline-start: 1px solid var(--color-line);
+}
+
+/* Cells, not boxes: the row's frame and hairlines are their edges. */
+.search.pass .stub .tile {
+  min-height: 92px;
+  padding: var(--space-3) var(--space-5);
+  border-block: 0;
+  border-inline-end: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.search.pass .stub .dates > .tile:first-child,
+.search.pass .stub > .cell + .cell .tile {
+  border-inline-start: 0;
+}
+
+.search.pass .stub .tile:hover {
+  background: var(--color-canvas);
+}
+
+.search.pass .stub .tile.invalid {
+  box-shadow: inset 0 -3px 0 var(--color-danger);
+}
+
+.search.pass .stub > .cell:nth-child(2) .tile {
+  border-start-end-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
+}
+
+.search.pass .stub .errors {
+  padding: 0 var(--space-5) var(--space-3);
+}
+
+/* Hotel guests: counts in a row inside their cell. */
+.search.pass .stub .guests {
+  border: 0;
+}
+
+/* Under the row: routes to start from, then the search action at the far end. */
+.search.pass .pass-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
 }
 
 .search.pass .submit-row {
   position: static;
-  margin-block-start: var(--space-2);
+  margin: 0 0 0 auto;
 }
 
 .search.pass .submit-row .btn {
-  --color-focus: var(--color-focus-on-night);
-  width: 100%;
-  min-width: 0;
-  box-shadow: none;
+  min-width: 13rem;
+  min-height: 3rem;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-base);
+  font-weight: 800;
+}
+
+/* Routes to start from, one tap each. */
+.search.pass .suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.search.pass .suggestions-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.search.pass .suggestions ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search.pass .suggestions .chip {
+  padding-inline: var(--space-3);
+  border-color: var(--color-line);
+  background: var(--color-canvas);
+}
+
+.search.pass .suggestions .chip:hover {
+  border-color: var(--color-ink);
+}
+
+.search.pass .suggestions .icon {
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-accent-text);
 }
 
 @media (max-width: 1023.98px) {
-  /* The pass stacks: the stub tears off below the route, perforated along its top edge. */
-  .search.pass.card {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-  }
-
-  .search.pass.card:not(:has(.trip-type)) {
+  /* The row stacks: the stub tears off below the route. */
+  .search.pass .fields,
+  .search.pass.card:not(:has(.trip-type)) .fields {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .search.pass .stub {
-    grid-column: 1;
-    grid-row: 3;
-    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-    background-image: radial-gradient(circle at 50% 0, var(--color-canvas) 2.5px, transparent 3px);
-    background-size: 14px 6px;
-    background-repeat: repeat-x;
+    border-inline-start: 0;
+    border-block-start: 2px dashed var(--color-line-strong);
   }
 
-  .search.pass .stub::before,
-  .search.pass .stub::after {
-    inset-block: -13px auto;
+  .search.pass .stub > .cell:nth-child(2) .tile {
+    border-start-end-radius: 0;
   }
 
-  .search.pass .stub::before {
-    inset-inline-start: -13px;
-  }
-
-  .search.pass .stub::after {
-    inset-inline: auto -13px;
-  }
-
-  .search.pass .stub {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
-
-  .search.pass .submit-row {
-    grid-column: 1 / -1;
+  .search.pass .stub > .cell:first-child .tile:first-child {
+    border-end-start-radius: var(--radius-lg);
   }
 }
 
 @media (max-width: 639.98px) {
-  .search.pass .trip-type {
-    padding: var(--space-4) var(--space-4) 0;
+  .search.pass.card {
+    padding: var(--space-4);
   }
 
   .search.pass .route {
-    padding: var(--space-5) var(--space-4) var(--space-6);
+    padding: var(--space-3) var(--space-3) var(--space-4);
   }
 
   .search.pass .route .pair {
-    grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 1fr);
+  }
+
+  .search.pass .code-input:placeholder-shown {
+    font-size: var(--text-base);
   }
 
   .search.pass .swap {
@@ -610,11 +777,44 @@ dialog.modal-sheet[open]::backdrop {
 
   .search.pass .swap::before,
   .search.pass .swap::after {
-    width: 0.5rem;
+    width: 0.375rem;
   }
 
   .search.pass .stub {
     grid-template-columns: minmax(0, 1fr);
-    padding: var(--space-4);
+  }
+
+  .search.pass .stub > .cell + .cell {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--color-line);
+  }
+
+  .search.pass .stub .tile {
+    min-height: 84px;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .search.pass .stub > .cell:first-child .tile:first-child {
+    border-end-start-radius: 0;
+  }
+
+  .search.pass .stub > .cell:nth-child(2) .tile {
+    border-end-start-radius: var(--radius-lg);
+  }
+
+  .search.pass .submit-row,
+  app-search-hero .search.pass .submit-row {
+    position: static;
+    width: 100%;
+    transform: none;
+  }
+
+  app-search-hero .search.pass.card {
+    padding-block-end: var(--space-4);
+  }
+
+  .search.pass .submit-row .btn {
+    width: 100%;
+    min-width: 0;
   }
 }

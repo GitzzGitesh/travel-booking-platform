@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterNextRender,
   computed,
@@ -19,7 +20,8 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   Api,
   acceptSelectedFlightOfferPrice,
@@ -38,6 +40,9 @@ import {
   type SelectedFlightOfferResponse,
 } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
+import { HomeSections } from '../home/home-sections';
+import { suggestedRoutes } from '../home/popular-routes';
+import { SearchHero } from '../ui/search-hero';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from './flight-format';
 import { FlightResults } from './flight-results';
@@ -133,7 +138,14 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-flight-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, FlightResults, DateRangePicker, TravellerPicker],
+  imports: [
+    ReactiveFormsModule,
+    FlightResults,
+    DateRangePicker,
+    TravellerPicker,
+    SearchHero,
+    HomeSections,
+  ],
   templateUrl: './flight-search-page.html',
   styleUrl: './flight-search-page.css',
 })
@@ -213,6 +225,34 @@ export class FlightSearchPage {
     return selection.kind === 'saving' ? selection.offerId : null;
   });
   protected readonly submitted = signal(false);
+  protected readonly suggestedRoutes = suggestedRoutes;
+
+  constructor() {
+    // A route chosen elsewhere (popular destinations, the footer) arrives as ?from=&to= and fills in the search.
+    inject(ActivatedRoute)
+      .queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((params) => {
+        const from = params.get('from') ?? '';
+        const to = params.get('to') ?? '';
+        if (airportCode.test(from) || airportCode.test(to)) {
+          this.prefillRoute(airportCode.test(from) ? from : '', airportCode.test(to) ? to : '');
+        }
+      });
+  }
+
+  /** Fills in the route, then moves on to what is still missing: the origin, or the departure date. */
+  protected prefillRoute(origin: string, destination: string): void {
+    this.form.patchValue({ origin, destination });
+    afterNextRender(
+      () => {
+        const next = origin
+          ? this.searchForm().nativeElement.querySelector<HTMLElement>('#departureDate')
+          : this.originInput().nativeElement;
+        next?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
 
   /** Announced politely to screen readers after every search. */
   protected readonly status = computed(() => {

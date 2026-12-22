@@ -1,135 +1,127 @@
-<section class="hero" aria-labelledby="search-heading">
-  <div class="page">
-    <div class="hero-copy">
-      <h1 id="search-heading">Search hotels</h1>
-      <p class="lede">
-        Compare prepaid rooms, choose your stay, and keep your selection while the rate is
-        available.
-      </p>
-    </div>
+<app-search-hero product="hotels" heading="Search hotels">
+  <form class="search card pass" [formGroup]="form" (ngSubmit)="search()" novalidate>
+    <div class="fields">
+      <div class="cell route">
+        <div class="tile" [class.invalid]="showError('destination')">
+          <label class="field-label" for="destination">Destination</label>
+          <input
+            #destinationInput
+            id="destination"
+            class="code-input"
+            formControlName="destination"
+            placeholder="Add city"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            maxlength="3"
+            [attr.aria-invalid]="showError('destination')"
+            [attr.aria-describedby]="
+              showError('destination') ? 'destination-hint destination-error' : 'destination-hint'
+            "
+          />
+          <span class="sub" id="destination-hint">3-letter city code, e.g. PAR</span>
+        </div>
+        <div class="errors">
+          @if (showError('destination')) {
+            <p class="field-error" id="destination-error">
+              Destination: enter a three-letter city code.
+            </p>
+          }
+        </div>
+      </div>
 
-    <form class="search card pass" [formGroup]="form" (ngSubmit)="search()" novalidate>
-      <div class="fields">
-        <div class="cell route">
-          <div class="tile" [class.invalid]="showError('destination')">
-            <label class="field-label" for="destination">Destination</label>
-            <input
-              #destinationInput
-              id="destination"
-              class="code-input"
-              formControlName="destination"
-              placeholder="Add city"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              maxlength="3"
-              [attr.aria-invalid]="showError('destination')"
-              [attr.aria-describedby]="
-                showError('destination') ? 'destination-hint destination-error' : 'destination-hint'
-              "
-            />
-            <span class="sub" id="destination-hint">3-letter city code, e.g. PAR</span>
-          </div>
+      <!-- The boarding pass's stub: when and who, beside where. -->
+      <div class="stub">
+        <div class="cell dates">
+          <app-date-range-picker
+            [startDate]="form.controls.checkIn.value"
+            [endDate]="form.controls.checkOut.value"
+            [withEnd]="true"
+            [min]="today"
+            startLabel="Check-in"
+            endLabel="Check-out"
+            startId="checkIn"
+            endId="checkOut"
+            [minNights]="1"
+            [maxNights]="maxNights"
+            [startErrorId]="showError('checkIn') ? 'checkIn-error' : null"
+            [endErrorId]="
+              showError('checkOut') ||
+              showGroupError('checkOutBeforeCheckIn') ||
+              showGroupError('tooManyNights')
+                ? 'checkOut-error'
+                : null
+            "
+            (startDateChange)="setDate('checkIn', $event)"
+            (endDateChange)="setDate('checkOut', $event)"
+          />
           <div class="errors">
-            @if (showError('destination')) {
-              <p class="field-error" id="destination-error">
-                Destination: enter a three-letter city code.
-              </p>
+            @if (showError('checkIn')) {
+              <p class="field-error" id="checkIn-error">Choose a check-in date.</p>
+            }
+            @if (showError('checkOut')) {
+              <p class="field-error" id="checkOut-error">Choose a check-out date.</p>
+            } @else if (showGroupError('checkOutBeforeCheckIn')) {
+              <p class="field-error" id="checkOut-error">Check-out must be after check-in.</p>
+            } @else if (showGroupError('tooManyNights')) {
+              <p class="field-error" id="checkOut-error">Stays are 1 to 30 nights.</p>
             }
           </div>
         </div>
 
-        <!-- The boarding pass's stub: when and who, beside where. -->
-        <div class="stub on-night">
-          <div class="cell dates">
-            <app-date-range-picker
-              [startDate]="form.controls.checkIn.value"
-              [endDate]="form.controls.checkOut.value"
-              [withEnd]="true"
-              [min]="today"
-              startLabel="Check-in"
-              endLabel="Check-out"
-              startId="checkIn"
-              endId="checkOut"
-              [minNights]="1"
-              [maxNights]="maxNights"
-              [startErrorId]="showError('checkIn') ? 'checkIn-error' : null"
-              [endErrorId]="
-                showError('checkOut') ||
-                showGroupError('checkOutBeforeCheckIn') ||
-                showGroupError('tooManyNights')
-                  ? 'checkOut-error'
-                  : null
-              "
-              (startDateChange)="setDate('checkIn', $event)"
-              (endDateChange)="setDate('checkOut', $event)"
-            />
-            <div class="errors">
-              @if (showError('checkIn')) {
-                <p class="field-error" id="checkIn-error">Choose a check-in date.</p>
-              }
-              @if (showError('checkOut')) {
-                <p class="field-error" id="checkOut-error">Choose a check-out date.</p>
-              } @else if (showGroupError('checkOutBeforeCheckIn')) {
-                <p class="field-error" id="checkOut-error">Check-out must be after check-in.</p>
-              } @else if (showGroupError('tooManyNights')) {
-                <p class="field-error" id="checkOut-error">Stays are 1 to 30 nights.</p>
-              }
-            </div>
-          </div>
-
-          <div class="cell">
-            <fieldset class="tile guests">
-              <legend class="field-label">Guests (one room)</legend>
-              <label>
-                <span class="sub">Adults</span>
-                <select formControlName="adults">
-                  @for (n of adultOptions; track n) {
-                    <option [ngValue]="n">{{ n }}</option>
-                  }
-                </select>
-              </label>
-              @for (age of form.controls.childAges.controls; track $index; let i = $index) {
-                <span class="child-age">
-                  <label>
-                    <span class="sub">Child {{ i + 1 }}: age at check-out</span>
-                    <select [formControl]="age">
-                      @for (a of ageOptions; track a) {
-                        <option [ngValue]="a">{{ a }}</option>
-                      }
-                    </select>
-                  </label>
-                  <button type="button" class="btn btn-ghost btn-sm" (click)="removeChild(i)">
-                    Remove<span class="visually-hidden"> child {{ i + 1 }}</span>
-                  </button>
-                </span>
-              }
-              @if (form.controls.childAges.length < maxChildren) {
-                <button type="button" class="btn btn-outline btn-sm" (click)="addChild()">
-                  Add a child
+        <div class="cell">
+          <fieldset class="tile guests">
+            <legend class="field-label">Guests (one room)</legend>
+            <label>
+              <span class="sub">Adults</span>
+              <select formControlName="adults">
+                @for (n of adultOptions; track n) {
+                  <option [ngValue]="n">{{ n }}</option>
+                }
+              </select>
+            </label>
+            @for (age of form.controls.childAges.controls; track $index; let i = $index) {
+              <span class="child-age">
+                <label>
+                  <span class="sub">Child {{ i + 1 }}: age at check-out</span>
+                  <select [formControl]="age">
+                    @for (a of ageOptions; track a) {
+                      <option [ngValue]="a">{{ a }}</option>
+                    }
+                  </select>
+                </label>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="removeChild(i)">
+                  Remove<span class="visually-hidden"> child {{ i + 1 }}</span>
                 </button>
-              }
-            </fieldset>
-          </div>
-
-          <div class="submit-row">
-            <button
-              type="submit"
-              class="btn btn-primary btn-lg"
-              [disabled]="state().kind === 'loading' || booking().kind === 'creating'"
-            >
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              {{ state().kind === 'loading' ? 'Searching…' : 'Search hotels' }}
-            </button>
-          </div>
+              </span>
+            }
+            @if (form.controls.childAges.length < maxChildren) {
+              <button type="button" class="btn btn-outline btn-sm" (click)="addChild()">
+                Add a child
+              </button>
+            }
+          </fieldset>
         </div>
       </div>
-    </form>
-  </div>
-</section>
+    </div>
+
+    <div class="pass-actions">
+      <div class="submit-row">
+        <button
+          type="submit"
+          class="btn btn-primary btn-lg"
+          [disabled]="state().kind === 'loading' || booking().kind === 'creating'"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          {{ state().kind === 'loading' ? 'Searching…' : 'Search hotels' }}
+        </button>
+      </div>
+    </div>
+  </form>
+</app-search-hero>
 
 <p class="visually-hidden" role="status" aria-live="polite">{{ status() }}</p>
 
@@ -469,5 +461,7 @@
         }
       }
     </section>
+  } @else {
+    <app-home-sections />
   }
 </div>

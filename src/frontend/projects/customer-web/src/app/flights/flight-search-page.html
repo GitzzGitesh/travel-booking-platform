@@ -1,201 +1,208 @@
-<section class="hero" aria-labelledby="search-heading">
-  <div class="page">
-    <div class="hero-copy">
-      <h1 id="search-heading">Search flights</h1>
-      <p class="lede">
-        Compare fares, choose your flight, and keep your selection while the fare is available.
-      </p>
-    </div>
+<app-search-hero product="flights" heading="Search flights">
+  <form #searchForm class="search card pass" [formGroup]="form" (ngSubmit)="search()" novalidate>
+    <fieldset class="trip-type">
+      <legend class="visually-hidden">Trip type</legend>
+      <div class="segmented">
+        <label>
+          <input
+            type="radio"
+            name="tripType"
+            value="oneWay"
+            [checked]="form.controls.tripType.value === 'oneWay'"
+            (change)="setTripType('oneWay')"
+          />
+          One way
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="tripType"
+            value="roundTrip"
+            [checked]="form.controls.tripType.value === 'roundTrip'"
+            (change)="setTripType('roundTrip')"
+          />
+          Round trip
+        </label>
+        <label>
+          <input type="radio" name="tripType" value="multiCity" disabled />
+          Multi-city <span class="badge">Soon</span>
+        </label>
+      </div>
+      <p class="pass-note">Every fare is checked with the airline before you pay</p>
+    </fieldset>
 
-    <form #searchForm class="search card pass" [formGroup]="form" (ngSubmit)="search()" novalidate>
-      <fieldset class="trip-type">
-        <legend class="visually-hidden">Trip type</legend>
-        <div class="segmented">
-          <label>
+    <div class="fields">
+      <div class="cell airports route">
+        <div class="pair">
+          <div class="tile airport" [class.invalid]="showError('origin')">
+            <label class="field-label" for="origin">From</label>
             <input
-              type="radio"
-              name="tripType"
-              value="oneWay"
-              [checked]="form.controls.tripType.value === 'oneWay'"
-              (change)="setTripType('oneWay')"
-            />
-            One way
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="tripType"
-              value="roundTrip"
-              [checked]="form.controls.tripType.value === 'roundTrip'"
-              (change)="setTripType('roundTrip')"
-            />
-            Round trip
-          </label>
-          <label>
-            <input type="radio" name="tripType" value="multiCity" disabled />
-            Multi-city <span class="badge">Soon</span>
-          </label>
-        </div>
-      </fieldset>
-
-      <div class="fields">
-        <div class="cell airports route">
-          <div class="pair">
-            <div class="tile airport" [class.invalid]="showError('origin')">
-              <label class="field-label" for="origin">From</label>
-              <input
-                #originInput
-                id="origin"
-                class="code-input"
-                formControlName="origin"
-                placeholder="Add airport"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                maxlength="3"
-                [attr.aria-invalid]="showError('origin')"
-                [attr.aria-describedby]="
-                  showError('origin') ? 'origin-hint origin-error' : 'origin-hint'
-                "
-              />
-              <span class="sub" id="origin-hint">3-letter airport code, e.g. LHR</span>
-            </div>
-
-            <button type="button" class="icon-btn swap" (click)="swapAirports()">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
-              </svg>
-              <span class="visually-hidden">Swap From and To</span>
-            </button>
-
-            <div
-              class="tile airport"
-              [class.invalid]="showError('destination') || showGroupError('sameAirport')"
-            >
-              <label class="field-label" for="destination">To</label>
-              <input
-                id="destination"
-                class="code-input"
-                formControlName="destination"
-                placeholder="Add airport"
-                autocomplete="off"
-                autocapitalize="characters"
-                spellcheck="false"
-                maxlength="3"
-                [attr.aria-invalid]="showError('destination') || showGroupError('sameAirport')"
-                [attr.aria-describedby]="
-                  showError('destination') || showGroupError('sameAirport')
-                    ? 'destination-hint destination-error'
-                    : 'destination-hint'
-                "
-              />
-              <span class="sub" id="destination-hint">3-letter airport code, e.g. JFK</span>
-            </div>
-          </div>
-
-          <div class="errors">
-            @if (showError('origin')) {
-              <p class="field-error" id="origin-error">From: enter a three-letter airport code.</p>
-            }
-            @if (showError('destination')) {
-              <p class="field-error" id="destination-error">
-                To: enter a three-letter airport code.
-              </p>
-            } @else if (showGroupError('sameAirport')) {
-              <p class="field-error" id="destination-error">
-                Choose a destination different from the origin.
-              </p>
-            }
-          </div>
-        </div>
-
-        <!-- The boarding pass's stub: when and who, beside where (the route). -->
-        <div class="stub on-night">
-          <div class="cell dates">
-            <app-date-range-picker
-              [startDate]="form.controls.departureDate.value"
-              [endDate]="form.controls.returnDate.value"
-              [withEnd]="form.controls.tripType.value === 'roundTrip'"
-              [min]="today"
-              [startErrorId]="showError('departureDate') ? 'departureDate-error' : null"
-              [endErrorId]="
-                showGroupError('returnRequired') || showGroupError('returnBeforeDeparture')
-                  ? 'returnDate-error'
-                  : null
+              #originInput
+              id="origin"
+              class="code-input"
+              formControlName="origin"
+              placeholder="Add airport"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="3"
+              [attr.aria-invalid]="showError('origin')"
+              [attr.aria-describedby]="
+                showError('origin') ? 'origin-hint origin-error' : 'origin-hint'
               "
-              (startDateChange)="setDeparture($event)"
-              (endDateChange)="setReturn($event)"
-              (addEnd)="setTripType('roundTrip')"
             />
-            <div class="errors">
-              @if (showError('departureDate')) {
-                <p class="field-error" id="departureDate-error">Choose a departure date.</p>
-              }
-              @if (showGroupError('returnRequired')) {
-                <p class="field-error" id="returnDate-error">
-                  Choose a return date, or switch to one way.
-                </p>
-              } @else if (showGroupError('returnBeforeDeparture')) {
-                <p class="field-error" id="returnDate-error">
-                  The return date cannot be before the departure date.
-                </p>
-              }
-            </div>
+            <span class="sub" id="origin-hint">3-letter airport code, e.g. TUN</span>
           </div>
 
-          <div class="cell">
-            <app-traveller-picker
-              [value]="travellers()"
-              [cabins]="cabins"
-              [maxSeated]="maxSeatedPassengers"
-              [invalid]="travellersInvalid()"
-              [errorId]="travellersInvalid() ? 'travellers-error' : null"
-              (valueChange)="setTravellers($event)"
-            />
-            <div class="errors" id="travellers-error">
-              @if (showGroupError('tooManyInfants')) {
-                <p class="field-error">Each infant must travel with an adult.</p>
-              }
-              @if (
-                showGroupError('tooManySeated') || showError('adults') || showError('children')
-              ) {
-                <p class="field-error">
-                  Search for 1 to {{ maxSeatedPassengers }} adults and children, with at least one
-                  adult.
-                </p>
-              }
-            </div>
-          </div>
+          <button type="button" class="icon-btn swap" (click)="swapAirports()">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+            </svg>
+            <span class="visually-hidden">Swap From and To</span>
+          </button>
 
-          <div class="submit-row">
-            <button
-              type="submit"
-              class="btn btn-primary btn-lg"
-              [disabled]="state().kind === 'loading'"
-            >
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
-              {{ state().kind === 'loading' ? 'Searching…' : 'Search flights' }}
-            </button>
+          <div
+            class="tile airport"
+            [class.invalid]="showError('destination') || showGroupError('sameAirport')"
+          >
+            <label class="field-label" for="destination">To</label>
+            <input
+              id="destination"
+              class="code-input"
+              formControlName="destination"
+              placeholder="Add airport"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="3"
+              [attr.aria-invalid]="showError('destination') || showGroupError('sameAirport')"
+              [attr.aria-describedby]="
+                showError('destination') || showGroupError('sameAirport')
+                  ? 'destination-hint destination-error'
+                  : 'destination-hint'
+              "
+            />
+            <span class="sub" id="destination-hint">3-letter airport code, e.g. CDG</span>
+          </div>
+        </div>
+
+        <div class="errors">
+          @if (showError('origin')) {
+            <p class="field-error" id="origin-error">From: enter a three-letter airport code.</p>
+          }
+          @if (showError('destination')) {
+            <p class="field-error" id="destination-error">To: enter a three-letter airport code.</p>
+          } @else if (showGroupError('sameAirport')) {
+            <p class="field-error" id="destination-error">
+              Choose a destination different from the origin.
+            </p>
+          }
+        </div>
+      </div>
+
+      <!-- The boarding pass's stub: when and who, beside where (the route). -->
+      <div class="stub">
+        <div class="cell dates">
+          <app-date-range-picker
+            [startDate]="form.controls.departureDate.value"
+            [endDate]="form.controls.returnDate.value"
+            [withEnd]="form.controls.tripType.value === 'roundTrip'"
+            [min]="today"
+            [startErrorId]="showError('departureDate') ? 'departureDate-error' : null"
+            [endErrorId]="
+              showGroupError('returnRequired') || showGroupError('returnBeforeDeparture')
+                ? 'returnDate-error'
+                : null
+            "
+            (startDateChange)="setDeparture($event)"
+            (endDateChange)="setReturn($event)"
+            (addEnd)="setTripType('roundTrip')"
+          />
+          <div class="errors">
+            @if (showError('departureDate')) {
+              <p class="field-error" id="departureDate-error">Choose a departure date.</p>
+            }
+            @if (showGroupError('returnRequired')) {
+              <p class="field-error" id="returnDate-error">
+                Choose a return date, or switch to one way.
+              </p>
+            } @else if (showGroupError('returnBeforeDeparture')) {
+              <p class="field-error" id="returnDate-error">
+                The return date cannot be before the departure date.
+              </p>
+            }
+          </div>
+        </div>
+
+        <div class="cell">
+          <app-traveller-picker
+            [value]="travellers()"
+            [cabins]="cabins"
+            [maxSeated]="maxSeatedPassengers"
+            [invalid]="travellersInvalid()"
+            [errorId]="travellersInvalid() ? 'travellers-error' : null"
+            (valueChange)="setTravellers($event)"
+          />
+          <div class="errors" id="travellers-error">
+            @if (showGroupError('tooManyInfants')) {
+              <p class="field-error">Each infant must travel with an adult.</p>
+            }
+            @if (showGroupError('tooManySeated') || showError('adults') || showError('children')) {
+              <p class="field-error">
+                Search for 1 to {{ maxSeatedPassengers }} adults and children, with at least one
+                adult.
+              </p>
+            }
           </div>
         </div>
       </div>
-    </form>
-  </div>
-</section>
+    </div>
+
+    <div class="pass-actions">
+      <div class="suggestions">
+        <span class="suggestions-label" id="suggestions-label">Popular routes</span>
+        <ul aria-labelledby="suggestions-label">
+          @for (route of suggestedRoutes; track route.from.code + route.to.code) {
+            <li>
+              <button
+                type="button"
+                class="chip"
+                (click)="prefillRoute(route.from.code, route.to.code)"
+              >
+                {{ route.from.city }}
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+                <span class="visually-hidden">to</span>
+                {{ route.to.city }}
+              </button>
+            </li>
+          }
+        </ul>
+      </div>
+      <div class="submit-row">
+        <button
+          type="submit"
+          class="btn btn-primary btn-lg"
+          [disabled]="state().kind === 'loading'"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          {{ state().kind === 'loading' ? 'Searching…' : 'Search flights' }}
+        </button>
+      </div>
+    </div>
+  </form>
+</app-search-hero>
 
 <p class="visually-hidden" role="status" aria-live="polite">{{ status() }}</p>
 
 @let current = state();
 <div class="page content">
   @if (current.kind === 'idle') {
-    <!-- What booking here means, said once and quietly (design brief: no row of icon cards). -->
-    <p class="assurance">
-      We check every fare with the airline again before you pay, show each airport’s local time, and
-      keep your pick until the fare’s offer ends.
-    </p>
+    <app-home-sections />
   } @else {
     <section
       class="outcome"

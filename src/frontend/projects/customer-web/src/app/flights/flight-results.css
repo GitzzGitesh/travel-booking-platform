@@ -190,6 +190,7 @@
   color: var(--color-brand-on-night);
   font-size: var(--text-xs);
   font-weight: 800;
+  font-family: var(--font-numeric);
   font-stretch: var(--stretch-condensed);
 }
 
@@ -212,6 +213,7 @@
 .time {
   font-size: var(--text-3xl);
   font-weight: 800;
+  font-family: var(--font-numeric);
   font-stretch: var(--stretch-condensed);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
@@ -226,6 +228,7 @@
 
 .code {
   font-weight: 700;
+  font-family: var(--font-numeric);
   font-stretch: var(--stretch-semi);
   letter-spacing: 0.04em;
 }
@@ -313,6 +316,7 @@
 .amount {
   font-size: var(--text-4xl);
   font-weight: 800;
+  font-family: var(--font-numeric);
   font-stretch: var(--stretch-condensed);
   font-variant-numeric: tabular-nums;
   line-height: 1.05;

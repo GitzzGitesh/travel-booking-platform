@@ -33,7 +33,8 @@ test.describe('hotel search', () => {
   }) => {
     const errors = collectPageErrors(page);
     await page.goto('/');
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Hotels' }).click();
+    // The home page's product switch (Flights, Hotels) sits on the search; the header shows it once scrolled past.
+    await page.getByRole('navigation', { name: 'Search for' }).getByRole('link', { name: 'Hotels' }).click();
 
     await expect(page).toHaveURL(/\/hotels$/);
     await expect(page.getByRole('heading', { name: 'Search hotels' })).toBeVisible();

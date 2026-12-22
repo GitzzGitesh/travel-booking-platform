@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import type { FlightOfferResponse, FlightSegmentResponse } from '@travel-booking/api-client';
 import { installDialogShim } from '../ui/dialog.testing';
 import { FlightSearchPage } from './flight-search-page';
@@ -95,7 +96,7 @@ describe('FlightSearchPage', () => {
     installDialogShim();
     await TestBed.configureTestingModule({
       imports: [FlightSearchPage],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     }).compileComponents();
     fixture = TestBed.createComponent(FlightSearchPage);
     http = TestBed.inject(HttpTestingController);
@@ -247,6 +248,35 @@ describe('FlightSearchPage', () => {
 
       expect($<HTMLInputElement>('#origin').value).toBe('JFK');
       expect($<HTMLInputElement>('#destination').value).toBe('LHR');
+    });
+
+    it('fills in a popular route and moves on to the departure date', async () => {
+      const chip = [...element.querySelectorAll<HTMLButtonElement>('.suggestions button')].find(
+        (b) => b.textContent?.replace(/\s+/g, ' ').trim() === 'Tunis to Paris',
+      )!;
+      await click(chip);
+
+      expect($<HTMLInputElement>('#origin').value).toBe('TUN');
+      expect($<HTMLInputElement>('#destination').value).toBe('CDG');
+      expect(document.activeElement?.id).toBe('departureDate');
+    });
+
+    it('fills in a route linked from elsewhere (?from=&to=), and ignores anything but airport codes', async () => {
+      await TestBed.inject(Router).navigate([], { queryParams: { from: 'DXB', to: 'BOM' } });
+      await fixture.whenStable();
+      expect($<HTMLInputElement>('#origin').value).toBe('DXB');
+      expect($<HTMLInputElement>('#destination').value).toBe('BOM');
+      expect(document.activeElement?.id).toBe('departureDate');
+
+      await TestBed.inject(Router).navigate([], { queryParams: { to: 'SIN' } });
+      await fixture.whenStable();
+      expect($<HTMLInputElement>('#origin').value).toBe('');
+      expect($<HTMLInputElement>('#destination').value).toBe('SIN');
+      expect(document.activeElement?.id).toBe('origin');
+
+      await TestBed.inject(Router).navigate([], { queryParams: { from: '<b>', to: 'LONDON' } });
+      await fixture.whenStable();
+      expect($<HTMLInputElement>('#destination').value).toBe('SIN');
     });
 
     it('builds a round trip in one calendar: departure, then return', async () => {

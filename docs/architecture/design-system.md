@@ -8,7 +8,7 @@ each other (ADR 0009).
 ## Direction
 - **Subject:** international flights and hotels, for travellers who compare, book and come back to manage a trip.
 - **Not a market look:** the product is international and not market-specific.
-- **Not another company's identity:** it keeps its own neutral name ("Travel booking") and borrows nobody's brand, logo or trade dress.
+- **The client's identity, nobody else's (product owner, 2026-12-20):** customer-web carries the Ahlan Trips brand: its logo (`public/brand`), its typefaces and its name in page titles. It borrows no other company's brand, logo or trade dress; admin-web stays neutral.
 - **References are for interaction patterns, not looks:** large travel booking sites for search, results and filter patterns; modern travel sites for pacing and motion.
 - **Its own vernacular comes from travel itself:** airport codes, departure boards, boarding passes and timetables. The memorable element is the **itinerary set as type**:
   - airport codes, times and prices in condensed numerals;
@@ -37,13 +37,21 @@ each other (ADR 0009).
 - **Contrast** was measured for every pair in `tokens.css`, which records the ratios.
 
 ## Type
-- **One family:** Archivo, variable on weight and width (SIL OFL 1.1, self-hosted, Latin and Latin Extended).
+- **customer-web (2026-12-20):** the Ahlan Trips typefaces, self-hosted (`public/fonts/FONTS.md`, SIL OFL 1.1): **Figtree** for text and interface (`--font-sans`), **Libre Caslon Display** for display headings (`--font-display`). Archivo stays for the itinerary set as type (`--font-numeric`): every rule that uses the condensed stretch also names `--font-numeric`.
+- **admin-web, and the itinerary in both apps:** Archivo, variable on weight and width (SIL OFL 1.1, self-hosted, Latin and Latin Extended).
   - Normal width for reading.
   - Condensed (`font-stretch: var(--stretch-condensed)`, heavy weight) for airport codes, times, prices and booking references: the itinerary as type.
   - Tabular figures wherever numbers are compared (times, prices, tables).
 - **Scale:** classical, 12, 14, 16, 18, 21, 24, 30, 36, 48 and 60. Headings are sentence case. Lines stay under about 75 characters.
 
 ## Layout
+- **customer-web home (Claude Design version, 2026-12-20):**
+  - The hero is a travel photograph under a dark scrim (`public/images`, sources in `CREDITS.md`) that ends soon after the search card, so the next section shows on the first screen. Tunisia is the home base: suggested routes start from Tunis.
+  - The search card is one row of fields (route, then a dashed tear line, then dates and travellers), with route chips and the search button below it.
+  - The header is sticky: see-through over the hero photograph at the top of a search page, white once the page scrolls (and on every other page), where it also shows Flights and Hotels as icons. The hero has no headline: the product switch (Flights and Hotels; Villas and homestays, Holiday packages, Visa and Travel insurance marked Soon, with no link) is a wide white card of icons overlapping the search card's top edge, and the search button sits centred on the card's bottom edge.
+  - Below the search, on the flight and hotel search pages alike: offers (only what Ahlan Trips really offers, with photos and no discount until a real promotion exists, Q17), why book with us (icons), popular flights from Tunisia as a departure board (no prices: a price is only known once the airline is asked), and destination photo cards.
+  - The footer follows the Ahlan Trips site: near-black with a dot grid, logo and motto, the Tunis office's time, WhatsApp, a few of the company's pages and its contacts, and the name in outline.
+  - Photographs are self-hosted (CSP) and decorative inside links that name the place.
 - **customer-web**
   - A carbon header band.
   - Pages on the stone canvas, with content on white surfaces.
