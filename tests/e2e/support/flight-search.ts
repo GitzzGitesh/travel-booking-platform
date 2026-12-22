@@ -14,7 +14,7 @@ export async function fillSearch(
   if (options.roundTrip) {
     await page.getByLabel('Round trip').check();
   }
-  await page.getByLabel('From').fill('lhr');
+  await page.getByLabel('From', { exact: true }).fill('lhr');
   await page.getByLabel('To', { exact: true }).fill(options.destination ?? 'jfk');
 
   await page.getByRole('button', { name: /^Departure/ }).click();

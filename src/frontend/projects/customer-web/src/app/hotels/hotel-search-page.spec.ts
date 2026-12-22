@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { HotelOfferResponse, SelectedHotelOfferResponse } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
 import { addDays } from '../ui/calendar';
@@ -102,9 +102,11 @@ describe('HotelSearchPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CustomerSession, useValue: { signedIn, signIn: vi.fn() } },
-        { provide: Router, useValue: { navigate, url: '/hotels' } },
+        provideRouter([]),
       ],
     }).compileComponents();
+    // The page's tabs need a real router; navigation itself is observed, not performed.
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
     fixture = TestBed.createComponent(HotelSearchPage);
     http = TestBed.inject(HttpTestingController);
     element = fixture.nativeElement as HTMLElement;
@@ -167,6 +169,19 @@ describe('HotelSearchPage', () => {
     http.expectOne(selectUrl).flush(selected(), { status: 201, statusText: 'Created' });
     await settle();
   }
+
+  it('shows the home sections below the search until a search starts', async () => {
+    const headings = (): string[] =>
+      [...element.querySelectorAll('.content h2')].map((h) => h.textContent!.trim());
+    expect(headings()).toEqual(
+      expect.arrayContaining(['Offers for you', 'Flights from Tunisia', 'Where to next']),
+    );
+
+    await searchWith([offer('offer-1', '300')]);
+
+    expect(element.querySelector('app-home-sections')).toBeNull();
+    expect(headings()).not.toContain('Offers for you');
+  });
 
   it('sends the stay with each child age at check-out, and nothing for an invalid search', async () => {
     await click(button('Search hotels'));

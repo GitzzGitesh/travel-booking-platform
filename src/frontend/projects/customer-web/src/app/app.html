@@ -1,48 +1,75 @@
 <a class="skip-link" href="#main-content">Skip to main content</a>
 
-<header class="site-header">
+<header class="site-header" [class.over-hero]="overHero()" [class.scrolled]="scrolled()">
   <div class="page bar">
-    <a class="brand" routerLink="/" aria-label="Travel booking">
-      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="9" />
-        <path d="M7 19.5 25 11l-4.5 13-4-5-5.5 3 1.5-4.5z" />
-      </svg>
-      <span class="wordmark" aria-hidden="true">Travel<span>booking</span></span>
+    <a #brand class="brand" routerLink="/">
+      <img
+        class="logo"
+        src="/brand/ahlan-trips-logo.png"
+        alt="Ahlan Trips"
+        width="957"
+        height="313"
+      />
     </a>
 
     <nav class="primary-nav" aria-label="Main">
       <ul>
-        <li>
-          <a
-            routerLink="/"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            ariaCurrentWhenActive="page"
-          >
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 16l20-6-3 9-5-3-4 3 1-5z" />
-            </svg>
-            Flights
-          </a>
-        </li>
-        <li>
-          <a routerLink="/hotels" routerLinkActive="active" ariaCurrentWhenActive="page">Hotels</a>
-        </li>
-        <li>
-          <a routerLink="/trips" routerLinkActive="active" ariaCurrentWhenActive="page">My trips</a>
-        </li>
+        <!-- Over the search hero, the products are its switch; the header shows them once the page has scrolled past it. -->
+        @if (!overHero()) {
+          <li class="product">
+            <a
+              routerLink="/"
+              routerLinkActive="active"
+              [routerLinkActiveOptions]="{ exact: true }"
+              ariaCurrentWhenActive="page"
+            >
+              <svg class="product-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  class="fill"
+                  d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"
+                />
+              </svg>
+              Flights
+            </a>
+          </li>
+          <li class="product">
+            <a routerLink="/hotels" routerLinkActive="active" ariaCurrentWhenActive="page">
+              <svg class="product-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path class="fill" d="M4 21V4.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1V21z" />
+                <path d="M15 9.5h4a1 1 0 0 1 1 1V21M2 21h20M8 21v-3h3v3" />
+                <path d="M7.5 7.5h1M10.5 7.5h1M7.5 11h1M10.5 11h1M7.5 14.5h1M10.5 14.5h1" />
+              </svg>
+              Hotels
+            </a>
+          </li>
+        }
         @for (item of comingSoon; track item) {
           <li>
             <span class="soon-item">{{ item }} <span class="badge">Soon</span></span>
           </li>
         }
+        <li class="trips">
+          <a routerLink="/trips" routerLinkActive="active" ariaCurrentWhenActive="page">
+            <span class="trips-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24">
+                <rect x="4" y="7" width="16" height="13" rx="2" />
+                <path d="M9 7V4.5h6V7M9 11v5M15 11v5" />
+              </svg>
+            </span>
+            <span class="trips-text">
+              <span class="trips-title">My trips</span>&ngsp;<span class="trips-sub"
+                >Manage your bookings</span
+              >
+            </span>
+          </a>
+        </li>
       </ul>
     </nav>
 
     <div class="actions">
       <button
         type="button"
-        class="btn btn-sm sign-in"
+        class="btn btn-primary btn-sm sign-in"
         [disabled]="signingOut()"
         (click)="session.signedIn() ? signOut() : signIn()"
       >
@@ -141,11 +168,4 @@
   <router-outlet />
 </main>
 
-<footer class="site-footer">
-  <div class="page">
-    <p>
-      Prices are shown in the currency the fare or rate is offered in. Flight times are local to
-      each airport; hotel deadlines are in the hotel's local time.
-    </p>
-  </div>
-</footer>
+<app-site-footer />

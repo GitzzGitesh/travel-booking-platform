@@ -227,8 +227,8 @@ test.describe('customer flight search', () => {
 
     await page.getByRole('button', { name: 'Search flights' }).click();
 
-    await expect(page.getByLabel('From')).toHaveAttribute('aria-invalid', 'true');
-    await expect(page.getByLabel('From')).toBeFocused();
+    await expect(page.getByLabel('From', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByLabel('From', { exact: true })).toBeFocused();
     await expect(page.getByText('Choose a departure date.')).toBeVisible();
     expect(apiCalls).toBe(0);
     await expectNoAccessibilityViolations(page);
@@ -248,7 +248,7 @@ test.describe('customer flight search', () => {
     await expectNoAccessibilityViolations(page);
 
     await page.getByRole('button', { name: 'Change search' }).click();
-    await expect(page.getByLabel('From')).toBeFocused();
+    await expect(page.getByLabel('From', { exact: true })).toBeFocused();
   });
 
   test('a supplier outage is explained without technical detail', async ({ page }) => {

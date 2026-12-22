@@ -178,6 +178,7 @@ type When = 'upcoming' | 'past';
     .codes {
       font-size: var(--text-2xl);
       font-weight: 800;
+      font-family: var(--font-numeric);
       font-stretch: var(--stretch-condensed);
       letter-spacing: 0.04em;
     }
@@ -199,6 +200,7 @@ type When = 'upcoming' | 'past';
     .trip-reference strong {
       font-size: var(--text-2xl);
       font-weight: 800;
+      font-family: var(--font-numeric);
       font-stretch: var(--stretch-condensed);
       letter-spacing: 0.08em;
       color: var(--color-ink);
@@ -208,6 +210,7 @@ type When = 'upcoming' | 'past';
       grid-column: 3;
       font-size: var(--text-xl);
       font-weight: 800;
+      font-family: var(--font-numeric);
       font-stretch: var(--stretch-condensed);
     }
     @media (max-width: 639.98px) {

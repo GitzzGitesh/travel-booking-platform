@@ -1,0 +1,108 @@
+<footer class="site-footer">
+  <div class="page">
+    <div class="footer-top">
+      <a class="footer-brand" routerLink="/">
+        <img
+          class="logo"
+          src="/brand/ahlan-trips-logo.png"
+          alt="Ahlan Trips"
+          width="957"
+          height="313"
+          loading="lazy"
+        />
+        <span class="motto" aria-hidden="true">Your journey,<br />our responsibility</span>
+      </a>
+      <div class="footer-actions">
+        @if (tunisTime(); as time) {
+          <p class="office-time">
+            <span class="dot" aria-hidden="true"></span>
+            <span>Tunis office</span> <time>{{ time }}</time>
+          </p>
+        }
+        <a class="whatsapp" [href]="whatsApp[0].href" target="_blank" rel="noopener">
+          Message us on WhatsApp<span class="visually-hidden"> (opens in a new tab)</span>
+        </a>
+        <button type="button" class="to-top" (click)="backToTop()">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+          <span class="visually-hidden">Back to top</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="directory" aria-label="Site directory">
+      <div class="about">
+        <p>A travel partner in Tunis, connecting travellers and organisations to the world.</p>
+        <ul class="social">
+          @for (link of socialLinks; track link.name) {
+            <li>
+              <a [href]="link.href" target="_blank" rel="noopener">
+                <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path [attr.d]="link.icon" />
+                </svg>
+                <span class="visually-hidden">{{ link.name }} (opens in a new tab)</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+
+      <section aria-labelledby="footer-book">
+        <h2 id="footer-book">Book</h2>
+        <ul>
+          <li><a routerLink="/">Flights</a></li>
+          <li><a routerLink="/hotels">Hotels</a></li>
+          <li><a routerLink="/trips">My trips</a></li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="footer-company">
+        <h2 id="footer-company">Ahlan Trips</h2>
+        <ul>
+          @for (link of companyLinks; track link.href) {
+            <li>
+              <a [href]="link.href" target="_blank" rel="noopener"
+                >{{ link.name }}<span class="visually-hidden"> (opens in a new tab)</span></a
+              >
+            </li>
+          }
+        </ul>
+      </section>
+
+      <section aria-labelledby="footer-contact">
+        <h2 id="footer-contact">Get in touch</h2>
+        <dl class="contact">
+          <div>
+            <dt>Head office</dt>
+            <dd>Immeuble Nour City, B1-4, Centre Urbain Nord,<br />Tunis 1082, Tunisia</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd><a href="mailto:info@ahlan-trips.com">info&#64;ahlan-trips.com</a></dd>
+          </div>
+          <div>
+            <dt>WhatsApp</dt>
+            <dd>
+              @for (number of whatsApp; track number.href) {
+                <a [href]="number.href" target="_blank" rel="noopener"
+                  >{{ number.label }}<span class="visually-hidden"> (opens in a new tab)</span></a
+                >
+              }
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </nav>
+
+    <p class="watermark" aria-hidden="true">Ahlan-Trips</p>
+
+    <div class="footer-bottom">
+      <p>© {{ year }} Ahlan Trips. All rights reserved.</p>
+      <p>
+        Prices are shown in the currency the fare or rate is offered in. Flight times are local to
+        each airport; hotel deadlines are in the hotel's local time.
+      </p>
+    </div>
+  </div>
+</footer>

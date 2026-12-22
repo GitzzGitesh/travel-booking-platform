@@ -7,7 +7,7 @@
 /* Visually hidden until focused; direction-neutral, so it also works in RTL layouts. */
 .skip-link {
   position: absolute;
-  z-index: 10;
+  z-index: 30;
   width: 1px;
   height: 1px;
   overflow: hidden;
@@ -28,57 +28,58 @@
   font-weight: 700;
 }
 
-/* The carbon band: structure for the whole site, quiet so the itinerary below carries the page. */
+/*
+ * The header stays at the top of the window. Over a search page's hero photograph it is see-through, with white words;
+ * once the page scrolls (and on every other page) it is white, with a shadow under it while scrolled.
+ */
 .site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 1px 0 var(--color-line);
+  transition:
+    background-color var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
+}
+
+.site-header.scrolled {
+  box-shadow: var(--shadow-md);
+}
+
+.site-header.over-hero {
   --color-focus: var(--color-focus-on-night);
-  background: var(--color-night);
+  background: transparent;
+  box-shadow: none;
   color: var(--color-on-night);
 }
 
 .bar {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: var(--space-6);
-  min-height: 64px;
+  height: var(--header-height);
 }
 
 .brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-3);
-  color: var(--color-on-night);
   text-decoration: none;
 }
 
-.mark {
-  width: 30px;
-  height: 30px;
-}
-
-.mark rect {
-  fill: var(--color-brand);
-}
-
-.mark path {
-  fill: var(--color-night);
-}
-
-/* The wordmark in the itinerary's condensed cut. */
-.wordmark {
-  font-size: var(--text-xl);
-  font-weight: 800;
-  font-stretch: var(--stretch-condensed);
-  letter-spacing: 0.01em;
-}
-
-.wordmark span {
-  margin-inline-start: 0.2em;
-  font-weight: 500;
-  color: var(--color-on-night-muted);
+/* The Ahlan Trips logo: the orange suitcase reads on white, on the photograph and on the dark footer alike. */
+.brand .logo {
+  display: block;
+  width: auto;
+  height: 48px;
 }
 
 .primary-nav {
   display: flex;
+  flex: 1;
+  align-self: stretch;
 }
 
 .primary-nav ul,
@@ -90,31 +91,34 @@
   list-style: none;
 }
 
+.primary-nav ul {
+  flex: 1;
+  align-items: stretch;
+}
+
 .primary-nav li {
   display: flex;
+  align-items: center;
 }
 
-.primary-nav a,
-.menu-list a,
-.menu-list .link-button,
-.soon-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--tap);
+/* The products, as on the hero's switch: an icon over its name, the current one in orange with an orange rule below. */
+.primary-nav .product a {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 4.5rem;
   padding-inline: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-sm);
   font-weight: 600;
   text-decoration: none;
-}
-
-/* The current page is marked by an orange rule at the band's lower edge, like a highlighted departure-board row. */
-.primary-nav a {
-  position: relative;
-  color: var(--color-on-night-muted);
   transition: color var(--duration-quick) var(--ease-out);
 }
 
-.primary-nav a::after {
+.primary-nav .product a::after {
   content: '';
   position: absolute;
   inset-inline: var(--space-3);
@@ -126,53 +130,155 @@
   transition: transform var(--duration-base) var(--ease-out);
 }
 
-.primary-nav a:hover,
-.primary-nav a.active {
-  color: var(--color-on-night);
+.primary-nav .product a:hover {
+  color: var(--color-ink);
 }
 
-.primary-nav a.active::after {
+.primary-nav .product a.active {
+  color: var(--color-accent-text);
+  font-weight: 700;
+}
+
+.primary-nav .product a.active::after {
   transform: scaleX(1);
 }
 
-.primary-nav .soon-item {
-  color: var(--color-on-night-muted);
-  font-weight: 500;
+.product-icon {
+  width: 1.625rem;
+  height: 1.625rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform var(--duration-base) var(--ease-out);
 }
 
-.primary-nav .badge {
-  background: var(--color-night-2);
-  color: var(--color-on-night-muted);
+.product-icon .fill {
+  fill: var(--color-surface);
+  transition: fill var(--duration-quick) var(--ease-out);
+}
+
+.primary-nav .product a:hover .product-icon {
+  transform: translateY(-2px);
+}
+
+.primary-nav .product a:hover .product-icon .fill {
+  fill: var(--color-brand-soft);
+}
+
+.primary-nav .product a.active .product-icon .fill {
+  fill: var(--color-brand-line);
+}
+
+/* My trips: an icon and two lines, at the far end of the navigation. */
+.primary-nav .trips {
+  margin-inline-start: auto;
+}
+
+.trips a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--duration-quick) var(--ease-out);
+}
+
+.trips a:hover {
+  background: var(--color-canvas);
+}
+
+.over-hero .trips a:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.trips-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-accent-text);
+}
+
+.over-hero .trips-icon {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--color-brand-on-night);
+}
+
+.trips-text {
+  display: grid;
+  line-height: 1.25;
+}
+
+.trips-title {
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.trips-sub {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+/* Full on-night white over the photograph: the muted tone is too faint over its brightest parts. */
+.over-hero .trips-sub {
+  color: var(--color-on-night);
+}
+
+.trips a.active .trips-title {
+  color: var(--color-accent-text);
+}
+
+.over-hero .trips a.active .trips-title {
+  color: var(--color-brand-on-night);
+}
+
+.soon-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding-inline: var(--space-3);
+  color: var(--color-muted);
+  font-weight: 500;
 }
 
 .actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
-  margin-inline-start: auto;
 }
 
+/* The one orange action in the header, as on the Ahlan Trips site. */
 .sign-in {
-  border-color: var(--color-night-2);
-  background: var(--color-night-2);
-  color: var(--color-on-night);
-}
-
-.sign-in:hover:not(:disabled) {
-  border-color: var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  padding-inline: var(--space-4);
 }
 
 .menu-button {
   display: none;
   place-items: center;
-  align-self: center;
   width: var(--tap);
   height: var(--tap);
-  border: 1px solid var(--color-night-2);
+  border: 1px solid var(--color-line);
   border-radius: var(--radius-sm);
-  background: var(--color-night-2);
-  color: var(--color-on-night);
+  background: var(--color-surface);
+  color: var(--color-ink);
   cursor: pointer;
+}
+
+.over-hero .menu-button {
+  border-color: rgb(255 255 255 / 0.3);
+  background: rgb(255 255 255 / 0.12);
+  color: var(--color-on-night);
 }
 
 .menu {
@@ -186,10 +292,16 @@
 .menu-list a,
 .menu-list .link-button,
 .menu-list .soon-item {
-  width: 100%;
+  display: inline-flex;
+  align-items: center;
   justify-content: space-between;
+  width: 100%;
+  min-height: var(--tap);
+  padding-inline: var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--color-ink);
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .menu-list a.active {
@@ -217,21 +329,21 @@ main:focus {
   outline: none;
 }
 
-.site-footer {
-  padding-block: var(--space-6);
-  border-block-start: 1px solid var(--color-line);
-  background: var(--color-surface);
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-}
-
 @media (max-width: 899.98px) {
   .primary-nav,
   .sign-in {
     display: none;
   }
 
+  .actions {
+    margin-inline-start: auto;
+  }
+
   .menu-button {
     display: inline-grid;
+  }
+
+  .brand .logo {
+    height: 42px;
   }
 }
