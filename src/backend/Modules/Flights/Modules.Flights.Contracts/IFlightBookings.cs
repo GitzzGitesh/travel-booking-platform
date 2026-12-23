@@ -35,7 +35,28 @@ public interface IFlightBookings
     /// after Unknown, <see cref="ReconcileAsync"/> reports Cancelled once the supplier has cancelled it.
     /// </summary>
     Task<FlightCancellationResult> CancelAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// What cancelling the booked item now would do and what the supplier would refund (ADR 0037). A read that changes
+    /// nothing and binds nobody: never a refund amount.
+    /// </summary>
+    Task<FlightCancellationQuoteResult> QuoteCancellationAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken);
 }
+
+public enum FlightCancellationQuoteOutcome
+{
+    Quoted,
+
+    /// <summary>The supplier gives no quote (not supported), or the request was not valid.</summary>
+    NotQuotable,
+
+    /// <summary>The quote failed for now (a read: try again later).</summary>
+    Unavailable,
+}
+
+/// <param name="Kind">What cancelling would do: BookingCancelled, TicketsVoided or TicketsRefunded.</param>
+/// <param name="SupplierRefund">What the supplier would refund, when it says (null for BookingCancelled: it charged nothing).</param>
+public sealed record FlightCancellationQuoteResult(FlightCancellationQuoteOutcome Outcome, string? Kind = null, Money? SupplierRefund = null);
 
 /// <param name="Locator">The supplier's booking locator from the booking result.</param>
 /// <param name="AgreedPrice">What the customer agreed to pay: tickets are never issued above it (ADR 0036).</param>
@@ -108,6 +129,8 @@ public enum FlightTicketingStatus
 /// <param name="Detail">Why nothing was booked (NotBooked), for the timeline: our wording, never the supplier's.</param>
 /// <param name="TicketNumbers">The issued ticket numbers, when <see cref="Ticketing"/> is Issued.</param>
 /// <param name="TicketingDeadline">When the supplier lets the unticketed booking lapse, when known.</param>
+/// <param name="CancellationKind">For Cancelled, what the supplier's cancellation did, when it says (ADR 0037).</param>
+/// <param name="SupplierRefund">For Cancelled, what the supplier refunds, when it says.</param>
 public sealed record FlightBookingResult(
     FlightBookingStatus Status,
     string? ProviderId = null,
@@ -115,7 +138,9 @@ public sealed record FlightBookingResult(
     FlightTicketingStatus Ticketing = FlightTicketingStatus.Pending,
     string? Detail = null,
     IReadOnlyList<string>? TicketNumbers = null,
-    DateTimeOffset? TicketingDeadline = null);
+    DateTimeOffset? TicketingDeadline = null,
+    string? CancellationKind = null,
+    Money? SupplierRefund = null);
 
 public enum FlightPassengerKind
 {

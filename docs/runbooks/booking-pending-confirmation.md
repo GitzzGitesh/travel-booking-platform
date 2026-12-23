@@ -49,6 +49,16 @@ A booked flight (`Confirmed`, PNR held) is charged only once its tickets are iss
 | `TicketingDeadlineApproaching` | Tickets not issued, the supplier's deadline is under 2 h away | Check the item in admin-web (status `Ticketing` or `Confirmed`, the deadline in the Tickets column). If the supplier desk shows the tickets, note the numbers on the case; never issue them a second time from the desk without checking our reference first |
 | `TicketingUnresolved` | The ticketing outcome is still unknown 24 h after it was requested | Ask the supplier desk for the booking by our reference (the order item id). Issued → escalate to engineering to record the numbers (no staff action exists yet). Not issued → nothing is charged; it fails automatically once a lookup answers |
 | `TicketIssuedAfterFailure` | Tickets exist although ticketing was concluded failed (the hold was released) | The customer was not charged. Contact the supplier desk to void the tickets the same day, or ask the customer whether to keep them (a new payment). Never capture the old hold |
-| `SupplierCancelUnresolved` | The cancellation of a failed flight's booking is still unknown after 24 h | An unticketed PNR lapses at its deadline at no cost. Confirm with the supplier desk that it is cancelled or lapsed |
+| `SupplierCancelUnresolved` | The cancellation of a failed flight's booking, or a staff cancellation (`CancellationPending`, ADR 0037), is still unknown after 24 h | An unticketed PNR lapses at its deadline at no cost. Confirm with the supplier desk that it is cancelled or lapsed. For a staff cancellation the Worker keeps looking it up; once the desk confirms, it settles by itself at the next lookup. Never cancel it a second time at the desk without checking our reference |
 
 **Do NOT** ask the supplier for tickets again after an unknown outcome, and do not charge a flight that is not `Fulfilled`.
+
+## Staff flight cancellation (ADR 0037)
+Staff open a Cancellation case for a flight in admin-web; the server cancels it with the supplier. "Get the refund quote" shows the refund first and changes nothing. The "Cancelling at the supplier" queue lists items still `CancellationPending`.
+
+| Alert | Meaning | What to do |
+|---|---|---|
+| `SupplierCancellationRefused` | The supplier refused to cancel; the booking stands and the case was closed `Rejected` | If the supplier desk agrees to cancel, record it in admin-web (Cancellation, now with the desk reference and the supplier's refund); a second person approves the refund |
+| `SupplierRefundNotStated` | Cancelled, but the supplier stated no refund (or one in another currency); the case waits `AwaitingSupplier` | Get the refund from the supplier desk (or its statement) and record it on the case ("Record the supplier's refund"). Someone else approves it |
+| `TicketIssuedAfterCancelRequest` | Tickets turned up on a flight that was being cancelled before ticketing | The Worker sends the cancellation again, which voids them. If they stay, contact the supplier desk the same day; the customer was not charged |
+| `SupplierCancellationWithoutCase` | A cancellation settled but its refund case was not found | Escalate to engineering; check the order's refund cases and timeline |

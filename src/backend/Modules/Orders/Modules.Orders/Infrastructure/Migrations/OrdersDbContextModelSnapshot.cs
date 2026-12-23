@@ -295,7 +295,16 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("BookingStartedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("CancellationEscalatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("CancellationRequestedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("FulfilmentFailedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LateTicketsSeenAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset?>("NextBookingLookupAt")
@@ -342,9 +351,18 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("SupplierCancelStartedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("SupplierCancellationKind")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<string>("SupplierLocator")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("SupplierRefundAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
 
                     b.Property<string>("TicketNumbers")
                         .HasMaxLength(300)
@@ -408,7 +426,7 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_FlightOrderItems_Product", "[Product] IN ('Flight', 'Hotel')");
 
-                            t.HasCheckConstraint("CK_FlightOrderItems_Status", "[Status] IN ('Draft', 'AwaitingPayment', 'Abandoned', 'Booking', 'PendingConfirmation', 'ManualReview', 'Confirmed', 'Failed', 'Cancelled', 'Ticketing', 'Fulfilled', 'FulfilmentFailed')");
+                            t.HasCheckConstraint("CK_FlightOrderItems_Status", "[Status] IN ('Draft', 'AwaitingPayment', 'Abandoned', 'Booking', 'PendingConfirmation', 'ManualReview', 'Confirmed', 'Failed', 'Cancelled', 'Ticketing', 'Fulfilled', 'FulfilmentFailed', 'CancellationPending')");
                         });
                 });
 
@@ -525,6 +543,9 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<Guid>("PaymentId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("ReadyAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -559,6 +580,26 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("SettledAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("StatedBy")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("StatedByAccount")
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("StatementFingerprint")
+                        .HasMaxLength(1200)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(1200)");
+
+                    b.Property<string>("StatementKey")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -585,7 +626,7 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.ToTable("RefundCases", "orders", t =>
                         {
-                            t.HasCheckConstraint("CK_RefundCases_Status", "[Status] IN ('PendingApproval', 'Approved', 'Rejected', 'Refunded', 'RefundFailed', 'NoRefund')");
+                            t.HasCheckConstraint("CK_RefundCases_Status", "[Status] IN ('AwaitingSupplier', 'PendingApproval', 'Approved', 'Rejected', 'Refunded', 'RefundFailed', 'NoRefund')");
                         });
                 });
 

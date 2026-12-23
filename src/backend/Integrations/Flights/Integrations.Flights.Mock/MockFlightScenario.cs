@@ -58,10 +58,17 @@ public static class MockBookingScenarios
     /// <summary>F-45: the cancellation call times out, but the booking WAS cancelled: a lookup shows it cancelled.</summary>
     public const string CancelTimeoutFamilyName = "SCENARIO-CANCEL-TIMEOUT";
 
+    /// <summary>F-46: the supplier definitively refuses to cancel the booking: nothing is cancelled.</summary>
+    public const string CancelRefusedFamilyName = "SCENARIO-CANCEL-REFUSED";
+
+    /// <summary>F-47: ticketed, the booking is cancelled and refunded, but the supplier states no refund amount.</summary>
+    public const string CancelRefundUnstatedFamilyName = "SCENARIO-CANCEL-REFUND-UNSTATED";
+
     internal static readonly string[] All = [RejectedFamilyName, TimeoutBookedFamilyName, TimeoutNotBookedFamilyName];
 
     internal static readonly string[] AfterBooking =
-        [TicketingRejectedFamilyName, TicketingTimeoutIssuedFamilyName, TicketingTimeoutNotIssuedFamilyName, CancelTimeoutFamilyName];
+        [TicketingRejectedFamilyName, TicketingTimeoutIssuedFamilyName, TicketingTimeoutNotIssuedFamilyName, CancelTimeoutFamilyName,
+        CancelRefusedFamilyName, CancelRefundUnstatedFamilyName];
 }
 
 public sealed class MockFlightProviderOptions

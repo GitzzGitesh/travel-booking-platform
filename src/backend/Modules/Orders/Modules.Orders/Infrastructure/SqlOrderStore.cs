@@ -109,7 +109,9 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
                     && ((i.TicketingStartedAt <= startedBefore && (i.NextTicketingLookupAt == null || i.NextTicketingLookupAt <= now))
                         || (i.TicketingDeadlineWarnedAt == null && i.TicketingDeadline <= deadlineBefore)))
                 || (i.Status == OrderItemStatus.FulfilmentFailed && i.SupplierCancelSettledAt == null
-                    && (i.NextTicketingLookupAt == null || i.NextTicketingLookupAt <= now))))
+                    && (i.NextTicketingLookupAt == null || i.NextTicketingLookupAt <= now))
+                // ADR 0037: a staff cancellation whose answer was lost, once its lookup time has come (always set when sent).
+                || (i.Status == OrderItemStatus.CancellationPending && i.NextTicketingLookupAt <= now)))
             .OrderBy(o => o.UpdatedAt)
             .Select(o => o.Id)
             .Take(limit)

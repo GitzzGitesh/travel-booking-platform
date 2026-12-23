@@ -34,6 +34,7 @@ internal sealed class TicketingOptions
 internal sealed partial class FlightTicketing(
     IOrderStore store,
     IFlightBookings flights,
+    FlightCancellations cancellations,
     TimeProvider timeProvider,
     IOptions<TicketingOptions> options,
     ILogger<FlightTicketing> logger)
@@ -106,6 +107,12 @@ internal sealed partial class FlightTicketing(
             {
                 return;
             }
+        }
+
+        // Staff cancellations whose answer was lost (ADR 0037): each looked up from a fresh load, never sent blindly again.
+        foreach (var itemId in order.Items.Where(i => i.Status is OrderItemStatus.CancellationPending && i.NextTicketingLookupAt <= now).Select(i => i.Id).ToList())
+        {
+            await cancellations.ResolveAsync(orderId, itemId, context, cancellationToken);
         }
     }
 
@@ -224,7 +231,7 @@ internal sealed partial class FlightTicketing(
     private bool IsIssueDue(OrderItem item, DateTimeOffset now) =>
         item.AwaitsTickets && (item.BookingStartedAt is not { } started || now - started >= options.Value.LookupAfter);
 
-    private static TimeSpan Backoff(OrderItem item) =>
+    internal static TimeSpan Backoff(OrderItem item) =>
         TimeSpan.FromSeconds(Math.Min(30 * Math.Pow(2, item.TicketingLookups), TimeSpan.FromMinutes(30).TotalSeconds));
 
     private async Task<FlightTicketingResult> IssueItemAsync(Order order, OrderItem item, TransitionContext context, CancellationToken cancellationToken)

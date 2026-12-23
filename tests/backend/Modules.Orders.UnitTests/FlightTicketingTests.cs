@@ -358,7 +358,8 @@ public sealed class FlightTicketingTests
         new(FlightBookingStatus.Booked, "mock", "ABC234", ticketing, TicketNumbers: ticketing is FlightTicketingStatus.Issued ? ["9990000000001"] : null);
 
     private FlightTicketing Ticketing() =>
-        new(_store, _flights, _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
+        new(_store, _flights, new FlightCancellations(_store, new FakeRefundCaseStore(), new FakeCancellationRequestStore(), _flights, Options.Create(new TicketingOptions()),
+            NullLogger<FlightCancellations>.Instance), _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
 
     private TransitionContext Context() => new(_clock.GetUtcNow(), "customer:cust-1", "trace-t");
 

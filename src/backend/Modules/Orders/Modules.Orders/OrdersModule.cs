@@ -29,6 +29,7 @@ public static class OrdersModule
         services.AddScoped<AuthorizeCheckoutHandler>();
         services.AddScoped<BookingOrchestrator>();
         services.AddScoped<FlightTicketing>(); // ADR 0036
+        services.AddScoped<FlightCancellations>(); // ADR 0037
         services.AddOptions<TicketingOptions>()
             .Bind(configuration.GetSection(TicketingOptions.SectionName))
             .Validate(o => o.LookupAfter > TimeSpan.Zero && o.NotIssuedConclusiveAfter >= o.LookupAfter && o.UnresolvedAfter > o.NotIssuedConclusiveAfter
@@ -61,6 +62,7 @@ public static class OrdersModule
         services.AddScoped<IOrderHistory, SqlOrderHistory>();
         services.AddScoped<CancellationRequestHandler>();
         services.AddScoped<RefundCaseHandler>();
+        services.AddScoped<RefundQuoteQuery>(); // ADR 0037
         services.AddOptions<RefundOptions>()
             .Bind(configuration.GetSection(RefundOptions.SectionName))
             .Validate(o => o.IsValid(), "Refunds: fees must not be negative, and ExecutionTargetDays must be positive.")
@@ -179,6 +181,16 @@ public static class OrdersModule
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        // ADR 0037 (CUS-18): what cancelling an item would refund now; every quote of a flight is a supplier read.
+        group.MapGet("/{orderId:guid}/refund-quote", AdminRefundEndpoints.Quote)
+            .WithName("QuoteRefund")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.RefundsRequest))
+            .RequireRateLimiting(RateLimitPolicies.SupplierCalls)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapGet("/{orderId:guid}/refund-cases", AdminRefundEndpoints.ForOrder)
             .WithName("ListOrderRefundCases")
             .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OrdersRead))
@@ -210,6 +222,14 @@ public static class OrdersModule
         refunds.MapPost("/{caseId:guid}/decision", AdminRefundEndpoints.Decide)
             .WithName("DecideRefundCase")
             .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.RefundsApprove))
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+        refunds.MapPost("/{caseId:guid}/supplier-refund", AdminRefundEndpoints.StateSupplierRefund)
+            .WithName("StateSupplierRefund")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.RefundsRequest))
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)

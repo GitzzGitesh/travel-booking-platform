@@ -1,6 +1,6 @@
 # 0036. Flight ticketing, and capture only on ticket issue
 
-- **Status:** Accepted (2026-12-22). Claude makes architecture defaults and records them here (product owner's standing decision, 2026-12-22). The product owner reviews it with batch 1's PR.
+- **Status:** Accepted (2026-12-22); partly superseded by [0037](0037-staff-flight-cancellation-at-the-supplier-and-refund-quote.md): a staff cancellation is the state `CancellationPending`, not timeline notes. Claude makes architecture defaults and records them here (product owner's standing decision, 2026-12-22). The product owner reviews it with batch 1's PR.
 - **Date:** 2026-12-22
 - **Deciders:** Product owner; engineering lead
 - **Related:** [0005](0005-order-aggregate-and-booking-orchestration.md) (step 3, for flights), [0021](0021-booking-orchestration-supplier-booking-and-capture.md) (§3, §5 and §6, for flights), [0004](0004-supplier-provider-abstraction.md), [0015](0015-synchronous-cross-module-commands-for-checkout.md), [0019](0019-amadeus-first-production-flight-supplier.md), Q1 (we are merchant of record), `docs/architecture/booking-lifecycle.md`, `docs/quality/failure-scenarios.md` (F-16, F-18, F-19, F-45), backlog FLT-03 and FLT-04

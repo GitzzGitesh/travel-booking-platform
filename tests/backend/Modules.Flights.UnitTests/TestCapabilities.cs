@@ -8,6 +8,6 @@ internal static class TestCapabilities
     public static readonly FlightProviderCapabilities All = new(
         AdapterStage.Mock,
         [ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking, ProviderOperation.IssueTickets,
-            ProviderOperation.CancelBooking],
+            ProviderOperation.CancelBooking, ProviderOperation.QuoteCancellation],
         new Dictionary<FlightCapability, CapabilityDeclaration>());
 }

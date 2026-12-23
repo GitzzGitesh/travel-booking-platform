@@ -71,6 +71,14 @@ public interface IFlightProvider
         throw new NotSupportedException($"Provider {Id} does not issue tickets.");
 
     /// <summary>
+    /// What cancelling the booking made under OUR reference would do now, and what the supplier would refund (ADR 0037).
+    /// A READ that changes nothing, so it may be retried; it binds nobody, and the core never uses it as a refund amount.
+    /// Called only when the provider lists <see cref="ProviderOperation.QuoteCancellation"/> as implemented.
+    /// </summary>
+    Task<Result<FlightCancellationQuote, ProviderError>> QuoteCancellationAsync(FlightCancellationDetails request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"Provider {Id} does not quote cancellations.");
+
+    /// <summary>
     /// Cancels a booking made under OUR reference, voiding or refunding its tickets as the supplier's rules allow
     /// (ADR 0036). A WRITE that MUST be idempotent by our reference: a repeat returns the same cancellation. Only
     /// <see cref="ProviderErrorKind.Rejected"/> and <see cref="ProviderErrorKind.InvalidRequest"/> mean it was

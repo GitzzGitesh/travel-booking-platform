@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Providers;
 using TravelBooking.Integrations.Flights.Mock;
 using TravelBooking.Modules.Flights.Ports;
@@ -261,12 +262,71 @@ public sealed class MockFlightProviderTests : FlightProviderSearchContract
         // The first was cancelled a day later too: void is only on the issue day.
         voided.Value.Kind.ShouldBe(FlightCancellationKind.TicketsRefunded);
         refunded.Value.Kind.ShouldBe(FlightCancellationKind.TicketsRefunded);
-        refunded.Value.SupplierRefund.ShouldBeNull(); // the supplier's refund amount follows its own process
+        // ADR 0037: refunded after the issue day less the mock's 20% penalty (test data), at the TND's three decimals.
+        refunded.Value.SupplierRefund.ShouldBe(later.TotalPrice with { Amount = Math.Round(later.TotalPrice.Amount * 0.8m, 3) });
 
         var today = await BookAndTicket(provider);
         var voidedToday = await provider.CancelBookingAsync(new FlightCancellationDetails(today.ClientReference, today.Booking), TestContext.Current.CancellationToken);
         voidedToday.Value.Kind.ShouldBe(FlightCancellationKind.TicketsVoided);
         voidedToday.Value.SupplierRefund.ShouldBe(today.TotalPrice);
+    }
+
+    [Fact]
+    public async Task The_quote_states_what_the_cancellation_then_does_and_changes_nothing()
+    {
+        var clock = new FakeTimeProvider(_now);
+        var provider = Create(MockFlightScenario.Success.ToString(), clock: clock);
+        var ticketed = await BookAndTicket(provider);
+        var request = new FlightCancellationDetails(ticketed.ClientReference, ticketed.Booking);
+
+        var sameDay = await provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        clock.Advance(TimeSpan.FromDays(1));
+        var nextDay = await provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        var lookupBefore = (await provider.RetrieveBookingAsync(ticketed.ClientReference, TestContext.Current.CancellationToken)).Value.Booking!;
+        var cancelled = await provider.CancelBookingAsync(request, TestContext.Current.CancellationToken);
+        var lookupAfter = (await provider.RetrieveBookingAsync(ticketed.ClientReference, TestContext.Current.CancellationToken)).Value.Booking!;
+
+        (sameDay.Value.Kind, sameDay.Value.SupplierRefund).ShouldBe((FlightCancellationKind.TicketsVoided, (Money?)ticketed.TotalPrice));
+        lookupBefore.State.ShouldBe(FlightBookingState.Active); // a quote is a read
+        (nextDay.Value.Kind, nextDay.Value.SupplierRefund).ShouldBe((cancelled.Value.Kind, cancelled.Value.SupplierRefund));
+        lookupAfter.Cancellation.ShouldBe(cancelled.Value); // a lookup reports what the cancellation did
+        (await provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken)).Error.Kind.ShouldBe(ProviderErrorKind.InvalidRequest);
+    }
+
+    [Fact]
+    public async Task An_unticketed_booking_is_quoted_and_cancelled_with_no_refund_stated()
+    {
+        var booked = await Booked();
+        var request = new FlightCancellationDetails(booked.ClientReference, booked.Booking);
+
+        var quote = await Provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+
+        (quote.Value.Kind, quote.Value.SupplierRefund).ShouldBe((FlightCancellationKind.BookingCancelled, (Money?)null));
+    }
+
+    [Fact]
+    public async Task F46_a_refused_cancellation_is_definitive_and_the_booking_stands()
+    {
+        var booked = await Booked(MockBookingScenarios.CancelRefusedFamilyName);
+
+        var cancelled = await Provider.CancelBookingAsync(new FlightCancellationDetails(booked.ClientReference, booked.Booking), TestContext.Current.CancellationToken);
+
+        cancelled.Error.Kind.ShouldBe(ProviderErrorKind.Rejected);
+        (await Lookup(booked)).State.ShouldBe(FlightBookingState.Active);
+    }
+
+    [Fact]
+    public async Task F47_a_ticketed_cancellation_can_state_no_refund()
+    {
+        var booked = await Booked(MockBookingScenarios.CancelRefundUnstatedFamilyName);
+        (await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+        var request = new FlightCancellationDetails(booked.ClientReference, booked.Booking);
+
+        var quote = await Provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        var cancelled = await Provider.CancelBookingAsync(request, TestContext.Current.CancellationToken);
+
+        (quote.Value.Kind, quote.Value.SupplierRefund).ShouldBe((FlightCancellationKind.TicketsRefunded, (Money?)null));
+        (cancelled.Value.Kind, cancelled.Value.SupplierRefund).ShouldBe((FlightCancellationKind.TicketsRefunded, (Money?)null));
     }
 
     private async Task<FlightBookingConfirmation> Lookup(FlightBookingConfirmation booked) =>

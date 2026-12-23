@@ -40,6 +40,7 @@ export type { RefundCaseKind } from './models/refund-case-kind';
 export type { RefundCaseRequest } from './models/refund-case-request';
 export type { RefundCaseResponse } from './models/refund-case-response';
 export type { RefundDecisionRequest } from './models/refund-decision-request';
+export type { RefundQuoteResponse } from './models/refund-quote-response';
 export type { RefundReviewResolutionResponse } from './models/refund-review-resolution-response';
 export type { RefundWithdrawalRequest } from './models/refund-withdrawal-request';
 export type { RoleChangeAction } from './models/role-change-action';
@@ -49,6 +50,7 @@ export type { RoleChangeRequestRequest } from './models/role-change-request-requ
 export type { RoleChangeResponse } from './models/role-change-response';
 export type { RoleGrantResponse } from './models/role-grant-response';
 export type { StaffSessionResponse } from './models/staff-session-response';
+export type { SupplierRefundStatementRequest } from './models/supplier-refund-statement-request';
 
 export type { ListOrdersForOperations$Params as ListOrdersForOperations$Params } from './fn/orders-staff/list-orders-for-operations';
 export { listOrdersForOperations as listOrdersForOperations } from './fn/orders-staff/list-orders-for-operations';
@@ -64,6 +66,8 @@ export type { ListOrderRefundCases$Params as ListOrderRefundCases$Params } from 
 export { listOrderRefundCases as listOrderRefundCases } from './fn/orders-staff/list-order-refund-cases';
 export type { OpenRefundCase$Params as OpenRefundCase$Params } from './fn/orders-staff/open-refund-case';
 export { openRefundCase as openRefundCase } from './fn/orders-staff/open-refund-case';
+export type { QuoteRefund$Params as QuoteRefund$Params } from './fn/orders-staff/quote-refund';
+export { quoteRefund as quoteRefund } from './fn/orders-staff/quote-refund';
 export type { ListOpenCancellationRequests$Params as ListOpenCancellationRequests$Params } from './fn/cancellation-requests-staff/list-open-cancellation-requests';
 export { listOpenCancellationRequests as listOpenCancellationRequests } from './fn/cancellation-requests-staff/list-open-cancellation-requests';
 export type { DeclineCancellationRequest$Params as DeclineCancellationRequest$Params } from './fn/cancellation-requests-staff/decline-cancellation-request';
@@ -72,6 +76,8 @@ export type { ListPendingRefundCases$Params as ListPendingRefundCases$Params } f
 export { listPendingRefundCases as listPendingRefundCases } from './fn/refunds-staff/list-pending-refund-cases';
 export type { DecideRefundCase$Params as DecideRefundCase$Params } from './fn/refunds-staff/decide-refund-case';
 export { decideRefundCase as decideRefundCase } from './fn/refunds-staff/decide-refund-case';
+export type { StateSupplierRefund$Params as StateSupplierRefund$Params } from './fn/refunds-staff/state-supplier-refund';
+export { stateSupplierRefund as stateSupplierRefund } from './fn/refunds-staff/state-supplier-refund';
 export type { WithdrawRefundCase$Params as WithdrawRefundCase$Params } from './fn/refunds-staff/withdraw-refund-case';
 export { withdrawRefundCase as withdrawRefundCase } from './fn/refunds-staff/withdraw-refund-case';
 export type { ListAttemptLimitReviews$Params as ListAttemptLimitReviews$Params } from './fn/payments-staff/list-attempt-limit-reviews';

@@ -4,7 +4,7 @@
 **Owner:** operations open cases (`refunds.request`); finance approves them (`refunds.approve`, the Finance role). Background: ADR 0027.
 
 ## Rules
-- **Supplier first.** A cancellation is recorded only after the supplier (or consolidator) desk has cancelled the booking. Its cancellation reference is the evidence. The supplier API cannot cancel yet (Amadeus R8).
+- **Supplier first.** A **flight** is cancelled by the server through its supplier (ADR 0037): open the case with no supplier figures, and the refund is computed from what the supplier states. "Get the refund quote" shows it first and changes nothing. A **hotel**, or a flight whose supplier refused, is recorded only after the supplier (or consolidator) desk has cancelled it; its cancellation reference is the evidence.
 - **The server computes the refund.** For a cancellation, it is what the supplier refunds for those items (never more than the customer paid for them), less our cancellation fee (`Refunds:CancellationFee:{currency}`, none by default; it applies only once disclosed in the terms, pending legal confirmation), and never more than can still be refunded. A goodwill refund names its amount, and it is never more than can still be refunded.
 - **Two people.** Every refund opened by staff is approved by a different person (ADR 0027 §5). Nobody approves their own case, compared by staff id or account.
 - **Only to the card.** The refund goes back to the payment it came from, never anywhere else.
@@ -14,7 +14,8 @@
 In admin-web, all of this is on the order's page ("Cancellations and refunds"); approvers find waiting cases under "Refunds to approve".
 
 1. **Open the case:** `POST /api/admin/v1/orders/{orderId}/refund-cases` with a ticket reference.
-   - **Cancellation:** `{ "kind": "Cancellation", "itemIds": [...], "supplierReference": "<desk reference>", "supplierRefund": "<what the supplier refunds us>" }`. The items become `Cancelled` at once (a fact), and the case shows the computed amount.
+   - **Cancellation of a flight:** `{ "kind": "Cancellation", "itemIds": [...], "reason": "..." }`. 201 with the computed amount (`PendingApproval`), `NoRefund` if never charged, or `Rejected` if the supplier refused. 202 `AwaitingSupplier` if the supplier's answer was lost (the Worker settles it) or it stated no refund (record it with `POST /api/admin/v1/refund-cases/{caseId}/supplier-refund`; someone else approves). See `booking-pending-confirmation.md`, "Staff flight cancellation".
+   - **Cancellation of a hotel (or a refused flight):** `{ "kind": "Cancellation", "itemIds": [...], "supplierReference": "<desk reference>", "supplierRefund": "<what the supplier refunds us>" }`. The items become `Cancelled` at once (a fact), and the case shows the computed amount.
    - **Goodwill:** `{ "kind": "Goodwill", "amount": "<amount>" }`.
    - Answers: `not-captured` (nothing was charged), `item-not-cancellable` (not a confirmed item of this order), `exceeds-refundable` (other refunds or open cases hold the money: settle or reject them first; a refund is never shrunk silently).
 2. **Approve or reject:** a different person uses `POST /api/admin/v1/refund-cases/{caseId}/decision` with `{ "approve": true|false, "reason": ... }`. The approvers' list is `GET /api/admin/v1/refund-cases`. A case waits at most 7 days; after that, reject it and open a new one. Only the person who opened a case may withdraw it: `POST .../{caseId}/withdrawal`.
@@ -25,7 +26,7 @@ In admin-web, all of this is on the order's page ("Cancellations and refunds"); 
 ## Customers' cancellation requests (ADR 0029)
 Customers ask to cancel from their booking page. Asking cancels nothing and promises no refund.
 - **Where:** in admin-web, open requests are under "Cancellation requests" (oldest first; `GET /api/admin/v1/cancellation-requests`, `refunds.request`). Each order's page shows its request.
-- **To cancel:** re-check that the request is still Open right before calling the supplier's desk (a customer may withdraw it), then cancel at the desk and record the cancellation case as above (step 1). If the timeline says the customer had withdrawn the request, contact them through support. Opening the case completes the request in the same save once no confirmed item is left (a partial cancellation leaves it open, noted on the timeline), and the customer gets "Your booking has been cancelled".
+- **To cancel:** re-check that the request is still Open right before calling the supplier's desk (a customer may withdraw it), then open the cancellation case as above (step 1): the server cancels a flight with its supplier; a hotel is cancelled at the desk first. If the timeline says the customer had withdrawn the request, contact them through support. Opening the case completes the request in the same save once no confirmed item is left (a partial cancellation leaves it open, noted on the timeline), and the customer gets "Your booking has been cancelled".
 - **If it cannot be cancelled** (for example a non-refundable fare): decline the request with a ticket reference (`POST /api/admin/v1/cancellation-requests/{id}/decline`, audited). The customer gets "We could not cancel your booking" and is told support will contact them. Contact them through support (Q12); the reference is never shown to them.
 - **Withdrawals:** a customer may withdraw an open request; it then needs nothing.
 - **Response time:** no target is promised yet (pending legal confirmation). Work the list oldest first.

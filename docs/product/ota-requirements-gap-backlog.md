@@ -102,7 +102,7 @@ Each table below has two parts, matched by ID:
 | CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page | Partial |
 | CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | none | Not implemented |
 | CUS-17 | My trips | Upcoming/past, route, dates, status | `cw/trips/trips-page.ts` basic list | Partial |
-| CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029); F-41 partial | Partial |
+| CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029). Staff see the refund quote before cancelling (ADR 0037, F-41); the customer-facing quote comes with self-service cancellation | Partial |
 | CUS-19 | Refund tracking | Refund amount and status on the booking | Not in `OrderResponse` | Not implemented |
 | CUS-20 | Changes and exchanges | Date change and re-issue | none | Not implemented |
 | CUS-21 | Account and profile | Profile, contact, preferences | none | Not implemented |
@@ -244,7 +244,7 @@ Each table below has two parts, matched by ID:
 | FLT-01 | Search and price re-check | `Integrations/Flights/Integrations.Flights.Amadeus` (MappedFromDocumentation; Self-Service REST) | External |
 | FLT-02 | Booking (PNR) and lookup | `AmadeusFlightProvider.cs:84-88` NotImplemented | External |
 | FLT-03 | Ticketing and fulfilment | `Ticketing` → `Fulfilled` / `FulfilmentFailed`, capture only on issue, the `orders.watch-ticketing` job, mock scenarios; F-16, F-18, F-19 Done (ADR 0036). Real supplier mapping waits for Amadeus | Implemented (mock) |
-| FLT-04 | Supplier cancellation and void | `CancelBookingAsync` on the port and mock (cancel, void the same day, refund later), used to cancel a failed ticketing (F-45, ADR 0036). Staff refund flow still records a desk cancellation (ADR 0027); `CancellationPending` and the quote come with batch 1b | Partly implemented |
+| FLT-04 | Supplier cancellation and void | `CancelBookingAsync` on the port and mock (cancel, void the same day, refund later), used to cancel a failed ticketing (F-45, ADR 0036) and by staff to cancel a flight in the refund flow: `CancellationPending`, the refund computed from what the supplier states, and the supplier's refund quote (ADR 0037, F-40 to F-42, F-46 to F-49). Waits for the Amadeus sandbox (FLT-08) | Implemented with the mock |
 | FLT-05 | Supplier error codes and offer validity | Codes recorded, not mapped (R12/R13) | External |
 | FLT-06 | Schedule changes | none | Not implemented |
 | FLT-07 | Supplier traffic redaction | none | Not implemented |

@@ -80,6 +80,24 @@ internal sealed class FlightBookings(ISelectedOfferStore store, FlightSupplierBo
         };
     }
 
+    public async Task<FlightCancellationQuoteResult> QuoteCancellationAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken)
+    {
+        if (!await IsOwnBookingAsync(request.SelectedOfferId, request.CustomerId, request.ClientReference, request.ProviderId, request.Locator, cancellationToken))
+        {
+            return new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.NotQuotable);
+        }
+
+        var quote = await fulfilment.QuoteAsync(
+            new Ports.FlightCancellationDetails(new ClientReference(request.ClientReference), new ProviderBookingRef(request.ProviderId, request.Locator)),
+            cancellationToken);
+        return quote switch
+        {
+            { Outcome: SupplierWriteOutcome.Done, Quote: { } done } => new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.Quoted, done.Kind.ToString(), done.SupplierRefund),
+            { Outcome: SupplierWriteOutcome.NotDone } => new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.NotQuotable),
+            _ => new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.Unavailable),
+        };
+    }
+
     // The customer's own selection, booked with that supplier: anything else is refused before a write.
     private async Task<bool> IsOwnBookingAsync(Guid selectedOfferId, string customerId, string clientReference, string providerId, string locator, CancellationToken cancellationToken) =>
         ClientReference.IsValid(clientReference)
@@ -92,7 +110,8 @@ internal sealed class FlightBookings(ISelectedOfferStore store, FlightSupplierBo
     {
         SupplierBookingOutcome.Booked { Confirmation.State: Ports.FlightBookingState.Cancelled } cancelled => new FlightBookingResult(
             FlightBookingStatus.Cancelled, cancelled.Confirmation.Booking.ProviderId, cancelled.Confirmation.Booking.Value, Ticketing(cancelled.Confirmation.Ticketing),
-            TicketNumbers: cancelled.Confirmation.TicketNumbers),
+            TicketNumbers: cancelled.Confirmation.TicketNumbers, CancellationKind: cancelled.Confirmation.Cancellation?.Kind.ToString(),
+            SupplierRefund: cancelled.Confirmation.Cancellation?.SupplierRefund),
         SupplierBookingOutcome.Booked booked => new FlightBookingResult(
             FlightBookingStatus.Booked, booked.Confirmation.Booking.ProviderId, booked.Confirmation.Booking.Value, Ticketing(booked.Confirmation.Ticketing),
             TicketNumbers: booked.Confirmation.TicketNumbers, TicketingDeadline: booked.Confirmation.TicketingDeadline),

@@ -144,7 +144,11 @@ public sealed record FlightBookingConfirmation(
     TicketingStatus Ticketing = TicketingStatus.Pending,
     IReadOnlyList<string>? TicketNumbers = null,
     DateTimeOffset? TicketingDeadline = null,
-    FlightBookingState State = FlightBookingState.Active);
+    FlightBookingState State = FlightBookingState.Active)
+{
+    /// <summary>What the supplier's cancellation did, when <see cref="State"/> is Cancelled and the supplier says (ADR 0037).</summary>
+    public FlightCancellationConfirmation? Cancellation { get; init; }
+}
 
 /// <summary>
 /// Issues the tickets for a booking. <see cref="MaximumTotalPrice"/> is the price the customer agreed to: the supplier
@@ -172,8 +176,12 @@ public enum FlightCancellationKind
     TicketsRefunded,
 }
 
-/// <param name="SupplierRefund">What the supplier refunds, when it says; null when it does not (staff decide from the fare rules).</param>
+/// <param name="SupplierRefund">What the supplier refunds, when it says; null when it does not (ADR 0037: staff then record it
+/// from the supplier's statement). Null for <see cref="FlightCancellationKind.BookingCancelled"/>: the supplier charged nothing.</param>
 public sealed record FlightCancellationConfirmation(ClientReference ClientReference, ProviderBookingRef Booking, FlightCancellationKind Kind, Money? SupplierRefund);
+
+/// <summary>A cancellation quote (ADR 0037): what cancelling now would do, and what the supplier would refund when it says. Binds nobody.</summary>
+public sealed record FlightCancellationQuote(FlightCancellationKind Kind, Money? SupplierRefund);
 
 /// <summary>A lookup by our reference: <see cref="Booking"/> is null when the supplier has definitely no such booking.</summary>
 public sealed record FlightBookingLookup(FlightBookingConfirmation? Booking)

@@ -82,8 +82,6 @@ public sealed class CrossProcessPaymentTests(SqlApiFactory api) : IClassFixture<
         {
             kind = "Cancellation",
             itemIds = new[] { item.GetProperty("itemId").GetGuid() },
-            supplierReference = "DESK-CXL-700",
-            supplierRefund = item.GetProperty("agreedPrice").GetProperty("amount").GetString(),
             reason = "TICKET-701",
         }, Key());
         recorded.StatusCode.ShouldBe(HttpStatusCode.Created);

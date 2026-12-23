@@ -14,6 +14,7 @@ export const queues = [
   { status: 'ManualReview', label: 'Manual review' },
   { status: 'PendingConfirmation', label: 'Awaiting supplier confirmation' },
   { status: 'Booking', label: 'Booking in progress' },
+  { status: 'CancellationPending', label: 'Cancelling at the supplier' },
 ] as const;
 
 type QueueStatus = (typeof queues)[number]['status'];

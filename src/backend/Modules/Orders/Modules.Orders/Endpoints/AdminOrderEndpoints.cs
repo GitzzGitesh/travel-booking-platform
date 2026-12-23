@@ -51,7 +51,7 @@ internal static class AdminOrderEndpoints
     public const int MaxPageSize = 50;
 
     private static readonly OrderItemStatus[] _queues =
-        [OrderItemStatus.ManualReview, OrderItemStatus.PendingConfirmation, OrderItemStatus.Booking];
+        [OrderItemStatus.ManualReview, OrderItemStatus.PendingConfirmation, OrderItemStatus.Booking, OrderItemStatus.CancellationPending];
 
     public const int MaxSearchResults = 20;
 
@@ -174,9 +174,12 @@ internal sealed record AdminOrderSummary(Guid OrderId, string Status, DateTimeOf
 /// <param name="Product">Flight or Hotel.</param>
 /// <param name="TicketNumbers">A flight's issued ticket numbers (ADR 0036); empty until ticketed, and for a hotel.</param>
 /// <param name="TicketingDeadline">When the supplier lets a flight's unticketed booking lapse, when known.</param>
+/// <param name="SupplierCancellationRefused">The supplier refused to cancel this flight (ADR 0037): only then may staff record a desk cancellation.</param>
+/// <param name="CancellationKind">How the supplier cancelled it: BookingCancelled, TicketsVoided or TicketsRefunded.</param>
 internal sealed record AdminOrderItem(
     Guid ItemId, Guid SelectedOfferId, string Status, OrderAmountResponse AgreedPrice, string? ProviderId, string? BookingReference, string? Ticketing, DateTimeOffset? BookingStartedAt,
-    string Product = "Flight", IReadOnlyList<string>? TicketNumbers = null, DateTimeOffset? TicketingDeadline = null)
+    string Product = "Flight", IReadOnlyList<string>? TicketNumbers = null, DateTimeOffset? TicketingDeadline = null,
+    bool SupplierCancellationRefused = false, string? CancellationKind = null)
 {
     public static AdminOrderItem From(OrderItem item) => new(
         item.Id,
@@ -189,7 +192,9 @@ internal sealed record AdminOrderItem(
         item.BookingStartedAt,
         item.Product.ToString(),
         item.TicketNumbers is { } numbers ? numbers.Split(',') : [],
-        item.TicketingDeadline);
+        item.TicketingDeadline,
+        item.SupplierRefusedCancellation,
+        item.SupplierCancellationKind);
 }
 
 /// <summary>

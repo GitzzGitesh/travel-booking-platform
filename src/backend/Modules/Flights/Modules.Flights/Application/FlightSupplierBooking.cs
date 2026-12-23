@@ -134,9 +134,11 @@ internal sealed partial class FlightSupplierBooking(FlightProviders providers, T
 
     private SupplierBookingOutcome Verify(IFlightProvider provider, FlightBookingConfirmation confirmation, ClientReference clientReference, Money expectedTotalPrice)
     {
+        // A cancelled booking under our reference is reported as cancelled whatever its price (ADR 0037): suppliers often
+        // re-price or zero a cancelled booking, and the price check only guards adopting a live one.
         if (confirmation.ClientReference == clientReference
             && confirmation.Booking.ProviderId == provider.Id
-            && confirmation.TotalPrice == expectedTotalPrice)
+            && (confirmation.TotalPrice == expectedTotalPrice || confirmation.State is FlightBookingState.Cancelled))
         {
             return new SupplierBookingOutcome.Booked(confirmation);
         }

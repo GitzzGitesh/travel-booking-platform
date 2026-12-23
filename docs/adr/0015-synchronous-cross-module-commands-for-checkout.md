@@ -1,6 +1,6 @@
 # 0015. Synchronous cross-module commands for checkout orchestration
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [0037](0037-staff-flight-cancellation-at-the-supplier-and-refund-quote.md) §4 (the staff flight cancellation's inline supplier call)
 - **Date:** 2026-09-26
 - **Deciders:** Project owner (on the architecture review of PR #26)
 - **Related:** [0002](0002-modular-monolith-and-module-boundaries.md) (refines its inter-module communication rule), [0004](0004-supplier-provider-abstraction.md), [0005](0005-order-aggregate-and-booking-orchestration.md), [0007](0007-async-processing-worker-and-outbox.md), `docs/architecture/booking-lifecycle.md`, `docs/architecture/payment-lifecycle.md`

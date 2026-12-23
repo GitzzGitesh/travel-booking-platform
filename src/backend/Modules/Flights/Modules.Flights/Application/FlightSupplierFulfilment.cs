@@ -22,6 +22,9 @@ internal sealed record SupplierTicketing(SupplierWriteOutcome Outcome, IReadOnly
 
 internal sealed record SupplierCancellation(SupplierWriteOutcome Outcome, FlightCancellationConfirmation? Confirmation);
 
+/// <summary>A cancellation quote (ADR 0037): Done with the quote, NotDone when the supplier gives none, Unknown when it failed.</summary>
+internal sealed record SupplierCancellationQuote(SupplierWriteOutcome Outcome, FlightCancellationQuote? Quote);
+
 /// <summary>
 /// Ticketing and cancellation calls for the booking orchestration (ADR 0036): exactly one supplier write per call, no
 /// retry. As with booking (<see cref="FlightSupplierBooking"/>), any exception once the write has started is unknown.
@@ -100,6 +103,28 @@ internal sealed partial class FlightSupplierFulfilment(FlightProviders providers
         }
 
         return new SupplierCancellation(outcome, null);
+    }
+
+    /// <summary>A read (ADR 0037): no capability means no quote; a failure or an exception means it is unavailable for now.</summary>
+    public async Task<SupplierCancellationQuote> QuoteAsync(FlightCancellationDetails request, CancellationToken cancellationToken)
+    {
+        if (providers.FindFor(request.Booking.ProviderId, ProviderOperation.QuoteCancellation) is not { } provider)
+        {
+            return new SupplierCancellationQuote(SupplierWriteOutcome.NotDone, null);
+        }
+
+        try
+        {
+            var result = await provider.QuoteCancellationAsync(request, cancellationToken);
+            return result.IsSuccess
+                ? new SupplierCancellationQuote(SupplierWriteOutcome.Done, result.Value)
+                : new SupplierCancellationQuote(SupplierWriteOutcome.Unknown, null);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            LogException(logger, "cancellation quote", provider.Id, request.ClientReference.Value, exception.GetType().Name);
+            return new SupplierCancellationQuote(SupplierWriteOutcome.Unknown, null);
+        }
     }
 
     /// <summary>Only refusals that prove no ticket was issued are definitive; anything else on this write is unknown.</summary>

@@ -44,10 +44,27 @@ internal sealed class StubBookings : IFlightBookings
         return TicketingThrows ? throw new HttpRequestException("supplier down") : Task.FromResult(NextTicketing);
     }
 
+    /// <summary>Runs while the cancellation call is in flight (for example, a concurrent change to the order).</summary>
+    public Action? DuringCancellation { get; set; }
+
+    public bool CancellationThrows { get; set; }
+
     public Task<FlightCancellationResult> CancelAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken)
     {
         Cancelled.Add(request.ClientReference);
-        return Task.FromResult(NextCancellation);
+        DuringCancellation?.Invoke();
+        return CancellationThrows ? throw new HttpRequestException("supplier down") : Task.FromResult(NextCancellation);
+    }
+
+    /// <summary>The answer to a cancellation quote (ADR 0037).</summary>
+    public FlightCancellationQuoteResult NextQuote { get; set; } = new(FlightCancellationQuoteOutcome.Quoted, "TicketsVoided", null);
+
+    public List<string> Quoted { get; } = [];
+
+    public Task<FlightCancellationQuoteResult> QuoteCancellationAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken)
+    {
+        Quoted.Add(request.ClientReference);
+        return Task.FromResult(NextQuote);
     }
 
     public Task<FlightBookingResult> ReconcileAsync(Guid selectedOfferId, string customerId, string clientReference, Money agreedPrice, CancellationToken cancellationToken)

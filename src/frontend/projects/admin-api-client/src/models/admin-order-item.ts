@@ -6,11 +6,13 @@ export interface AdminOrderItem {
   agreedPrice: OrderAmountResponse;
   bookingReference: (string | null);
   bookingStartedAt: (string | null);
+  cancellationKind?: (string | null);
   itemId: string;
   product?: string;
   providerId: (string | null);
   selectedOfferId: string;
   status: string;
+  supplierCancellationRefused?: boolean;
   ticketNumbers?: (Array<string> | null);
   ticketing: (string | null);
   ticketingDeadline?: (string | null);

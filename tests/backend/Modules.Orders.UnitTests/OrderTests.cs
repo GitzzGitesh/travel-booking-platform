@@ -22,7 +22,9 @@ public sealed class OrderTests
         [OrderItemStatus.ManualReview] = [OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation],
         [OrderItemStatus.Confirmed] = [OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation, OrderItemStatus.ManualReview],
         [OrderItemStatus.Failed] = [OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation, OrderItemStatus.ManualReview],
-        [OrderItemStatus.Cancelled] = [OrderItemStatus.Confirmed, OrderItemStatus.Fulfilled], // ADR 0027: cancelled at the supplier after confirmation
+        // ADR 0037: a flight is cancelled through its supplier (the desk record of ADR 0027 is for hotels, or after a refusal).
+        [OrderItemStatus.CancellationPending] = [OrderItemStatus.Confirmed, OrderItemStatus.Fulfilled],
+        [OrderItemStatus.Cancelled] = [OrderItemStatus.CancellationPending],
         [OrderItemStatus.Ticketing] = [OrderItemStatus.Confirmed], // ADR 0036
         [OrderItemStatus.Fulfilled] = [OrderItemStatus.Confirmed, OrderItemStatus.Ticketing],
         [OrderItemStatus.FulfilmentFailed] = [OrderItemStatus.Ticketing],
@@ -265,7 +267,8 @@ public sealed class OrderTests
         OrderItemStatus.ManualReview => order.RequireManualReview(item, "Mismatch", _system),
         OrderItemStatus.Confirmed => order.Confirm(item, "mock", "ABC234", _system),
         OrderItemStatus.Failed => order.Fail(item, "Rejected", _system),
-        OrderItemStatus.Cancelled => order.CancelConfirmed(item, "DESK-1", _system),
+        OrderItemStatus.CancellationPending => order.RequestSupplierCancellation(item, Now.AddMinutes(6), "Cancellation sent to the supplier", _system),
+        OrderItemStatus.Cancelled => order.ConfirmSupplierCancellation(item, "TicketsVoided", Price, _system),
         OrderItemStatus.Ticketing => order.StartTicketing(item, _system),
         OrderItemStatus.Fulfilled => order.Fulfil(item, ["9990000000001"], _system),
         OrderItemStatus.FulfilmentFailed => order.FailFulfilment(item, "Not issued", _system),
@@ -294,7 +297,8 @@ public sealed class OrderTests
         OrderItemStatus[] path = status switch
         {
             OrderItemStatus.Booking => [],
-            OrderItemStatus.Cancelled or OrderItemStatus.Ticketing or OrderItemStatus.Fulfilled => [OrderItemStatus.Confirmed, status],
+            OrderItemStatus.CancellationPending or OrderItemStatus.Ticketing or OrderItemStatus.Fulfilled => [OrderItemStatus.Confirmed, status],
+            OrderItemStatus.Cancelled => [OrderItemStatus.Confirmed, OrderItemStatus.CancellationPending, status],
             OrderItemStatus.FulfilmentFailed => [OrderItemStatus.Confirmed, OrderItemStatus.Ticketing, status],
             _ => [status],
         };

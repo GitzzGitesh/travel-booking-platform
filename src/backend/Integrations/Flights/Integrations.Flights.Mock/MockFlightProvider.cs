@@ -36,7 +36,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         AdapterStage.Mock,
         [
             ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking,
-            ProviderOperation.IssueTickets, ProviderOperation.CancelBooking,
+            ProviderOperation.IssueTickets, ProviderOperation.CancelBooking, ProviderOperation.QuoteCancellation,
         ],
         new Dictionary<FlightCapability, CapabilityDeclaration>
         {
@@ -54,7 +54,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             [FlightCapability.BookingLookupByOwnReference] = new(CapabilitySupport.Supported),
             [FlightCapability.BookingLookupBySupplierReference] = new(CapabilitySupport.Unsupported),
             [FlightCapability.IdempotentBookingByOwnReference] = new(CapabilitySupport.Supported),
-            [FlightCapability.Cancellation] = new(CapabilitySupport.Supported, "Unticketed: cancelled; ticketed the same UTC day: voided; later: refunded (amount not stated)"),
+            [FlightCapability.Cancellation] = new(CapabilitySupport.Supported, "Unticketed: cancelled; ticketed the same UTC day: voided (full refund); later: refunded less a 20% penalty; quoted on request"),
             [FlightCapability.Refunds] = new(CapabilitySupport.Unsupported),
             [FlightCapability.Exchanges] = new(CapabilitySupport.Unsupported),
             [FlightCapability.ScheduleChangeNotifications] = new(CapabilitySupport.Unsupported),
@@ -211,6 +211,11 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
                 return Task.FromResult(Result<FlightCancellationConfirmation, ProviderError>.Failure(new ProviderError(ProviderErrorKind.InvalidRequest, "No such mock booking.")));
             }
 
+            if (booking.Cancellation is null && booking.Scenario is MockBookingScenarios.CancelRefusedFamilyName)
+            {
+                return Task.FromResult(Result<FlightCancellationConfirmation, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Rejected, "Mock cancellation refused (scenario).")));
+            }
+
             // Idempotent by our reference: a repeat returns the same cancellation.
             var cancelled = booking.Cancellation is null ? Cancel(booking) : booking;
             _bookings[request.ClientReference.Value] = cancelled;
@@ -218,6 +223,26 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
                 ? Result<FlightCancellationConfirmation, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unknown, "Mock cancellation timed out after cancelling (scenario)."))
                 : Result<FlightCancellationConfirmation, ProviderError>.Success(cancelled.Cancellation!));
         }
+    }
+
+    public Task<Result<FlightCancellationQuote, ProviderError>> QuoteCancellationAsync(FlightCancellationDetails request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (ConfiguredFailure() is { } failure)
+        {
+            return Task.FromResult(Result<FlightCancellationQuote, ProviderError>.Failure(failure));
+        }
+
+        // A read: the same rules as the cancellation itself, changing nothing.
+        if (!_bookings.TryGetValue(request.ClientReference.Value, out var booking) || booking.Confirmation.Booking != request.Booking
+            || booking.Confirmation.State is FlightBookingState.Cancelled)
+        {
+            return Task.FromResult(Result<FlightCancellationQuote, ProviderError>.Failure(new ProviderError(ProviderErrorKind.InvalidRequest, "No such active mock booking.")));
+        }
+
+        var terms = Terms(booking);
+        return Task.FromResult(Result<FlightCancellationQuote, ProviderError>.Success(new FlightCancellationQuote(terms.Kind, terms.SupplierRefund)));
     }
 
     public Task<Result<FlightBookingLookup, ProviderError>> RetrieveBookingAsync(ClientReference clientReference, CancellationToken cancellationToken)
@@ -230,7 +255,8 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         }
 
         _bookings.TryGetValue(clientReference.Value, out var booking);
-        return Task.FromResult(Result<FlightBookingLookup, ProviderError>.Success(new FlightBookingLookup(booking?.Confirmation)));
+        return Task.FromResult(Result<FlightBookingLookup, ProviderError>.Success(
+            new FlightBookingLookup(booking is null ? null : booking.Confirmation with { Cancellation = booking.Cancellation })));
     }
 
     // Bookings made by this mock, by our reference. In memory: they last as long as the process (Development only).
@@ -260,18 +286,33 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         };
     }
 
-    // Unticketed: cancelled. Ticketed the same UTC day: voided, refunded in full. Later: refunded, amount not stated.
-    private MockBooking Cancel(MockBooking booking)
+    /// <summary>The share of the fare the mock keeps when it refunds tickets after their day of issue (test data only, ADR 0037).</summary>
+    public const decimal RefundPenaltyRate = 0.20m;
+
+    // Unticketed: cancelled, nothing charged (no refund stated). Ticketed the same UTC day: voided, refunded in full.
+    // Later: refunded less the penalty (rounded to the TND's three decimals), or with no amount stated (scenario).
+    private (FlightCancellationKind Kind, Money? SupplierRefund) Terms(MockBooking booking)
     {
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
-        var confirmation = booking.Confirmation;
-        var cancellation = booking.IssuedOn switch
+        var total = booking.Confirmation.TotalPrice;
+        return booking.IssuedOn switch
         {
-            null => new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, FlightCancellationKind.BookingCancelled, null),
-            { } issued when issued == today => new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, FlightCancellationKind.TicketsVoided, confirmation.TotalPrice),
-            _ => new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, FlightCancellationKind.TicketsRefunded, null),
+            null => (FlightCancellationKind.BookingCancelled, null),
+            _ when booking.Scenario is MockBookingScenarios.CancelRefundUnstatedFamilyName => (FlightCancellationKind.TicketsRefunded, null),
+            { } issued when issued == today => (FlightCancellationKind.TicketsVoided, total),
+            _ => (FlightCancellationKind.TicketsRefunded, total with { Amount = Math.Round(total.Amount * (1 - RefundPenaltyRate), 3, MidpointRounding.ToEven) }),
         };
-        return booking with { Confirmation = confirmation with { State = FlightBookingState.Cancelled }, Cancellation = cancellation };
+    }
+
+    private MockBooking Cancel(MockBooking booking)
+    {
+        var confirmation = booking.Confirmation;
+        var (kind, refund) = Terms(booking);
+        return booking with
+        {
+            Confirmation = confirmation with { State = FlightBookingState.Cancelled },
+            Cancellation = new FlightCancellationConfirmation(confirmation.ClientReference, confirmation.Booking, kind, refund),
+        };
     }
 
     private static Result<FlightTicketingConfirmation, ProviderError> Tickets(MockBooking booking) =>

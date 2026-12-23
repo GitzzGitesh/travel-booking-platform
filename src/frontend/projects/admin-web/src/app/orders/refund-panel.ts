@@ -14,6 +14,8 @@ import {
   decideRefundCase,
   listOrderRefundCases,
   openRefundCase,
+  quoteRefund,
+  stateSupplierRefund,
   withdrawRefundCase,
 } from '@travel-booking/admin-api-client';
 import type {
@@ -21,6 +23,7 @@ import type {
   RefundCaseKind,
   RefundCaseRequest,
   RefundCaseResponse,
+  RefundQuoteResponse,
 } from '@travel-booking/admin-api-client';
 import { describeProblem, problemType } from '../shared/problems';
 import { ReasonForm, reasonPattern } from '../shared/reason-form';
@@ -43,11 +46,20 @@ const refundProblems: Record<string, string> = {
   'already-decided': 'This case was already decided.',
   'request-expired': 'This case waited too long to be approved: reject it and open a new one.',
   'staff-account-required': 'A staff account is required.',
+  'quote-unavailable': 'The supplier could not be asked just now. Try again shortly.',
+  'refund-awaiting-supplier':
+    "This case waits for the supplier's answer: it is decided once the refund is known.",
+  'capture-in-progress': 'The charge is still being taken. Try again in a few minutes.',
+  'supplier-refund-not-accepted':
+    "A flight's refund comes from its supplier. Type it only after the supplier refused to cancel.",
+  'refund-not-awaiting-statement': "This case no longer waits for the supplier's refund.",
 };
 
 /**
- * Cancellations and refunds of an order (ADR 0027). Operations record a cancellation done at the supplier's desk (the
- * server computes the refund from the supplier's refund) or propose a goodwill amount; a different person approves.
+ * Cancellations and refunds of an order (ADR 0027, ADR 0037). A flight is cancelled through its supplier by the server,
+ * which computes the refund from what the supplier states. A hotel, or a flight whose supplier refused, is recorded as
+ * cancelled at the supplier's desk with the supplier's refund. Staff can also propose a goodwill amount. In every case
+ * a different person approves.
  * Opening a case carries an idempotency key kept until the server answers, so a retry after a lost answer never opens
  * a second case. The server enforces every rule; this panel only offers what the permissions allow.
  */
@@ -135,6 +147,65 @@ const refundProblems: Record<string, string> = {
         }
       }
 
+      @for (refundCase of awaiting(); track refundCase.caseId) {
+        <h3>Cancellation waiting for the supplier</h3>
+        @if (stateable(refundCase)) {
+          <p>
+            The supplier cancelled the booking but has not stated its refund. Once it does, record
+            it here.
+          </p>
+        } @else {
+          <p>
+            The supplier's answer is awaited. The server looks the booking up by itself; nothing
+            needs doing yet.
+          </p>
+        }
+        @if (session.can('refunds.request') && stateable(refundCase)) {
+          <form class="open-form" (submit)="recordStatement(refundCase.caseId, $event)" novalidate>
+            <label [for]="'stated-refund-' + refundCase.caseId">Refund the supplier states</label>
+            <input
+              [id]="'stated-refund-' + refundCase.caseId"
+              name="statedRefund"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              maxlength="18"
+              [disabled]="busy()"
+              [value]="statedRefund()"
+              (input)="editStatement(statedRefund, $any($event.target).value)"
+            />
+            <label [for]="'stated-reference-' + refundCase.caseId"
+              >Supplier's reference for its statement</label
+            >
+            <input
+              [id]="'stated-reference-' + refundCase.caseId"
+              name="statedReference"
+              type="text"
+              autocomplete="off"
+              maxlength="200"
+              [disabled]="busy()"
+              [value]="statedReference()"
+              (input)="editStatement(statedReference, $any($event.target).value)"
+            />
+            <label [for]="'stated-reason-' + refundCase.caseId">Ticket reference</label>
+            <input
+              [id]="'stated-reason-' + refundCase.caseId"
+              name="statedReason"
+              type="text"
+              autocomplete="off"
+              maxlength="200"
+              [disabled]="busy()"
+              [value]="statedReason()"
+              (input)="editStatement(statedReason, $any($event.target).value)"
+            />
+            <span class="hint">Whoever records it cannot approve the refund.</span>
+            <button class="btn btn-primary" type="submit" [disabled]="busy()">
+              Record the supplier's refund
+            </button>
+          </form>
+        }
+      }
+
       @if (session.can('refunds.request')) {
         <h3>Open a case</h3>
         <form class="open-form" (submit)="open($event)" novalidate>
@@ -148,7 +219,7 @@ const refundProblems: Record<string, string> = {
                 [disabled]="busy()"
                 (change)="choose('Cancellation')"
               />
-              Cancelled at the supplier
+              Cancellation
             </label>
             <label>
               <input
@@ -164,7 +235,7 @@ const refundProblems: Record<string, string> = {
 
           @if (kind() === 'Cancellation') {
             <fieldset>
-              <legend>Confirmed items cancelled at the supplier</legend>
+              <legend>Items to cancel</legend>
               @for (item of confirmed(); track item.itemId) {
                 <label>
                   <input
@@ -173,12 +244,37 @@ const refundProblems: Record<string, string> = {
                     [disabled]="busy()"
                     (change)="toggle(item.itemId, $any($event.target).checked)"
                   />
-                  <span class="mono">{{ item.itemId }}</span> ({{ item.agreedPrice | money }})
+                  {{ item.product ?? 'Flight' }} <span class="mono">{{ item.itemId }}</span> ({{
+                    item.agreedPrice | money
+                  }})
+                  @if (item.supplierCancellationRefused) {
+                    (the supplier refused to cancel)
+                  }
                 </label>
+                <button
+                  class="btn"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="getQuote(item.itemId)"
+                >
+                  Get the refund quote
+                </button>
+                @if (quote(); as quote) {
+                  @if (quote.itemId === item.itemId) {
+                    <p class="quote" role="status">{{ describeQuote(quote) }}</p>
+                  }
+                }
               } @empty {
                 <p>No confirmed items: nothing can be cancelled.</p>
               }
             </fieldset>
+          }
+          @if (kind() === 'Cancellation' && !desk()) {
+            <span class="hint"
+              >The server asks the supplier to cancel and computes the refund from what the supplier
+              states. A second person then approves it.</span
+            >
+          } @else if (kind() === 'Cancellation') {
             <label for="supplier-reference">Supplier's cancellation reference</label>
             <input
               id="supplier-reference"
@@ -266,6 +362,9 @@ const refundProblems: Record<string, string> = {
     .hint {
       font-size: var(--text-sm);
     }
+    .quote {
+      margin: 0;
+    }
   `,
 })
 export class RefundPanel {
@@ -281,9 +380,30 @@ export class RefundPanel {
   protected readonly pending = computed(() =>
     this.cases().filter((c) => c.status === 'PendingApproval'),
   );
-  protected readonly confirmed = computed(() =>
-    this.items().filter((item) => item.status === 'Confirmed'),
+  protected readonly awaiting = computed(() =>
+    this.cases().filter((c) => c.status === 'AwaitingSupplier'),
   );
+  /** A refund is recorded only once the supplier has cancelled (the item is Cancelled), never while its answer is awaited. */
+  protected stateable(refundCase: RefundCaseResponse): boolean {
+    return this.items().some(
+      (item) => refundCase.itemIds.includes(item.itemId) && item.status === 'Cancelled',
+    );
+  }
+  protected readonly confirmed = computed(() =>
+    this.items().filter((item) => item.status === 'Confirmed' || item.status === 'Fulfilled'),
+  );
+  /** A desk record (supplier's reference and refund typed in): hotels, and flights whose supplier refused. */
+  protected readonly desk = computed(() => {
+    const chosen = this.items().filter((item) => this.itemIds().includes(item.itemId));
+    return (
+      chosen.length > 0 &&
+      chosen.every((item) => item.product === 'Hotel' || item.supplierCancellationRefused)
+    );
+  });
+  protected readonly quote = signal<RefundQuoteResponse | null>(null);
+  protected readonly statedRefund = signal('');
+  protected readonly statedReference = signal('');
+  protected readonly statedReason = signal('');
   protected readonly state = signal<'loading' | 'loaded' | 'error'>('loading');
   protected readonly busy = signal(false);
   protected readonly message = signal<{ text: string; error: boolean } | null>(null);
@@ -298,6 +418,7 @@ export class RefundPanel {
 
   // Kept until the server answers; a changed request gets a new key, so a replay never carries other details.
   private idempotencyKey: string | null = null;
+  private statementKey: string | null = null;
 
   constructor() {
     effect(() => void this.load(this.orderId()));
@@ -334,7 +455,83 @@ export class RefundPanel {
         body: request,
       });
       this.reset();
-      return `Case opened: a refund of ${opened.amount.amount} ${opened.amount.currency} waits for a different person's approval.`;
+      switch (opened.status) {
+        case 'AwaitingSupplier':
+          return "Sent to the supplier: the case waits for the supplier's answer or refund, then for approval.";
+        case 'NoRefund':
+          return 'Cancelled: nothing is refunded.';
+        case 'Rejected':
+          return 'The supplier refused to cancel: the booking stands. You can record a cancellation agreed at its desk.';
+        default:
+          return `Case opened: a refund of ${opened.amount.amount} ${opened.amount.currency} waits for a different person's approval.`;
+      }
+    });
+  }
+
+  protected async getQuote(itemId: string): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.quote.set(null);
+    try {
+      this.quote.set(await this.api.invoke(quoteRefund, { orderId: this.orderId(), itemId }));
+    } catch (error) {
+      this.message.set({ text: describeProblem(error, refundProblems), error: true });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected describeQuote(quote: RefundQuoteResponse): string {
+    if (quote.neverCharged) {
+      return 'Nothing was charged: cancelling refunds nothing and releases the hold.';
+    }
+    if (!quote.refund) {
+      return 'The supplier states no refund yet: it is recorded once the supplier states it.';
+    }
+    const refund = `${quote.refund.amount} ${quote.refund.currency}`;
+    const fee = quote.fee !== '0' ? `, after a fee of ${quote.fee}` : '';
+    const how = quote.kind ? ` (${quote.kind})` : '';
+    return `Refund if cancelled now: ${quote.atLeast ? 'at least ' : ''}${refund}${fee}${how}. Nothing is changed by asking.`;
+  }
+
+  protected editStatement(field: { set(value: string): void }, value: string): void {
+    field.set(value);
+    this.statementKey = null;
+  }
+
+  protected async recordStatement(caseId: string, event: Event): Promise<void> {
+    event.preventDefault();
+    const supplierRefund = this.statedRefund().trim();
+    const supplierReference = this.statedReference().trim();
+    const reason = this.statedReason().trim();
+    const invalid = !amountPattern.test(supplierRefund)
+      ? "Give the supplier's refund, such as 0, 120 or 120.50."
+      : !reasonPattern.test(supplierReference)
+        ? "Give the supplier's reference for its statement."
+        : !reasonPattern.test(reason)
+          ? 'Give a ticket reference: 3 to 200 letters, digits, spaces or . _ : / # -.'
+          : null;
+    this.invalid.set(invalid);
+    if (invalid || this.busy()) {
+      return;
+    }
+    this.statementKey ??= crypto.randomUUID();
+    const key = this.statementKey;
+    await this.act(async () => {
+      const stated = await this.api.invoke(stateSupplierRefund, {
+        caseId,
+        'Idempotency-Key': key,
+        body: { supplierRefund, supplierReference, reason },
+      });
+      this.statedRefund.set('');
+      this.statedReference.set('');
+      this.statedReason.set('');
+      this.statementKey = null;
+      return stated.status === 'NoRefund'
+        ? 'Recorded: the supplier refunds nothing, so nothing is refunded.'
+        : `Recorded: a refund of ${stated.amount.amount} ${stated.amount.currency} waits for a different person's approval.`;
     });
   }
 
@@ -366,11 +563,14 @@ export class RefundPanel {
         ? { kind: 'Goodwill', amount, reason }
         : 'Give an amount above zero, such as 25 or 25.50.';
     }
+    if (this.itemIds().length === 0) {
+      return 'Choose the items to cancel.';
+    }
+    if (!this.desk()) {
+      return { kind: 'Cancellation', itemIds: this.itemIds(), reason };
+    }
     const supplierReference = this.supplierReference().trim();
     const supplierRefund = this.supplierRefund().trim();
-    if (this.itemIds().length === 0) {
-      return 'Choose the items that were cancelled.';
-    }
     if (!reasonPattern.test(supplierReference)) {
       return "Give the supplier's cancellation reference.";
     }
@@ -393,6 +593,7 @@ export class RefundPanel {
     this.supplierRefund.set('');
     this.amount.set('');
     this.reason.set('');
+    this.quote.set(null);
     this.idempotencyKey = null;
   }
 
@@ -408,6 +609,7 @@ export class RefundPanel {
     } catch (error) {
       if (problemType(error) === 'idempotency-conflict') {
         this.idempotencyKey = null; // "start again" sends a new request
+        this.statementKey = null;
       }
       this.message.set({ text: describeProblem(error, refundProblems), error: true });
     } finally {

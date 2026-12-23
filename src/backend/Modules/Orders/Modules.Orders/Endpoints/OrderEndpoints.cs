@@ -180,6 +180,8 @@ internal sealed record OrderResponse(
         { AwaitsTickets: true } or { Status: OrderItemStatus.Ticketing } or { AwaitsSupplierCancel: true } => nameof(OrderItemStatus.PendingConfirmation),
         { Status: OrderItemStatus.Fulfilled } => nameof(OrderItemStatus.Confirmed),
         { Status: OrderItemStatus.FulfilmentFailed } => nameof(OrderItemStatus.Failed),
+        // ADR 0037: the booking stands until the supplier cancels it, so the customer sees what it was.
+        { Status: OrderItemStatus.CancellationPending } => item.NeverTicketed ? nameof(OrderItemStatus.PendingConfirmation) : nameof(OrderItemStatus.Confirmed),
         _ => item.Status.ToString(),
     };
 
