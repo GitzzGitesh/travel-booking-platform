@@ -419,6 +419,11 @@ internal static class OrderSettlement
                         .Select(i => new BookedItem(i.Product.ToString(), i.SelectedOfferId, i.SupplierLocator!, i.CancellationTerms?.Refundable,
                             i.CancellationTerms?.FreeUntil, i.CancellationTerms?.PenaltyAmount, i.AgreedPrice.Currency.Value))]), context.CorrelationId);
                 break;
+            case PaymentSettlement.Release release when order.Items.Any(i => i.Status is OrderItemStatus.Cancelled):
+                // A booking staff cancelled before it was charged (ADR 0037): the customer hears of the cancellation
+                // (OrderCancellationRecorded), never that nothing was booked.
+                PaymentHolds.Publish(store, order.Id, release.PaymentId, "the booking was cancelled before it was charged", context);
+                break;
             case PaymentSettlement.Release release:
                 PaymentHolds.Publish(store, order.Id, release.PaymentId, "nothing was booked", context);
                 store.Publish(new OrderBookingSettled(Guid.NewGuid(), context.At, order.Id, BookingOutcome.NotBooked, [], null, context.CorrelationId), context.CorrelationId);

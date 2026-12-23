@@ -34,6 +34,7 @@ export type { RefundCaseKind } from './models/refund-case-kind';
 export type { RefundCaseRequest } from './models/refund-case-request';
 export type { RefundCaseResponse } from './models/refund-case-response';
 export type { RefundDecisionRequest } from './models/refund-decision-request';
+export type { RefundQuoteResponse } from './models/refund-quote-response';
 export type { RefundReviewResolutionResponse } from './models/refund-review-resolution-response';
 export type { RefundWithdrawalRequest } from './models/refund-withdrawal-request';
 export type { RoleChangeAction } from './models/role-change-action';
@@ -43,3 +44,4 @@ export type { RoleChangeRequestRequest } from './models/role-change-request-requ
 export type { RoleChangeResponse } from './models/role-change-response';
 export type { RoleGrantResponse } from './models/role-grant-response';
 export type { StaffSessionResponse } from './models/staff-session-response';
+export type { SupplierRefundStatementRequest } from './models/supplier-refund-statement-request';

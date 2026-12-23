@@ -455,7 +455,8 @@ public sealed class AuthorizeCheckoutHandlerTests
     }
 
     private FlightTicketing Ticketing() =>
-        new(_store, _bookings, _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
+        new(_store, _bookings, new FlightCancellations(_store, new FakeRefundCaseStore(), new FakeCancellationRequestStore(), _bookings, Options.Create(new TicketingOptions()),
+            NullLogger<FlightCancellations>.Instance), _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
 
     private BookingOrchestrator Orchestrator() =>
         new(_store, _bookings, new StubHotelBookings(), _travellers, _clock, Options.Create(new BookingReconciliationOptions()), NullLogger<BookingOrchestrator>.Instance);

@@ -14,6 +14,12 @@ export type SessionState = 'loading' | 'signed-out' | 'signed-in' | 'unavailable
  */
 export const developmentStaffAccount = '0c0de000-0000-4000-8000-0000000000a1';
 
+/**
+ * A second local test staff member (Development only), so maker-checker steps can be tried locally: typically given
+ * the Finance role (`Access:RoleAssignments`), it approves what the first one opens. Nobody approves their own refund.
+ */
+export const developmentSecondStaffAccount = '0c0de000-0000-4000-8000-0000000000a2';
+
 /** Whether this build may use the Development stand-in: a development build (`ng serve`) only, never a production build. */
 export const DEVELOPMENT_BUILD = new InjectionToken<boolean>('admin-web development build', {
   providedIn: 'root',
@@ -62,15 +68,13 @@ export class StaffSession {
    * Development builds only: signs in as the local test staff member with the Api's Development stand-in, when the Api
    * offers it (404 otherwise). False means: use the tenant's sign-in link as usual.
    */
-  async developmentSignIn(): Promise<boolean> {
+  async developmentSignIn(objectId: string = developmentStaffAccount): Promise<boolean> {
     if (!this.developmentBuild) {
       return false;
     }
     try {
       await firstValueFrom(
-        this.http.post('/api/admin/v1/session/development-sign-in', {
-          objectId: developmentStaffAccount,
-        }),
+        this.http.post('/api/admin/v1/session/development-sign-in', { objectId }),
       );
       await this.refresh();
       return true;

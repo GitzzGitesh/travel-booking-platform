@@ -89,11 +89,14 @@ public sealed class RefundCaseTests
         RefundCase.Open(Guid.NewGuid(), Guid.NewGuid(), RefundCaseKind.Goodwill, [], Money(50m), null, Money(0m), null, "TICKET-1", "staff-1", "account-a",
             "key-1", "fingerprint", _now);
 
+    // A confirmed hotel stay: its cancellation is recorded from the supplier desk (ADR 0027; a flight goes through its
+    // supplier, ADR 0037).
     private Order Confirmed()
     {
-        var order = OrderTests.NewOrder();
+        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null,
+            new TransitionContext(OrderTests.Now, "customer"), OrderTests.OneAdult, CancellationTerms.NonRefundable);
         order.StartBooking("auth-1", _staff).IsSuccess.ShouldBeTrue();
-        order.Confirm(order.Items[0].Id, "mock", "LOC1", _staff).IsSuccess.ShouldBeTrue();
+        order.Confirm(order.Items[0].Id, "mock-hotels", "LOC1", _staff, ticketing: null).IsSuccess.ShouldBeTrue();
         return order;
     }
 }

@@ -140,12 +140,13 @@ public sealed class OrderTicketingTests
     }
 
     [Fact]
-    public void A_ticketed_flight_can_be_cancelled_at_the_supplier()
+    public void A_ticketed_flight_is_cancelled_through_its_supplier_not_by_a_desk_record()
     {
         var order = BookedFlight(out var item);
         order.Fulfil(item, ["9990000000001"], _system);
 
-        order.CancelConfirmed(item, "DESK-1", _system).Value.ShouldBe(OrderItemStatus.Cancelled);
+        order.CancelConfirmed(item, "DESK-1", _system).Error.ShouldBe(new OrderTransitionError.Illegal(OrderItemStatus.Fulfilled, OrderItemStatus.Cancelled));
+        order.RequestSupplierCancellation(item, _system.At.AddMinutes(5), "Staff cancel", _system).Value.ShouldBe(OrderItemStatus.CancellationPending);
     }
 
     [Fact]

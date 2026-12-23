@@ -65,6 +65,9 @@ public enum ProviderOperation
     RetrieveBooking,
     IssueTickets,
     CancelBooking,
+
+    /// <summary>A read-only cancellation quote (ADR 0037): what cancelling now would do and refund.</summary>
+    QuoteCancellation,
 }
 
 /// <param name="Note">Why, or what must be confirmed (e.g. "needs a consolidator agreement for ticketing").</param>

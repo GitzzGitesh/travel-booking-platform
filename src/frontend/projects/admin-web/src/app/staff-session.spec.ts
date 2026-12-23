@@ -2,7 +2,12 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { StaffSession, developmentStaffAccount, staffApiInterceptor } from './staff-session';
+import {
+  StaffSession,
+  developmentSecondStaffAccount,
+  developmentStaffAccount,
+  staffApiInterceptor,
+} from './staff-session';
 
 describe('StaffSession', () => {
   let http: HttpTestingController;
@@ -107,6 +112,20 @@ describe('StaffSession', () => {
       .flush({ staffId: 'staff:dev', permissions: ['orders.read'] });
     expect(await signingIn).toBe(true);
     expect(session.can('orders.read')).toBe(true);
+  });
+
+  it('signs in as the second local staff member, for maker-checker steps', async () => {
+    const signingIn = session.developmentSignIn(developmentSecondStaffAccount);
+    const request = http.expectOne('/api/admin/v1/session/development-sign-in');
+    expect(request.request.body).toEqual({ objectId: developmentSecondStaffAccount });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await Promise.resolve();
+    await Promise.resolve();
+    http
+      .expectOne('/api/admin/v1/session')
+      .flush({ staffId: 'staff:dev-2', permissions: ['refunds.approve'] });
+    expect(await signingIn).toBe(true);
+    expect(session.can('refunds.approve')).toBe(true);
   });
 
   it('reports no stand-in when the Api does not offer it (the tenant link is used)', async () => {

@@ -77,8 +77,10 @@ internal sealed record OpenRefundCase(
         && IdempotencyKey is { Length: > 0 and <= RefundCase.MaxKeyLength } && IdempotencyKey.All(c => c is > ' ' and <= '~')
         && Kind switch
         {
-            RefundCaseKind.Cancellation => ItemIds.Count > 0 && ItemIds.Distinct().Count() == ItemIds.Count && AuditReasons.IsValid(SupplierReference)
-                && SupplierRefund is >= 0 && Amount is null,
+            // The supplier's refund and reference are stated by its desk (a hotel, or a flight the supplier refused to cancel)
+            // or come from the supplier itself (a flight, ADR 0037): both or neither.
+            RefundCaseKind.Cancellation => ItemIds.Count > 0 && ItemIds.Distinct().Count() == ItemIds.Count && Amount is null
+                && (SupplierReference is null ? SupplierRefund is null : AuditReasons.IsValid(SupplierReference) && SupplierRefund is >= 0),
             RefundCaseKind.Goodwill => ItemIds.Count == 0 && Amount is > 0 && SupplierRefund is null,
             _ => false,
         };
@@ -110,6 +112,21 @@ internal enum RefundCaseOutcome
     AlreadyDecided,
     Expired,
     Conflict,
+
+    /// <summary>
+    /// ADR 0037: the flight's cancellation was sent to the supplier and its refund is not settled yet (the case is
+    /// returned, AwaitingSupplier); or a decision was asked of such a case.
+    /// </summary>
+    AwaitingSupplier,
+
+    /// <summary>The order's charge is still being made: cancel once it has settled (never guessed).</summary>
+    CaptureInProgress,
+
+    /// <summary>A flight's refund comes from the supplier (ADR 0037): a typed supplier refund or reference is refused.</summary>
+    SupplierRefundNotAccepted,
+
+    /// <summary>The case is not waiting for a supplier refund to be recorded.</summary>
+    NotAwaitingStatement,
 }
 
 /// <summary>
@@ -122,9 +139,10 @@ internal enum RefundCaseOutcome
 /// </summary>
 internal sealed partial class RefundCaseHandler(
     IOrderStore orders, IRefundCaseStore cases, ICancellationRequestStore requests, IOrderPayments payments, IOptions<RefundOptions> options,
-    TimeProvider timeProvider, ILogger<RefundCaseHandler> logger)
+    IOptions<TicketingOptions> ticketing, FlightCancellations flightCancellations, TimeProvider timeProvider, ILogger<RefundCaseHandler> logger)
 {
     public const string OpenAction = "refunds.open";
+    public const string StatementAction = "refunds.state-supplier-refund";
     public const string ApproveAction = "refunds.approve";
     public const string RejectAction = "refunds.reject";
     public const int MaxPending = 100;
@@ -145,6 +163,23 @@ internal sealed partial class RefundCaseHandler(
         if (await orders.FindAsync(command.OrderId, cancellationToken) is not { } order)
         {
             return (RefundCaseOutcome.NotFound, null);
+        }
+
+        // A booked flight is cancelled through its supplier (ADR 0037), unless the supplier already refused and staff
+        // record the cancellation its desk made: then, like a hotel, from the desk's statement.
+        var flight = command.Kind is RefundCaseKind.Cancellation
+            ? command.ItemIds.Select(id => order.Items.SingleOrDefault(i => i.Id == id)).FirstOrDefault(i => i is { Product: OrderProduct.Flight, SupplierRefusedCancellation: false })
+            : null;
+        if (flight is not null)
+        {
+            return command.SupplierReference is not null
+                ? (RefundCaseOutcome.SupplierRefundNotAccepted, null)
+                : await OpenFlightCancellationAsync(command, order, cancellationToken);
+        }
+
+        if (command.Kind is RefundCaseKind.Cancellation && command.SupplierReference is null)
+        {
+            return (RefundCaseOutcome.Invalid, null); // a desk cancellation needs the desk's reference and stated refund
         }
 
         if (await payments.FindRefundableAsync(order.Id, cancellationToken) is not { } balance)
@@ -244,22 +279,8 @@ internal sealed partial class RefundCaseHandler(
             context, command.SupplierReference);
         if (command.Kind is RefundCaseKind.Cancellation)
         {
-            // The customer's request, if any (ADR 0029): answered by this case once nothing confirmed is left; a request
-            // withdrawn before the desk cancelled is flagged for a person to tell the customer.
-            var latest = await requests.FindLatestForOrderAsync(order.Id, cancellationToken);
-            if (latest is { Status: CancellationRequestStatus.Open } && !order.Items.Any(i => i.Status is OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled)
-                && await requests.FindOpenForOrderAsync(order.Id, cancellationToken) is { } request && request.Complete(refundCase.Id, staff, now))
-            {
-                order.NoteRefund([], $"Cancellation request {request.Id:N} completed by refund case {refundCase.Id:N}", context, null);
-            }
-            else if (latest is { Status: CancellationRequestStatus.Open })
-            {
-                order.NoteRefund([], $"Cancellation request {latest.Id:N} stays open: confirmed items remain", context, null);
-            }
-            else if (latest is { Status: CancellationRequestStatus.Withdrawn })
-            {
-                order.NoteRefund([], $"Attention: the customer had withdrawn cancellation request {latest.Id:N}; confirm with them", context, null);
-            }
+            // The customer's request, if any (ADR 0029): answered by this case once nothing confirmed is left.
+            await CancellationRequestCompletion.CompleteAsync(orders, requests, order, refundCase.Id, staff, context, cancellationToken);
 
             orders.Publish(new OrderCancellationRecorded(Guid.NewGuid(), now, order.Id, refundCase.Id, amount, command.Source.CorrelationId), command.Source.CorrelationId);
         }
@@ -273,6 +294,154 @@ internal sealed partial class RefundCaseHandler(
 
         // A concurrent request with the same key won (unique index): answer with its case.
         return await Replay(command, cancellationToken) ?? (RefundCaseOutcome.Conflict, null);
+    }
+
+    /// <summary>
+    /// ADR 0037: a staff cancellation of a booked flight, at its supplier. One item (an order holds one). What it may
+    /// refund is settled first, before anything is sent: nothing when nothing was charged (still awaiting tickets, or the
+    /// charge failed), the item's price less our fee when charged (refused, never shrunk, if other refunds hold the
+    /// money), and refused while the charge is still being made. The item (CancellationPending) and its case
+    /// (AwaitingSupplier, holding that amount) are saved before the supplier call; only this request sends it.
+    /// </summary>
+    private async Task<(RefundCaseOutcome Outcome, RefundCase? Case)> OpenFlightCancellationAsync(OpenRefundCase command, Order order, CancellationToken cancellationToken)
+    {
+        if (command.ItemIds.Count != 1 || order.Items.Single(i => i.Id == command.ItemIds[0]) is not
+            { Status: OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled, ProviderId: not null, SupplierLocator: not null } item)
+        {
+            return (RefundCaseOutcome.ItemNotCancellable, null);
+        }
+
+        if (!Guid.TryParse(order.PaymentAuthorizationId, out var authorizationId))
+        {
+            return (RefundCaseOutcome.NotCaptured, null);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var currency = item.AgreedPrice.Currency;
+        var fee = new Money(0, currency);
+        var hold = new Money(0, currency);
+        var paymentId = authorizationId;
+        string charged;
+        if (order.PaymentSettlementRequestedAt is null)
+        {
+            charged = "never charged (the hold is released once the supplier cancels)";
+        }
+        else if (await payments.FindRefundableAsync(order.Id, cancellationToken) is { } balance)
+        {
+            if (balance.Captured.Currency != currency)
+            {
+                return (RefundCaseOutcome.ItemNotCancellable, null);
+            }
+
+            var open = (await cases.FindForOrderAsync(order.Id, cancellationToken)).Where(c => c.HoldsRefundable(now) && c.Status is not RefundCaseStatus.Refunded)
+                .Sum(c => c.AmountValue);
+            var available = Math.Max(0, balance.Refundable.Amount - open);
+            fee = options.Value.FeeFor(currency);
+            hold = new Money(Math.Max(0, item.AgreedPrice.Amount - fee.Amount), currency);
+            if (hold.Amount > available)
+            {
+                return (RefundCaseOutcome.ExceedsRefundable, null); // before anything is sent: settle the other refunds first
+            }
+
+            paymentId = balance.PaymentId;
+            charged = $"charged; holds up to {hold.Amount} {currency.Value}";
+        }
+        else if (await payments.FindLiveAsync(order.Id, cancellationToken) is not null)
+        {
+            return (RefundCaseOutcome.CaptureInProgress, null);
+        }
+        else
+        {
+            charged = "the charge failed: nothing was charged";
+            LogCancelAfterFailedCapture(logger, order.Id);
+        }
+
+        var staff = $"staff:{command.Actor.StaffId}";
+        var context = new TransitionContext(now, staff, command.Source.CorrelationId);
+        var refundCase = RefundCase.OpenAwaitingSupplier(order.Id, paymentId, command.ItemIds, hold, fee, command.Reason, command.Actor.StaffId, command.Actor.Account,
+            command.IdempotencyKey, command.Fingerprint, now);
+        if (!order.RequestSupplierCancellation(item.Id, now + ticketing.Value.LookupAfter, $"Cancellation sent to the supplier by operations (refund case {refundCase.Id:N})", context).IsSuccess)
+        {
+            return (RefundCaseOutcome.ItemNotCancellable, null);
+        }
+
+        cases.Add(refundCase);
+        order.NoteRefund(command.ItemIds, $"Refund case {refundCase.Id:N} opened: cancellation awaiting the supplier, {charged}", context, null);
+        orders.Audit(AuditEntry.For(command.Source, now, staff, OpenAction, $"refund-case:{refundCase.Id}", null,
+            $"Cancellation at the supplier ({RefundCaseStatus.AwaitingSupplier}; {charged}; fee {fee.Amount}, item {item.Id}); {command.Reason}"));
+        if (!await orders.TrySaveAsync(cancellationToken))
+        {
+            // A concurrent request with the same key won (unique index), or the item changed: nothing was sent from here.
+            return await Replay(command, cancellationToken) ?? (RefundCaseOutcome.Conflict, null);
+        }
+
+        await flightCancellations.SendAsync(order, item.Id, refundCase.Id, context);
+        var settled = await cases.PeekAsync(refundCase.Id, CancellationToken.None) ?? refundCase;
+        return (settled.Status is RefundCaseStatus.AwaitingSupplier ? RefundCaseOutcome.AwaitingSupplier : RefundCaseOutcome.Done, settled);
+    }
+
+    /// <summary>
+    /// ADR 0037: staff record the refund a supplier stated outside its cancellation answer (its statement), for a flight it
+    /// cancelled without one. The amount is still computed (never more than was paid, less our fee, never above the
+    /// case's hold), and whoever records it cannot approve it. Idempotent by its key.
+    /// </summary>
+    public async Task<(RefundCaseOutcome Outcome, RefundCase? Case)> StateSupplierRefundAsync(
+        Guid caseId, decimal supplierRefund, string supplierReference, string reason, string idempotencyKey, RefundActor actor, AuditSource source,
+        CancellationToken cancellationToken)
+    {
+        if (supplierRefund < 0 || !AuditReasons.IsValid(supplierReference) || !AuditReasons.IsValid(reason)
+            || actor.StaffId is not { Length: > 0 and <= 64 } || actor.Account is not { Length: > 0 and <= 128 }
+            || idempotencyKey is not { Length: > 0 and <= RefundCase.MaxKeyLength } || !idempotencyKey.All(c => c is > ' ' and <= '~'))
+        {
+            return (RefundCaseOutcome.Invalid, null);
+        }
+
+        if (await cases.PeekAsync(caseId, cancellationToken) is not { } peeked)
+        {
+            return (RefundCaseOutcome.NotFound, null);
+        }
+
+        var fingerprint = string.Join('|', caseId.ToString("N"), supplierRefund.ToString(System.Globalization.CultureInfo.InvariantCulture), supplierReference, reason);
+        if (peeked.StatementKey == idempotencyKey && string.Equals(peeked.StatedBy, actor.StaffId, StringComparison.Ordinal))
+        {
+            return peeked.StatementFingerprint == fingerprint ? (RefundCaseOutcome.Replayed, peeked) : (RefundCaseOutcome.IdempotencyConflict, peeked);
+        }
+
+        var order = await orders.FindAsync(peeked.OrderId, cancellationToken);
+        if (await cases.FindAsync(caseId, cancellationToken) is not { } refundCase || order is null)
+        {
+            return (RefundCaseOutcome.NotFound, null);
+        }
+
+        var item = refundCase.CancelledItemIds.Count == 1 ? order.Items.SingleOrDefault(i => i.Id == refundCase.CancelledItemIds[0]) : null;
+        var fee = new Money(refundCase.FeeValue, refundCase.Amount.Currency);
+        if (refundCase.Status is not RefundCaseStatus.AwaitingSupplier || item is not { Status: OrderItemStatus.Cancelled, Product: OrderProduct.Flight }
+            || FlightCancellations.RefundBasis(item, refundCase, fee).Amount is not null)
+        {
+            return (RefundCaseOutcome.NotAwaitingStatement, refundCase);
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var amount = new Money(Math.Min(Math.Max(0, Math.Min(supplierRefund, item.AgreedPrice.Amount) - fee.Amount), refundCase.AmountValue), refundCase.Amount.Currency);
+        if (!refundCase.Ready(amount, new Money(supplierRefund, amount.Currency), supplierReference, now,
+                new RefundStatement(actor.StaffId, actor.Account, idempotencyKey, fingerprint)))
+        {
+            return (RefundCaseOutcome.NotAwaitingStatement, refundCase);
+        }
+
+        var staff = $"staff:{actor.StaffId}";
+        order.NoteRefund([item.Id], $"Refund case {refundCase.Id:N} {refundCase.Status}: {amount.Amount} {amount.Currency.Value} (supplier refund {supplierRefund} as stated by the supplier, recorded by operations; fee {fee.Amount})",
+            new TransitionContext(now, staff, source.CorrelationId), supplierReference);
+        orders.Audit(AuditEntry.For(source, now, staff, StatementAction, $"refund-case:{refundCase.Id}", nameof(RefundCaseStatus.AwaitingSupplier),
+            $"{refundCase.Status} {amount.Amount} {amount.Currency.Value} (supplier refund {supplierRefund}, reference {supplierReference}, fee {fee.Amount}); {reason}"));
+        if (await orders.TrySaveAsync(cancellationToken))
+        {
+            return (RefundCaseOutcome.Done, refundCase);
+        }
+
+        return await cases.PeekAsync(caseId, cancellationToken) is { StatementKey: { } key, StatementFingerprint: { } stored } replay && key == idempotencyKey
+            ? (stored == fingerprint ? RefundCaseOutcome.Replayed : RefundCaseOutcome.IdempotencyConflict, replay)
+            : (RefundCaseOutcome.Conflict, null);
     }
 
     private async Task<(RefundCaseOutcome Outcome, RefundCase? Case)?> Replay(OpenRefundCase command, CancellationToken cancellationToken) =>
@@ -318,6 +487,8 @@ internal sealed partial class RefundCaseHandler(
                 return (RefundCaseOutcome.AlreadyDecided, refundCase);
             case RefundCaseRefusal.Expired:
                 return (RefundCaseOutcome.Expired, refundCase);
+            case RefundCaseRefusal.AwaitingSupplier:
+                return (RefundCaseOutcome.AwaitingSupplier, refundCase);
         }
 
         if (approve)
@@ -339,6 +510,10 @@ internal sealed partial class RefundCaseHandler(
     private void RequestRefund(RefundCase refundCase, DateTimeOffset at, string? correlationId) =>
         orders.Publish(new OrderRefundRequested(Guid.NewGuid(), at, refundCase.OrderId, refundCase.PaymentId, refundCase.Id, refundCase.Amount, correlationId),
             correlationId);
+
+    [LoggerMessage(Level = LogLevel.Warning, EventName = "CancellationAfterFailedCapture",
+        Message = "Order {OrderId}'s flight is cancelled at the supplier after its charge failed: nothing was charged, nothing is refunded")]
+    private static partial void LogCancelAfterFailedCapture(ILogger logger, Guid orderId);
 
     // Security event (ADR 0022: maker-checker refusals): ids only.
     [LoggerMessage(Level = LogLevel.Warning, EventName = "HotelCancellationShortfall",

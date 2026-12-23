@@ -177,6 +177,43 @@ public sealed class FlightBookingsTests
         active.TicketingDeadline.ShouldBe(SelectedOfferStateTests.Now.AddHours(24));
     }
 
+    [Fact]
+    public async Task A_cancelled_booking_at_another_price_is_still_reported_cancelled_with_what_the_supplier_refunds()
+    {
+        var selection = Confirmed();
+        _provider.Found = new FlightBookingConfirmation(new ClientReference("item-1"), new ProviderBookingRef("stub", "PNR123"), _agreed with { Amount = 0m },
+            TicketingStatus.Issued, ["9990000000001"], null, FlightBookingState.Cancelled)
+        {
+            Cancellation = new FlightCancellationConfirmation(new ClientReference("item-1"), new ProviderBookingRef("stub", "PNR123"), FlightCancellationKind.TicketsRefunded,
+                _agreed with { Amount = 216m }),
+        };
+
+        var cancelled = await Bookings(selection).ReconcileAsync(selection.Id, SelectedOfferStateTests.Customer, "item-1", _agreed, TestContext.Current.CancellationToken);
+        _provider.Found = _provider.Found with { State = FlightBookingState.Active };
+        var live = await Bookings(selection).ReconcileAsync(selection.Id, SelectedOfferStateTests.Customer, "item-1", _agreed, TestContext.Current.CancellationToken);
+
+        (cancelled.Status, cancelled.CancellationKind, cancelled.SupplierRefund).ShouldBe((FlightBookingStatus.Cancelled, "TicketsRefunded", (Money?)(_agreed with { Amount = 216m })));
+        live.Status.ShouldBe(FlightBookingStatus.Mismatch); // a live booking at another price is never adopted
+    }
+
+    [Fact]
+    public async Task A_quote_is_the_suppliers_and_a_failed_or_missing_one_says_so()
+    {
+        var selection = Confirmed();
+        var request = new CancelFlightBookingRequest(selection.Id, SelectedOfferStateTests.Customer, "item-1", "stub", "PNR123");
+        _provider.Quote = Result<FlightCancellationQuote, ProviderError>.Success(new FlightCancellationQuote(FlightCancellationKind.TicketsVoided, _agreed));
+
+        var quoted = await Bookings(selection).QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        _provider.Quote = Result<FlightCancellationQuote, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unavailable, "down"));
+        var failed = await Bookings(selection).QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        var foreign = await Bookings(selection).QuoteCancellationAsync(request with { CustomerId = "someone-else" }, TestContext.Current.CancellationToken);
+
+        (quoted.Outcome, quoted.Kind, quoted.SupplierRefund).ShouldBe((FlightCancellationQuoteOutcome.Quoted, "TicketsVoided", (Money?)_agreed));
+        failed.Outcome.ShouldBe(FlightCancellationQuoteOutcome.Unavailable);
+        foreign.Outcome.ShouldBe(FlightCancellationQuoteOutcome.NotQuotable);
+        _provider.Quoted.ShouldBe(2);
+    }
+
     private static IssueFlightTicketsRequest Issue(SelectedOffer selection, string itemId) =>
         new(selection.Id, SelectedOfferStateTests.Customer, itemId, "stub", "PNR123", _agreed);
 
@@ -219,6 +256,16 @@ public sealed class FlightBookingsTests
         public Result<FlightCancellationConfirmation, ProviderError>? Cancel { get; set; }
 
         public List<string> Cancelled { get; } = [];
+
+        public Result<FlightCancellationQuote, ProviderError>? Quote { get; set; }
+
+        public int Quoted { get; private set; }
+
+        public Task<Result<FlightCancellationQuote, ProviderError>> QuoteCancellationAsync(FlightCancellationDetails details, CancellationToken cancellationToken)
+        {
+            Quoted++;
+            return Task.FromResult(Quote!);
+        }
 
         public Task<Result<FlightTicketingConfirmation, ProviderError>> IssueTicketsAsync(FlightTicketingDetails details, CancellationToken cancellationToken)
         {

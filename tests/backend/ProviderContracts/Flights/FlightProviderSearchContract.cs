@@ -381,6 +381,27 @@ public abstract class FlightProviderSearchContract
     }
 
     [Fact]
+    public async Task A_cancellation_quote_is_a_read_that_matches_what_the_cancellation_does()
+    {
+        SkipUnlessFulfilment();
+        if (!Provider.Capabilities.Implements(ProviderOperation.QuoteCancellation))
+        {
+            Assert.Skip($"{Provider.Id} gives no cancellation quote (ADR 0037).");
+        }
+
+        var booked = await Booked();
+        var request = new FlightCancellationDetails(booked.ClientReference, booked.Booking);
+
+        var quote = await Provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        var lookup = await Provider.RetrieveBookingAsync(booked.ClientReference, TestContext.Current.CancellationToken);
+        var cancelled = await Provider.CancelBookingAsync(request, TestContext.Current.CancellationToken);
+
+        quote.IsSuccess.ShouldBeTrue(quote.IsSuccess ? string.Empty : $"Quote failed: {quote.Error}");
+        lookup.Value.Booking!.State.ShouldBe(FlightBookingState.Active);
+        quote.Value.Kind.ShouldBe(cancelled.Value.Kind);
+    }
+
+    [Fact]
     public async Task Ticketing_and_cancellation_honour_cancellation()
     {
         SkipUnlessFulfilment();

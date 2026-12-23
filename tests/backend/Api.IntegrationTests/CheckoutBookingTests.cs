@@ -188,6 +188,7 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         await using var db = new OrdersDbContext(new DbContextOptionsBuilder<OrdersDbContext>(options).AddInterceptors(interceptor).Options);
         var handler = new RefundCaseHandler(new SqlOrderStore(db), new SqlRefundCaseStore(db), new SqlCancellationRequestStore(db),
             services.ServiceProvider.GetRequiredService<TravelBooking.Modules.Payments.Contracts.IOrderPayments>(), services.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<RefundOptions>>(),
+            services.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<TicketingOptions>>(), services.ServiceProvider.GetRequiredService<FlightCancellations>(),
             api.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<RefundCaseHandler>.Instance);
 
         var (outcome, _) = await handler.DecideAsync(caseId, approve: true, "TICKET-801 checked", new RefundActor("finance-801", "account-finance-801"),
@@ -431,14 +432,12 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         using var open = await Send(HttpMethod.Get, "/api/admin/v1/cancellation-requests", Staff(TestStaffTokens.Operations));
         (await Read(open)).EnumerateArray().ShouldContain(r => r.GetProperty("requestId").GetGuid() == requestId);
 
-        // Operations cancel at the supplier's desk and record it: the request is completed by that case, in the same save.
+        // Operations cancel the flight through its supplier (ADR 0037): the request is completed by that case once cancelled.
         var item = (await LoadOrder(order)).Items[0].Id;
         using var recorded = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations), new
         {
             kind = "Cancellation",
             itemIds = new[] { item },
-            supplierReference = "DESK-CXL-77",
-            supplierRefund = price.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
             reason = "TICKET-701",
         }, NewKey());
         recorded.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -568,8 +567,6 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         {
             kind = "Cancellation",
             itemIds = new[] { item },
-            supplierReference = "DESK-CXL-9",
-            supplierRefund = price.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
             reason = "TICKET-501",
         }, NewKey());
         opened.StatusCode.ShouldBe(HttpStatusCode.Created);
@@ -577,7 +574,7 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         var caseId = refundCase.GetProperty("caseId").GetGuid();
         (refundCase.GetProperty("status").GetString(), refundCase.GetProperty("amount").GetProperty("amount").GetString())
             .ShouldBe(("PendingApproval", price.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture))); // computed by the server
-        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Cancelled); // the cancellation is a fact at once
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Cancelled); // voided at the supplier the same day: refunded in full
         await Run("orders.outbox");
         (await CountRefunds(order)).ShouldBe(0); // nothing refunded before approval
 
@@ -792,8 +789,6 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         {
             kind = "Cancellation",
             itemIds = new[] { item },
-            supplierReference = "DESK-CXL-10",
-            supplierRefund = price.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
             reason = "TICKET-506",
         };
 
@@ -834,10 +829,222 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
-    private async Task<(Guid Order, Money Price)> CapturedOrder(string paymentMethod = MockPaymentMethods.Approved, string? customer = null)
+    // ---------- Staff flight cancellation at the supplier (ADR 0037) ----------
+
+    [Fact]
+    public async Task F41_staff_see_the_suppliers_quote_then_a_later_cancellation_refunds_what_it_states()
+    {
+        var (order, price) = await CapturedOrder();
+        var item = (await LoadOrder(order)).Items[0].Id;
+        api.Clock.Advance(TimeSpan.FromDays(1)); // past the issue day: refunded less the mock's penalty, no longer voided
+        var expected = Math.Round(price.Amount * 0.8m /* the mock keeps 20% after the issue day (ADR 0037, test data) */, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        using var quote = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-quote?itemId={item}", Staff(TestStaffTokens.Operations));
+        var quoted = await Read(quote);
+        (quoted.GetProperty("kind").GetString(), quoted.GetProperty("refund").GetProperty("amount").GetString(), quoted.GetProperty("neverCharged").GetBoolean())
+            .ShouldBe(("TicketsRefunded", expected, false));
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled); // a quote changes nothing
+
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations),
+            new { kind = "Cancellation", itemIds = new[] { item }, reason = "TICKET-901" }, NewKey());
+
+        opened.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var refundCase = await Read(opened);
+        (refundCase.GetProperty("status").GetString(), decimal.Parse(refundCase.GetProperty("amount").GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture))
+            .ShouldBe(("PendingApproval", decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture)));
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task Only_staff_who_open_refunds_can_ask_for_a_quote_or_record_a_suppliers_refund()
+    {
+        var customer = Token();
+        var (order, _) = await CapturedOrder(customer: customer);
+        var item = (await LoadOrder(order)).Items[0].Id;
+        var url = $"/api/admin/v1/orders/{order}/refund-quote?itemId={item}";
+        var statement = new { supplierRefund = "10", supplierReference = "STMT-1", reason = "TICKET-902" };
+
+        using var asCustomer = await Send(HttpMethod.Get, url, customer);
+        using var unassigned = await Send(HttpMethod.Get, url, Staff(TestStaffTokens.Unassigned));
+        using var anonymous = await api.CreateClient().GetAsync(url, Ct);
+        using var unknownItem = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-quote?itemId={Guid.NewGuid()}", Staff(TestStaffTokens.Operations));
+        using var stateAsCustomer = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{Guid.NewGuid()}/supplier-refund", customer, statement, NewKey());
+        using var stateUnassigned = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{Guid.NewGuid()}/supplier-refund", Staff(TestStaffTokens.Unassigned), statement, NewKey());
+        using var typed = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations), new
+        {
+            kind = "Cancellation",
+            itemIds = new[] { item },
+            supplierReference = "DESK-1",
+            supplierRefund = "1",
+            reason = "TICKET-902",
+        }, NewKey());
+
+        asCustomer.StatusCode.ShouldBeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        unassigned.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        unknownItem.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        stateAsCustomer.StatusCode.ShouldBeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        stateUnassigned.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        typed.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await Read(typed)).GetProperty("type").GetString().ShouldBe("supplier-refund-not-accepted"); // a flight's refund comes from its supplier
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled);
+    }
+
+    [Fact]
+    public async Task F42_a_cancellation_whose_answer_was_lost_is_accepted_then_settled_by_a_lookup_never_sent_again()
+    {
+        var (order, price) = await CapturedOrder(surname: MockBookingScenarios.CancelTimeoutFamilyName);
+        var item = (await LoadOrder(order)).Items[0].Id;
+        var cancel = new { kind = "Cancellation", itemIds = new[] { item }, reason = "TICKET-903" };
+        var key = NewKey();
+
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations), cancel, key);
+        using var replay = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations), cancel, key);
+
+        opened.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var caseId = (await Read(opened)).GetProperty("caseId").GetGuid();
+        replay.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await Read(replay)).GetProperty("caseId").GetGuid().ShouldBe(caseId);
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.CancellationPending);
+        using var decided = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/decision", Staff(TestStaffTokens.Finance), new { approve = true, reason = "TICKET-903" });
+        decided.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Read(decided)).GetProperty("type").GetString().ShouldBe("refund-awaiting-supplier");
+
+        await Run(WatchTicketingJob.Name); // before its lookup time: nothing
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.CancellationPending);
+        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        await Run(WatchTicketingJob.Name);
+
+        var stored = await LoadOrder(order);
+        stored.Items[0].Status.ShouldBe(OrderItemStatus.Cancelled);
+        stored.Timeline.Count(e => e.ToStatus == nameof(OrderItemStatus.CancellationPending) && e.FromStatus != e.ToStatus).ShouldBe(1); // sent once
+        stored.Timeline.ShouldNotContain(e => e.Reason.Contains("sent again", StringComparison.Ordinal)); // the lookup found it cancelled
+        using var cases = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations));
+        var settled = (await Read(cases)).EnumerateArray().Single();
+        (settled.GetProperty("status").GetString(), settled.GetProperty("amount").GetProperty("amount").GetString())
+            .ShouldBe(("PendingApproval", price.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    [Fact]
+    public async Task F46_a_refused_cancellation_leaves_the_booking_standing_and_the_desk_record_then_cancels_it()
+    {
+        var (order, price) = await CapturedOrder(surname: MockBookingScenarios.CancelRefusedFamilyName);
+        var item = (await LoadOrder(order)).Items[0].Id;
+
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations),
+            new { kind = "Cancellation", itemIds = new[] { item }, reason = "TICKET-904" }, NewKey());
+
+        opened.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await Read(opened)).GetProperty("status").GetString().ShouldBe("Rejected");
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled);
+
+        using var desk = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations), new
+        {
+            kind = "Cancellation",
+            itemIds = new[] { item },
+            supplierReference = "DESK-CXL-904",
+            supplierRefund = price.Amount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            reason = "TICKET-904 desk",
+        }, NewKey());
+
+        desk.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await Read(desk)).GetProperty("status").GetString().ShouldBe("PendingApproval");
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task F47_a_refund_the_supplier_did_not_state_is_recorded_by_one_person_and_approved_by_another()
+    {
+        var (order, price) = await CapturedOrder(surname: MockBookingScenarios.CancelRefundUnstatedFamilyName);
+        var item = (await LoadOrder(order)).Items[0].Id;
+
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations),
+            new { kind = "Cancellation", itemIds = new[] { item }, reason = "TICKET-905" }, NewKey());
+
+        opened.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var caseId = (await Read(opened)).GetProperty("caseId").GetGuid();
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Cancelled); // cancelled; only its refund is awaited
+
+        var url = $"/api/admin/v1/refund-cases/{caseId}/supplier-refund";
+        var key = NewKey();
+        using var stated = await Send(HttpMethod.Post, url, Staff(TestStaffTokens.Operations), new { supplierRefund = "200", supplierReference = "STMT-905", reason = "TICKET-905" }, key);
+        using var replay = await Send(HttpMethod.Post, url, Staff(TestStaffTokens.Operations), new { supplierRefund = "200", supplierReference = "STMT-905", reason = "TICKET-905" }, key);
+        using var other = await Send(HttpMethod.Post, url, Staff(TestStaffTokens.Operations), new { supplierRefund = "250", supplierReference = "STMT-905", reason = "TICKET-905" }, key);
+        using var again = await Send(HttpMethod.Post, url, Staff(TestStaffTokens.Operations), new { supplierRefund = "250", supplierReference = "STMT-905", reason = "TICKET-905" }, NewKey());
+
+        stated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var ready = await Read(stated);
+        (ready.GetProperty("status").GetString(), ready.GetProperty("amount").GetProperty("amount").GetString())
+            .ShouldBe(("PendingApproval", Math.Min(200m, price.Amount).ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        other.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Read(other)).GetProperty("type").GetString().ShouldBe("idempotency-conflict");
+        again.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await Read(again)).GetProperty("type").GetString().ShouldBe("refund-not-awaiting-statement");
+        using var approved = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/decision", Staff(TestStaffTokens.Finance), new { approve = true, reason = "TICKET-905 checked" });
+        approved.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Whoever_records_the_suppliers_refund_can_neither_approve_nor_withdraw_a_case_someone_else_opened()
+    {
+        var (order, _) = await CapturedOrder(surname: MockBookingScenarios.CancelRefundUnstatedFamilyName);
+        var item = (await LoadOrder(order)).Items[0].Id;
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations),
+            new { kind = "Cancellation", itemIds = new[] { item }, reason = "TICKET-907" }, NewKey());
+        var caseId = (await Read(opened)).GetProperty("caseId").GetGuid();
+        using var stated = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/supplier-refund", Staff(TestStaffTokens.Administrator),
+            new { supplierRefund = "200", supplierReference = "STMT-907", reason = "TICKET-907" }, NewKey());
+        stated.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        using var selfApproved = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/decision", Staff(TestStaffTokens.Administrator),
+            new { approve = true, reason = "TICKET-907" });
+        using var withdrawn = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/withdrawal", Staff(TestStaffTokens.Administrator),
+            new { reason = "TICKET-907" });
+        using var approved = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/decision", Staff(TestStaffTokens.Finance),
+            new { approve = true, reason = "TICKET-907 checked" });
+
+        selfApproved.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await Read(selfApproved)).GetProperty("type").GetString().ShouldBe("self-approval-not-allowed");
+        withdrawn.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await Read(withdrawn)).GetProperty("type").GetString().ShouldBe("withdrawal-requester-only");
+        approved.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task F48_a_flight_cancelled_before_its_tickets_is_never_charged_and_its_hold_is_released()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token, MockBookingScenarios.TimeoutBookedFamilyName);
+        (await Checkout(token, order, NewKey())).Dispose();
+        await Run(ReconcileBookingsJob.Name);
+        var item = (await LoadOrder(order)).Items[0];
+        item.AwaitsTickets.ShouldBeTrue();
+
+        using var quote = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-quote?itemId={item.Id}", Staff(TestStaffTokens.Operations));
+        (await Read(quote)).GetProperty("neverCharged").GetBoolean().ShouldBeTrue();
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations),
+            new { kind = "Cancellation", itemIds = new[] { item.Id }, reason = "TICKET-906" }, NewKey());
+
+        opened.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await Read(opened)).GetProperty("status").GetString().ShouldBe("NoRefund");
+        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        await Run(WatchTicketingJob.Name); // never ticketed afterwards
+        await Run("orders.outbox");
+        await Run(ReconcilePaymentAttemptsJob.Name);
+
+        var stored = await LoadOrder(order);
+        stored.Items[0].Status.ShouldBe(OrderItemStatus.Cancelled);
+        stored.Timeline.Count(e => e.ToStatus == nameof(OrderItemStatus.Ticketing)).ShouldBe(0);
+        var payment = await PaymentOf(order);
+        (payment.Status, payment.CaptureRequestedAt).ShouldBe((PaymentAttemptStatus.Voided, null));
+        (await CountOutbox(order, "OrderBookingSettled")).ShouldBe(0); // told it was cancelled, never that nothing was booked
+    }
+
+    private async Task<(Guid Order, Money Price)> CapturedOrder(string paymentMethod = MockPaymentMethods.Approved, string? customer = null, string surname = "Lovelace")
     {
         var token = customer ?? Token();
-        var order = await ReadyOrder(token, email: $"booker-{Guid.NewGuid():N}@example.com");
+        var order = await ReadyOrder(token, surname, email: $"booker-{Guid.NewGuid():N}@example.com");
         (await Checkout(token, order, NewKey(), paymentMethod)).Dispose();
         await Run("orders.outbox");
         await Run(ReconcilePaymentAttemptsJob.Name);

@@ -45,6 +45,11 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         refund.Property(r => r.IdempotencyKey).HasMaxLength(RefundCase.MaxKeyLength).IsUnicode(false);
         refund.Property(r => r.RequestFingerprint).HasMaxLength(RefundCase.MaxFingerprintLength).IsUnicode(false);
         refund.Ignore(r => r.CancelledItemIds);
+        refund.Ignore(r => r.WindowStart);
+        refund.Property(r => r.StatedBy).HasMaxLength(64).IsUnicode(false); // ADR 0037: who recorded the supplier's stated refund
+        refund.Property(r => r.StatedByAccount).HasMaxLength(128).IsUnicode(false);
+        refund.Property(r => r.StatementKey).HasMaxLength(RefundCase.MaxKeyLength).IsUnicode(false);
+        refund.Property(r => r.StatementFingerprint).HasMaxLength(RefundCase.MaxFingerprintLength).IsUnicode(false);
         // Idempotency (non-negotiable 4): one case per requester and key, enforced by the database.
         refund.HasIndex(r => new { r.RequestedBy, r.IdempotencyKey }).IsUnique();
         refund.HasIndex(r => r.OrderId);
@@ -117,6 +122,8 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         item.HasIndex(i => new { i.Status, i.NextBookingLookupAt }); // the booking reconciliation's work list
         item.Property(i => i.TicketNumbers).HasMaxLength(OrderItem.MaxTicketNumbersLength).IsUnicode(false); // ADR 0036
         item.Property(i => i.SupplierCancelOutcome).HasConversion<string>().HasMaxLength(12).IsUnicode(false);
+        item.Property(i => i.SupplierCancellationKind).HasMaxLength(OrderItem.MaxCancellationKindLength).IsUnicode(false); // ADR 0037
+        item.Property(i => i.SupplierRefundAmount).HasPrecision(19, 4); // in the agreed price's currency
         item.HasIndex(i => new { i.Status, i.NextTicketingLookupAt }); // the ticketing watch's work list
 
         // What the item needs from its travellers (Q9): optional, since items created before it have none.

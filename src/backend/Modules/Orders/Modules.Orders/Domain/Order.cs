@@ -40,6 +40,12 @@ internal enum OrderItemStatus
 
     /// <summary>A booked flight whose tickets were definitely not issued (ADR 0036): never charged; its booking is cancelled at the supplier.</summary>
     FulfilmentFailed,
+
+    /// <summary>
+    /// A booked flight whose cancellation staff sent to the supplier (ADR 0037): saved before the call, so it is sent at
+    /// most once; settled by the supplier's answer or a lookup by our reference. The booking still stands meanwhile.
+    /// </summary>
+    CancellationPending,
 }
 
 /// <summary>Whether the supplier has issued the tickets for a confirmed item.</summary>
@@ -499,7 +505,7 @@ internal sealed class Order
     /// </summary>
     public void RecordTicketingLookup(Guid itemId, DateTimeOffset at, DateTimeOffset nextLookupAt)
     {
-        if (Find(itemId) is { } item && (item.Status is OrderItemStatus.Ticketing || item.AwaitsSupplierCancel))
+        if (Find(itemId) is { } item && (item.Status is OrderItemStatus.Ticketing or OrderItemStatus.CancellationPending || item.AwaitsSupplierCancel))
         {
             item.RecordTicketingLookup(nextLookupAt);
             UpdatedAt = at;
@@ -614,13 +620,151 @@ internal sealed class Order
 
     /// <summary>
     /// A confirmed booking cancelled at the supplier after the charge (ADR 0027), with the supplier desk's reference as
-    /// evidence: recorded as a fact, before any refund is decided. Only a confirmed item.
+    /// evidence: recorded as a fact, before any refund is decided. Only a confirmed item. A flight is cancelled through
+    /// the supplier (ADR 0037, <see cref="RequestSupplierCancellation"/>); its desk record is accepted only once the
+    /// supplier has refused that cancellation, when staff act at its desk.
     /// </summary>
     public Result<OrderItemStatus, OrderTransitionError> CancelConfirmed(Guid itemId, string deskReference, TransitionContext context) =>
         string.IsNullOrWhiteSpace(deskReference)
             ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference(nameof(deskReference)))
+            : Find(itemId) is { Product: OrderProduct.Flight } flight && !flight.SupplierRefusedCancellation
+            ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(flight.Status, OrderItemStatus.Cancelled))
             : Transition(itemId, OrderItemStatus.Cancelled, "Cancelled at the supplier after the booking was confirmed", context, deskReference,
                 OrderItemStatus.Confirmed, OrderItemStatus.Fulfilled);
+
+    /// <summary>
+    /// ADR 0037: staff cancel a booked flight at the supplier. Saved BEFORE the call, with when to look it up if the
+    /// answer is lost, so only the request that saved it sends and the Worker never looks while it may be in flight.
+    /// Only a flight booked with a supplier (Confirmed, awaiting its tickets or not, or Fulfilled).
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> RequestSupplierCancellation(Guid itemId, DateTimeOffset lookUpAfter, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is not { } item)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ItemNotFound(itemId));
+        }
+
+        if (item.Product is not OrderProduct.Flight || item.ProviderId is null || item.SupplierLocator is null
+            || item.Status is not (OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled))
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, OrderItemStatus.CancellationPending));
+        }
+
+        item.RequestSupplierCancellation(context.At, lookUpAfter);
+        Move(item, OrderItemStatus.CancellationPending, reason, context, SupplierReference(itemId));
+        return Result<OrderItemStatus, OrderTransitionError>.Success(OrderItemStatus.CancellationPending);
+    }
+
+    /// <summary>
+    /// ADR 0037: the supplier cancelled the booking (its answer, or a lookup), with what it did and what it refunds when
+    /// it says. A refund in another currency than the agreed price's is not taken as stated (never mixed without FX).
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> ConfirmSupplierCancellation(Guid itemId, string? kind, Money? supplierRefund, TransitionContext context)
+    {
+        if (Find(itemId) is not { } item)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ItemNotFound(itemId));
+        }
+
+        if (item.Status is not OrderItemStatus.CancellationPending)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, OrderItemStatus.Cancelled));
+        }
+
+        var stated = supplierRefund is { } refund && refund.Currency == item.AgreedPrice.Currency && refund.Amount >= 0 ? refund.Amount : (decimal?)null;
+        item.ConfirmSupplierCancellation(kind, stated, context.At);
+        var refundText = stated is { } amount
+            ? $"supplier refund {amount} {item.AgreedPrice.Currency.Value}"
+            : supplierRefund is { } other ? $"supplier refund stated in {other.Currency.Value}, not the agreed currency: not taken" : "supplier refund not stated";
+        Move(item, OrderItemStatus.Cancelled, $"Cancelled at the supplier ({kind ?? "kind not stated"}); {refundText}", context, SupplierReference(itemId));
+        return Result<OrderItemStatus, OrderTransitionError>.Success(OrderItemStatus.Cancelled);
+    }
+
+    /// <summary>
+    /// ADR 0037: the supplier definitely refused the cancellation. A flight never ticketed (and so never charged) is
+    /// cancelled anyway: it lapses at its ticketing deadline at no cost, and is never ticketed now (ADR 0036's rule),
+    /// unless the supplier showed tickets for it after the request: then nothing lapses, so it stays CancellationPending,
+    /// escalated to a person and still looked up at <paramref name="lookUpAgainAt"/>, and the hold is not released. Any
+    /// other flight goes back to what it was: the booking stands, and staff may record a desk cancellation after this.
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> RefuseSupplierCancellation(Guid itemId, string reason, DateTimeOffset lookUpAgainAt, TransitionContext context)
+    {
+        if (Find(itemId) is not { } item)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ItemNotFound(itemId));
+        }
+
+        if (item.Status is not OrderItemStatus.CancellationPending)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, item.CancellingFrom));
+        }
+
+        if (item.NeverTicketed && item.LateTicketsSeenAt is not null)
+        {
+            item.RecordTicketingLookup(lookUpAgainAt);
+            item.EscalateCancellation(context.At);
+            Record(item, item.Status, $"Alert: {reason}, while the supplier shows tickets issued after the request; never charged, the hold stays and a person settles it with the supplier",
+                context, SupplierReference(itemId));
+            return Result<OrderItemStatus, OrderTransitionError>.Success(OrderItemStatus.CancellationPending);
+        }
+
+        item.RefuseSupplierCancellation(context.At);
+        if (item.NeverTicketed)
+        {
+            Move(item, OrderItemStatus.Cancelled, $"{reason}; never ticketed, the booking lapses at its ticketing deadline at no cost", context, SupplierReference(itemId));
+            return Result<OrderItemStatus, OrderTransitionError>.Success(OrderItemStatus.Cancelled);
+        }
+
+        var back = item.CancellingFrom;
+        Move(item, back, $"{reason}; the booking stands", context, SupplierReference(itemId));
+        return Result<OrderItemStatus, OrderTransitionError>.Success(back);
+    }
+
+    /// <summary>
+    /// ADR 0037: a lookup shows the booking still active after the cancellation's answer was lost, so the cancellation is
+    /// sent again (the port's cancel is idempotent by our reference). Saved before the call, like the first.
+    /// </summary>
+    public bool RetrySupplierCancellation(Guid itemId, DateTimeOffset lookUpAfter, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is not { Status: OrderItemStatus.CancellationPending } item)
+        {
+            return false;
+        }
+
+        item.StartSupplierCancel(context.At, lookUpAfter);
+        Record(item, item.Status, reason, context, SupplierReference(itemId));
+        return true;
+    }
+
+    /// <summary>
+    /// ADR 0037: a lookup shows tickets issued for a never-ticketed flight after its cancellation was requested. Recorded
+    /// once (true the first time), so the alert is raised once and a refusal can no longer let the booking "lapse".
+    /// </summary>
+    public bool NoteLateTickets(Guid itemId, TransitionContext context)
+    {
+        if (Find(itemId) is not { Status: OrderItemStatus.CancellationPending, LateTicketsSeenAt: null } item || !item.NeverTicketed)
+        {
+            return false;
+        }
+
+        item.SeeLateTickets(context.At);
+        Record(item, item.Status, "Alert: the supplier shows tickets issued after the cancellation was requested; they were never charged, the cancellation voids them", context,
+            SupplierReference(itemId));
+        return true;
+    }
+
+    /// <summary>ADR 0037: a staff cancellation still unresolved after its limit: escalated to a person once (it keeps being looked up).</summary>
+    public bool EscalateSupplierCancellation(Guid itemId, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is not { Status: OrderItemStatus.CancellationPending, CancellationEscalatedAt: null } item)
+        {
+            return false;
+        }
+
+        item.EscalateCancellation(context.At);
+        Record(item, item.Status, reason, context, SupplierReference(itemId));
+        return true;
+    }
 
     /// <summary>
     /// Records a refund step on the timeline (ADR 0027: opened, decided, refunded or failed), on the cancelled items or, for
@@ -680,7 +824,7 @@ internal sealed class Order
     {
         if (PaymentAuthorizationId is null || PaymentSettlementRequestedAt is not null || !Guid.TryParse(PaymentAuthorizationId, out var paymentId)
             || _items.Any(i => i.Status is OrderItemStatus.Booking or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview or OrderItemStatus.Ticketing
-                || i.AwaitsTickets || i.AwaitsSupplierCancel))
+                || i.AwaitsTickets || i.AwaitsSupplierCancel || i.Status is OrderItemStatus.CancellationPending))
         {
             return null;
         }
@@ -689,9 +833,12 @@ internal sealed class Order
         var confirmed = _items.Where(i => i.IsChargeable).ToList();
         if (confirmed.Count == 0)
         {
+            var why = _items.Any(i => i.Status is OrderItemStatus.Cancelled)
+                ? "The booking was cancelled before it was charged: the payment hold is to be released"
+                : "Nothing was booked: the payment hold is to be released";
             foreach (var item in _items)
             {
-                Record(item, item.Status, "Nothing was booked: the payment hold is to be released", context, PaymentAuthorizationId);
+                Record(item, item.Status, why, context, PaymentAuthorizationId);
             }
 
             return new PaymentSettlement.Release(paymentId);
@@ -738,6 +885,9 @@ internal sealed class Order
     private static OrderItemStatus Effective(OrderItem item) => item switch
     {
         { AwaitsTickets: true } or { AwaitsSupplierCancel: true } => OrderItemStatus.Ticketing,
+        // ADR 0037: the booking stands until the supplier cancels it, so it counts as what it was (a flight awaiting its
+        // tickets is still pending).
+        { Status: OrderItemStatus.CancellationPending } => item.TicketNumbers is not null || !item.TicketsRequired ? OrderItemStatus.Confirmed : OrderItemStatus.Ticketing,
         { Status: OrderItemStatus.Fulfilled } => OrderItemStatus.Confirmed,
         { Status: OrderItemStatus.FulfilmentFailed } => OrderItemStatus.Failed,
         _ => item.Status,
@@ -965,6 +1115,32 @@ internal sealed class OrderItem
 
     public SupplierCancelOutcome? SupplierCancelOutcome { get; private set; }
 
+    public const int MaxCancellationKindLength = 20;
+
+    /// <summary>When staff sent the flight's cancellation to the supplier (ADR 0037): dates its unresolved limit.</summary>
+    public DateTimeOffset? CancellationRequestedAt { get; private set; }
+
+    /// <summary>What the supplier's cancellation did (BookingCancelled, TicketsVoided, TicketsRefunded), when it says.</summary>
+    public string? SupplierCancellationKind { get; private set; }
+
+    /// <summary>What the supplier refunds for the cancelled flight, in the agreed price's currency; null when not stated.</summary>
+    public decimal? SupplierRefundAmount { get; private set; }
+
+    public DateTimeOffset? CancellationEscalatedAt { get; private set; }
+
+    /// <summary>When a lookup first showed tickets for this never-ticketed flight after its cancellation was requested (ADR 0037).</summary>
+    public DateTimeOffset? LateTicketsSeenAt { get; private set; }
+
+    /// <summary>A flight that needs tickets and never had any: never charged (ADR 0036).</summary>
+    public bool NeverTicketed => TicketsRequired && Product is OrderProduct.Flight && TicketNumbers is null;
+
+    /// <summary>What a cancellation-pending flight was, and goes back to if the supplier refuses: Fulfilled once ticketed.</summary>
+    public OrderItemStatus CancellingFrom => TicketNumbers is not null ? OrderItemStatus.Fulfilled : OrderItemStatus.Confirmed;
+
+    /// <summary>The supplier refused the staff cancellation of this flight (ADR 0037): staff may now record a desk cancellation.</summary>
+    public bool SupplierRefusedCancellation =>
+        CancellationRequestedAt is not null && SupplierCancelOutcome is Domain.SupplierCancelOutcome.Refused && Status is OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled;
+
     /// <summary>
     /// A booked flight still waiting for its tickets (ADR 0036): not chargeable yet, until it has ticket numbers. A
     /// "ticketed" status without numbers is not proof. Items from before ADR 0036 never wait.
@@ -1010,6 +1186,41 @@ internal sealed class OrderItem
     }
 
     internal void WarnTicketingDeadline(DateTimeOffset at) => TicketingDeadlineWarnedAt = at;
+
+    // ADR 0037: a fresh attempt, sent now, looked up only after lookUpAfter; earlier lookups and outcomes are history.
+    internal void RequestSupplierCancellation(DateTimeOffset at, DateTimeOffset lookUpAfter)
+    {
+        CancellationRequestedAt = at;
+        SupplierCancelStartedAt = at;
+        NextTicketingLookupAt = lookUpAfter;
+        TicketingLookups = 0;
+        SupplierCancelOutcome = null;
+        SupplierCancelSettledAt = null;
+        CancellationEscalatedAt = null;
+        LateTicketsSeenAt = null;
+        SupplierCancellationKind = null;
+        SupplierRefundAmount = null;
+    }
+
+    internal void ConfirmSupplierCancellation(string? kind, decimal? supplierRefund, DateTimeOffset at)
+    {
+        SupplierCancellationKind = kind is { Length: > 0 and <= MaxCancellationKindLength } ? kind : null;
+        SupplierRefundAmount = supplierRefund;
+        SupplierCancelOutcome = Domain.SupplierCancelOutcome.Cancelled;
+        SupplierCancelSettledAt = at;
+        NextTicketingLookupAt = null;
+    }
+
+    internal void RefuseSupplierCancellation(DateTimeOffset at)
+    {
+        SupplierCancelOutcome = Domain.SupplierCancelOutcome.Refused;
+        SupplierCancelSettledAt = at;
+        NextTicketingLookupAt = null;
+    }
+
+    internal void EscalateCancellation(DateTimeOffset at) => CancellationEscalatedAt ??= at;
+
+    internal void SeeLateTickets(DateTimeOffset at) => LateTicketsSeenAt = at;
 
     internal void EscalateTicketing(DateTimeOffset at) => TicketingEscalatedAt = at;
 

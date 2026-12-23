@@ -448,6 +448,16 @@
               }
             }
           },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCaseResponse"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -552,6 +562,96 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/{orderId}/refund-quote": {
+      "get": {
+        "tags": [
+          "Orders (staff)"
+        ],
+        "operationId": "QuoteRefund",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundQuoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -762,6 +862,104 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RefundDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundCaseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/refund-cases/{caseId}/supplier-refund": {
+      "post": {
+        "tags": [
+          "Refunds (staff)"
+        ],
+        "operationId": "StateSupplierRefund",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierRefundStatementRequest"
               }
             }
           },
@@ -2303,6 +2501,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "supplierCancellationRefused": {
+            "type": "boolean",
+            "default": false
+          },
+          "cancellationKind": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3271,6 +3479,72 @@
           }
         }
       },
+      "RefundQuoteResponse": {
+        "required": [
+          "itemId",
+          "product",
+          "kind",
+          "paid",
+          "supplierRefund",
+          "fee",
+          "refund",
+          "neverCharged",
+          "atLeast",
+          "basis",
+          "quotedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paid": {
+            "$ref": "#/components/schemas/OrderAmountResponse"
+          },
+          "supplierRefund": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fee": {
+            "type": "string"
+          },
+          "refund": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderAmountResponse"
+              }
+            ]
+          },
+          "neverCharged": {
+            "type": "boolean"
+          },
+          "atLeast": {
+            "type": "boolean"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "quotedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "RefundReviewResolutionResponse": {
         "required": [
           "refundId",
@@ -3508,6 +3782,39 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "SupplierRefundStatementRequest": {
+        "required": [
+          "supplierRefund",
+          "supplierReference",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "supplierRefund": {
+            "pattern": "^\\d{1,13}(\\.\\d{1,4})?$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supplierReference": {
+            "maxLength": 200,
+            "minLength": 3,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 3,
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       }
