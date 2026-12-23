@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DEVELOPMENT_BUILD, StaffSession } from '../staff-session';
+import { DEVELOPMENT_BUILD, StaffSession, developmentSecondStaffAccount } from '../staff-session';
 
 /** Sign-in (signed out) or the operations start page (signed in). */
 @Component({
@@ -23,6 +23,11 @@ import { DEVELOPMENT_BUILD, StaffSession } from '../staff-session';
         }
         <p>Sign in with your work account to continue.</p>
         <a class="btn btn-primary" [href]="signInUrl()" (click)="signIn($event)">Sign in</a>
+        @if (developmentBuild) {
+          <button class="btn" type="button" (click)="signInAsSecond()">
+            Sign in as the second local staff member
+          </button>
+        }
       }
       @case ('unavailable') {
         <p class="alert alert-error" role="alert">
@@ -48,7 +53,7 @@ import { DEVELOPMENT_BUILD, StaffSession } from '../staff-session';
 export class Home {
   protected readonly session = inject(StaffSession);
   private readonly document = inject(DOCUMENT);
-  private readonly developmentBuild = inject(DEVELOPMENT_BUILD);
+  protected readonly developmentBuild = inject(DEVELOPMENT_BUILD);
 
   /** Set by the server when a sign-in is refused (ADR 0023); the reason stays in the security log. */
   readonly signInResult = input<string | undefined>(undefined, { alias: 'sign-in' });
@@ -66,5 +71,10 @@ export class Home {
     if (!(await this.session.developmentSignIn())) {
       this.document.location.assign(this.signInUrl());
     }
+  }
+
+  // Development builds only: the second local test staff member (for example Finance, to approve a refund).
+  protected async signInAsSecond(): Promise<void> {
+    await this.session.developmentSignIn(developmentSecondStaffAccount);
   }
 }
