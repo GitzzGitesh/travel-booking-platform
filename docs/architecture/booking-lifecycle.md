@@ -20,10 +20,12 @@ sequenceDiagram
   C->>API: POST /orders/{id}/confirm (Idempotency-Key)
   API->>P: Verify authorization succeeded
   API->>S: Book (client reference = orderItemId)
-  S-->>API: Confirmed (provider ref, locator)
-  API->>P: Capture once all items are final (key = paymentId:capture)
+  S-->>API: Confirmed (provider ref, locator), unticketed
+  API->>S: Issue tickets (same reference, agreed total; ADR 0036)
+  S-->>API: Ticket numbers
+  API->>W: Outbox (same save): capture the ticketed flights, customer notice
   API-->>C: 200 Confirmed
-  API->>W: Outbox: OrderConfirmed → ticketing/voucher, email
+  W->>P: Capture (key = paymentId:capture)
 ```
 
 When the supplier write outcome is unknown (timeout or ambiguous 5xx), the API responds `202 Accepted` with the order in `PendingConfirmation`. The Worker reconciles.
@@ -41,7 +43,15 @@ When the supplier write outcome is unknown (timeout or ambiguous 5xx), the API r
    - Unknown → `PendingConfirmation`.
    - Mismatch → `ManualReview`.
 
-   Once no item is unsettled, the payment is charged for the confirmed items, or released if none is, through the outbox in the same save. `POST /api/v1/orders/{id}/checkout` (Idempotency-Key, the provider's payment token) answers 200 (Booked, BookingFailed, Declined, ActionRequired) or 202 (BookingPending, PaymentPending: poll `GET /orders/{id}`). A repeat of the same key returns where the booking stands, never a second hold or booking.
+   Once no item is unsettled, the payment is charged for the chargeable items, or released if none is, through the outbox in the same save.
+
+6. **As built (ticketing, ADR 0036):** a booked flight is `Confirmed` with its PNR, unticketed, and is not chargeable yet. The same request then asks for its tickets (`FlightTicketing`):
+   - `Ticketing` is saved first, so only that request sends.
+   - Issued → `Fulfilled`, now chargeable.
+   - Definitely not issued → `FulfilmentFailed`: never charged, and its booking is cancelled at the supplier by the Worker.
+   - Unknown → stays `Ticketing`, looked up by the Worker and never asked again.
+
+   Chargeable items are `Fulfilled` flights and `Confirmed` hotels. A flight confirmed already ticketed before ADR 0036 also counts. The customer sees `PendingConfirmation` while tickets are awaited, `Confirmed` once issued, and `Failed` if not. `POST /api/v1/orders/{id}/checkout` (Idempotency-Key, the provider's payment token) answers 200 (Booked, BookingFailed, Declined, ActionRequired) or 202 (BookingPending, PaymentPending: poll `GET /orders/{id}`). A repeat of the same key returns where the booking stands, never a second hold or booking.
 
 ## Order item (booking) state machine
 
@@ -62,10 +72,11 @@ stateDiagram-v2
   PendingConfirmation --> ManualReview: unresolved after limit
   ManualReview --> Confirmed
   ManualReview --> Failed
-  Confirmed --> Fulfilled: tickets/voucher issued
-  Confirmed --> FulfilmentFailed: ticketing failed
-  FulfilmentFailed --> Fulfilled: retry within TTL
-  FulfilmentFailed --> Cancelled: cancelled + payment voided/refunded
+  Confirmed --> Ticketing: flight tickets requested (saved before the call)
+  Confirmed --> Fulfilled: flight booked already ticketed
+  Ticketing --> Fulfilled: tickets issued (call or lookup), then charged
+  Ticketing --> FulfilmentFailed: definitely not issued (refusal, or unticketed after 15 min)
+  FulfilmentFailed --> [*]: never charged; released once its booking is cancelled at the supplier (timeline notes)
   Fulfilled --> CancellationRequested
   Confirmed --> CancellationRequested
   CancellationRequested --> Cancelled: supplier confirmed
@@ -78,14 +89,16 @@ stateDiagram-v2
 Notes:
 - **As built (Phase 3 chunk 1):** an order item is created only from a Flights selection that is already revalidated and `Confirmed` (chunk 5), so `Draft` is transient (`Draft → AwaitingPayment` at creation). `Draft → PriceChanged` and `Draft → Expired` are handled before ordering by the selection's own state machine. An offer expiring while awaiting payment is `AwaitingPayment → Abandoned` (and booking is refused once it has expired). A card decline leaves the item `AwaitingPayment` for another attempt (F-20). An authorization with an unknown outcome is resolved on the payment side and never becomes `Abandoned` while a hold may exist. The payment authorization belongs to the order: `StartBooking` moves all items to `Booking` together, and every timeline entry carries its provider reference. A booking that exists but not as agreed (a supplier `Mismatch`, chunk 6) is `Booking → ManualReview`.
 - `SupplierChanged` (schedule change or hotel walk) will be added as a flag/sub-state on `Confirmed`/`Fulfilled` when involuntary changes are implemented.
-- The **Order status is derived** from its items: all confirmed → `Confirmed`; mixed → `PartiallyConfirmed`; any pending → `Pending`; all failed → `Failed`.
+- The **Order status is derived** from its items: all confirmed → `Confirmed`; mixed → `PartiallyConfirmed`; any pending → `Pending`; all failed → `Failed`. For this, a flight awaiting or in ticketing counts as pending, `Fulfilled` as confirmed, and `FulfilmentFailed` as failed (ADR 0036).
+- **As built (ADR 0036):** `Ticketing`, `Fulfilled` and `FulfilmentFailed` are flight-only. A hotel stays `Confirmed`. Supplier cancellation of a failed item is a set of timeline notes, not a state: `SupplierCancelStartedAt`, then `SupplierCancelSettledAt` with `SupplierCancelOutcome` (`Cancelled`, `Refused` or `Unresolved`). The hold is released only once it has settled. A flight awaits tickets until it has ticket numbers; only items with `TicketsRequired` (flights ordered since ADR 0036) wait, so older orders keep their meaning. The agreed price is the ticketing ceiling (`MaximumTotalPrice`).
 
 ## Invariants
 1. Only aggregate methods change state. Every change appends to the **timeline** (actor, timestamp, from→to, reason, correlation ID, provider reference).
 2. `Booking → Failed` only on a **definitive** supplier rejection. Timeouts and ambiguous errors go to `PendingConfirmation`.
 3. Reconciliation queries the supplier by our client reference. **The book call is never resubmitted.**
 4. Payment is voided only once the booking is known not to exist (`Failed`), never from `PendingConfirmation`.
-5. Capture happens only for `Confirmed` items. Capture amount = sum of confirmed item prices (partial capture for partially confirmed orders).
+5. Capture happens only for chargeable items: `Fulfilled` flights (tickets issued, ADR 0036) and `Confirmed` hotels. Capture amount = sum of their prices (partial capture otherwise). A flight is never charged for a PNR alone.
+7. Ticketing and the compensating supplier cancellation are sent at most once per attempt (saved before the call). An unknown outcome is looked up by our reference, never resubmitted (ADR 0036).
 6. All transitions are idempotent. Re-applying the same event (e.g. a duplicate webhook or reconciliation result) is a no-op.
 
 ## Background jobs (Worker)
@@ -96,7 +109,8 @@ Notes:
 | Reconcile payment attempts (`payments.reconcile-attempts`, built) | Open attempts; holds Orders will not use | Look up by our reference; void the hold once (see payment lifecycle) |
 | Orders outbox (`orders.outbox`, built) | Pending Orders integration events | Deliver to in-process handlers at least once, oldest first, with back-off; given up after 10 attempts (`FailedAt`, error log) |
 | Authorization expiry guard | Authorized payments approaching expiry | Alert/escalate (should not occur for instant flows) |
-| Fulfilment | `OrderConfirmed` outbox event | Ticketing/voucher retrieval, then email |
+| Watch ticketing (`orders.watch-ticketing`, built, ADR 0036) | Every 30 s, `Orders:Ticketing`, only orders with work due: flights awaiting tickets on an unsettled order booked over 5 min ago, `Ticketing` items whose lookup is due, deadlines inside the warning window not yet warned, `FulfilmentFailed` items whose supplier cancellation is open and due | It does four things: (1) issues tickets for a flight confirmed outside checkout, 5 min after booking started; (2) looks up unanswered ticketing after `LookupAfter` (5 min), where issued → `Fulfilled` and charged, and cancelled, not found or unticketed after `NotIssuedConclusiveAfter` (15 min) → `FulfilmentFailed`, otherwise backing off from 30 s to 30 min, with `TicketingUnresolved` once after 24 h; (3) raises `TicketingDeadlineApproaching` once, 2 h before the deadline; (4) cancels a failed item's booking (saved first, looked up after an unknown outcome, sent again while still active, which voids late tickets), settles it as cancelled, refused or unresolved (24 h after the failure), and releases the hold in the same save, with `TicketIssuedAfterFailure` and `SupplierCancelUnresolved` alerts |
+| Voucher / e-ticket document | Fulfilled items | Comes with the e-ticket (CUS-16) |
 
 **Before the order exists (Phase 2).** The customer's selected offer (`SelectedOffer`) is revalidated with its own small state machine: `Selected` → `Confirmed` / `PriceChanged` → `Confirmed`, or `Expired` / `SoldOut`. A changed price becomes a quote the customer accepts by id. The selection also keeps the supplier's fare facts as last seen (price breakdown, baggage, conditions, validating carrier, ticketing deadline) for booking and receipts. This pre-order artefact has no booking timeline. When the Order is created (Phase 3), it must snapshot the agreed price, the accepted quote id and the acceptance instant onto the order and its timeline, as consent evidence. Only a `Confirmed` selection from a fresh revalidation may be booked.
 

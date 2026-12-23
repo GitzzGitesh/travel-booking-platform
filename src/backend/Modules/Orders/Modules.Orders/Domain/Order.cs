@@ -31,6 +31,15 @@ internal enum OrderItemStatus
 
     /// <summary>A confirmed booking cancelled at the supplier after the charge (ADR 0027): any refund follows its refund case.</summary>
     Cancelled,
+
+    /// <summary>A booked flight whose tickets were asked for (ADR 0036): saved before the issue call, so it is sent at most once.</summary>
+    Ticketing,
+
+    /// <summary>A flight whose tickets are issued (ADR 0036): only now is it charged.</summary>
+    Fulfilled,
+
+    /// <summary>A booked flight whose tickets were definitely not issued (ADR 0036): never charged; its booking is cancelled at the supplier.</summary>
+    FulfilmentFailed,
 }
 
 /// <summary>Whether the supplier has issued the tickets for a confirmed item.</summary>
@@ -175,7 +184,7 @@ internal sealed class Order
 
     public Money Total => _items.Select(i => i.AgreedPrice).Aggregate((sum, price) => sum + price);
 
-    public OrderStatus Status => Derive(_items.Select(i => i.Status).ToList());
+    public OrderStatus Status => Derive(_items.Select(Effective).ToList());
 
     /// <summary>
     /// An order for one confirmed flight selection. The price is the one Flights confirmed with the supplier and the
@@ -386,7 +395,8 @@ internal sealed class Order
 
     /// <summary>The supplier confirmed the booking at the agreed price, directly or found by reconciliation.</summary>
     public Result<OrderItemStatus, OrderTransitionError> Confirm(
-        Guid itemId, string providerId, string supplierLocator, TransitionContext context, TicketingStatus? ticketing = TicketingStatus.Pending)
+        Guid itemId, string providerId, string supplierLocator, TransitionContext context, TicketingStatus? ticketing = TicketingStatus.Pending,
+        DateTimeOffset? ticketingDeadline = null)
     {
         if (string.IsNullOrWhiteSpace(providerId) || string.IsNullOrWhiteSpace(supplierLocator))
         {
@@ -403,10 +413,167 @@ internal sealed class Order
             OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation, OrderItemStatus.ManualReview);
         if (result.IsSuccess)
         {
-            Find(itemId)!.RecordSupplierBooking(providerId, supplierLocator, ticketing);
+            Find(itemId)!.RecordSupplierBooking(providerId, supplierLocator, ticketing, ticketingDeadline);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// ADR 0036: the tickets of a booked flight are about to be asked for. Saved BEFORE the issue call (with the row
+    /// version), so only the request that saved it sends; after an unknown outcome the item stays here and is settled
+    /// only by a lookup, never by asking again. Only a flight, only from Confirmed.
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> StartTicketing(Guid itemId, TransitionContext context)
+    {
+        if (Find(itemId) is { Product: not OrderProduct.Flight } item)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, OrderItemStatus.Ticketing));
+        }
+
+        var result = Transition(itemId, OrderItemStatus.Ticketing, "Tickets requested from the supplier", context, SupplierReference(itemId), OrderItemStatus.Confirmed);
+        if (result.IsSuccess)
+        {
+            Find(itemId)!.StartTicketing(context.At);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// ADR 0036: the supplier issued the tickets (from the issue call, a lookup, or a booking that came back ticketed).
+    /// Needs at least one ticket number; a repeat with other numbers is a conflict, never an overwrite.
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> Fulfil(Guid itemId, IReadOnlyList<string> ticketNumbers, TransitionContext context)
+    {
+        var numbers = ticketNumbers.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
+        if (numbers.Count == 0 || numbers.Any(n => n.Length > OrderItem.MaxTicketNumberLength || n.Contains(',', StringComparison.Ordinal)))
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference(nameof(ticketNumbers)));
+        }
+
+        var joined = string.Join(',', numbers);
+        if (Find(itemId) is { Status: OrderItemStatus.Fulfilled } fulfilled && fulfilled.TicketNumbers != joined)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ConflictingReference(nameof(ticketNumbers)));
+        }
+
+        if (Find(itemId) is { Product: not OrderProduct.Flight } hotel)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(hotel.Status, OrderItemStatus.Fulfilled));
+        }
+
+        if (joined.Length > OrderItem.MaxTicketNumbersLength)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference(nameof(ticketNumbers)));
+        }
+
+        var result = Transition(itemId, OrderItemStatus.Fulfilled, $"Tickets issued: {joined}", context, SupplierReference(itemId),
+            OrderItemStatus.Confirmed, OrderItemStatus.Ticketing);
+        if (result.IsSuccess)
+        {
+            Find(itemId)!.RecordTickets(joined);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// ADR 0036: the supplier definitely did not issue the tickets (a definitive refusal, or a lookup still unticketed
+    /// after the conclusive window). Nothing is charged for the item; its booking is then cancelled at the supplier.
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> FailFulfilment(Guid itemId, string reason, TransitionContext context)
+    {
+        var result = Transition(itemId, OrderItemStatus.FulfilmentFailed, reason, context, SupplierReference(itemId), OrderItemStatus.Ticketing);
+        if (result.IsSuccess)
+        {
+            Find(itemId)!.FailFulfilment(context.At);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Records a ticketing lookup, or a supplier-cancellation step, that did not settle the item, and when to look again
+    /// (no timeline entry). Only while the item is in ticketing or its supplier cancellation is open.
+    /// </summary>
+    public void RecordTicketingLookup(Guid itemId, DateTimeOffset at, DateTimeOffset nextLookupAt)
+    {
+        if (Find(itemId) is { } item && (item.Status is OrderItemStatus.Ticketing || item.AwaitsSupplierCancel))
+        {
+            item.RecordTicketingLookup(nextLookupAt);
+            UpdatedAt = at;
+            Revision++;
+        }
+    }
+
+    /// <summary>Records a ticketing or supplier-cancellation step on the timeline (an alert, a note): not a status change.</summary>
+    public void NoteFulfilment(Guid itemId, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is { } item)
+        {
+            Record(item, item.Status, reason, context, SupplierReference(itemId));
+        }
+    }
+
+    /// <summary>
+    /// ADR 0036: the supplier cancellation of a failed item is about to be sent (saved first, so it is sent at most
+    /// once per attempt and a crash is followed by a lookup). Only a FulfilmentFailed item not yet cancelled.
+    /// </summary>
+    public bool StartSupplierCancel(Guid itemId, DateTimeOffset lookUpAfter, TransitionContext context)
+    {
+        if (Find(itemId) is not { Status: OrderItemStatus.FulfilmentFailed, SupplierCancelSettledAt: null } item)
+        {
+            return false;
+        }
+
+        item.StartSupplierCancel(context.At, lookUpAfter);
+        Record(item, item.Status, "Supplier cancellation requested", context, SupplierReference(itemId));
+        UpdatedAt = context.At;
+        Revision++;
+        return true;
+    }
+
+    /// <summary>
+    /// ADR 0036: the supplier cancellation of a failed item has ended (cancelled, refused, or unresolved): recorded once.
+    /// Only then is the item settled for the payment (the hold is released in the same save, by the caller).
+    /// </summary>
+    public bool SettleSupplierCancel(Guid itemId, SupplierCancelOutcome outcome, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is not { Status: OrderItemStatus.FulfilmentFailed, SupplierCancelSettledAt: null } item)
+        {
+            return false;
+        }
+
+        item.SettleSupplierCancel(outcome, context.At);
+        Record(item, item.Status, reason, context, SupplierReference(itemId));
+        return true;
+    }
+
+    /// <summary>ADR 0036: the supplier's ticketing deadline is near and the tickets are not issued: recorded once.</summary>
+    public bool WarnTicketingDeadline(Guid itemId, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is not { TicketingDeadlineWarnedAt: null } item || !(item.AwaitsTickets || item.Status is OrderItemStatus.Ticketing))
+        {
+            return false;
+        }
+
+        item.WarnTicketingDeadline(context.At);
+        Record(item, item.Status, reason, context, SupplierReference(itemId));
+        return true;
+    }
+
+    /// <summary>ADR 0036: the ticketing outcome is still unknown after its limit: escalated to a person once.</summary>
+    public bool EscalateTicketing(Guid itemId, string reason, TransitionContext context)
+    {
+        if (Find(itemId) is not { Status: OrderItemStatus.Ticketing, TicketingEscalatedAt: null } item)
+        {
+            return false;
+        }
+
+        item.EscalateTicketing(context.At);
+        Record(item, item.Status, reason, context, SupplierReference(itemId));
+        return true;
     }
 
     /// <summary>
@@ -453,7 +620,7 @@ internal sealed class Order
         string.IsNullOrWhiteSpace(deskReference)
             ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference(nameof(deskReference)))
             : Transition(itemId, OrderItemStatus.Cancelled, "Cancelled at the supplier after the booking was confirmed", context, deskReference,
-                OrderItemStatus.Confirmed);
+                OrderItemStatus.Confirmed, OrderItemStatus.Fulfilled);
 
     /// <summary>
     /// Records a refund step on the timeline (ADR 0027: opened, decided, refunded or failed), on the cancelled items or, for
@@ -503,21 +670,23 @@ internal sealed class Order
                 : Confirm(itemId, booking.ProviderId, booking.Locator, context);
 
     /// <summary>
-    /// Once every item's booking is settled (none booking, pending or in review): the charge for the confirmed items, or,
-    /// with none confirmed, the release of the hold. Once per order (null again afterwards, or while anything is
-    /// unsettled). The caller publishes it in the same save, so it is never lost (F-25). Recorded on the timeline with the
-    /// payment as the provider reference. Capture only ever follows a confirmed booking (booking rules).
+    /// Once every item's booking is settled (none booking, pending, in review, or a flight still awaiting its tickets):
+    /// the charge for the chargeable items (ticketed flights, ADR 0036, and confirmed hotels), or, with none, the release
+    /// of the hold. Once per order (null again afterwards, or while anything is unsettled). The caller publishes it in the
+    /// same save, so it is never lost (F-25). Recorded on the timeline with the payment as the provider reference.
+    /// Capture only ever follows a confirmed booking and, for a flight, issued tickets (booking rules).
     /// </summary>
     public PaymentSettlement? SettlePayment(TransitionContext context)
     {
         if (PaymentAuthorizationId is null || PaymentSettlementRequestedAt is not null || !Guid.TryParse(PaymentAuthorizationId, out var paymentId)
-            || _items.Any(i => i.Status is OrderItemStatus.Booking or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview))
+            || _items.Any(i => i.Status is OrderItemStatus.Booking or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview or OrderItemStatus.Ticketing
+                || i.AwaitsTickets || i.AwaitsSupplierCancel))
         {
             return null;
         }
 
         PaymentSettlementRequestedAt = context.At;
-        var confirmed = _items.Where(i => i.Status is OrderItemStatus.Confirmed).ToList();
+        var confirmed = _items.Where(i => i.IsChargeable).ToList();
         if (confirmed.Count == 0)
         {
             foreach (var item in _items)
@@ -531,7 +700,8 @@ internal sealed class Order
         var amount = confirmed.Select(i => i.AgreedPrice).Aggregate((sum, price) => sum + price);
         foreach (var item in confirmed)
         {
-            Record(item, item.Status, $"Booking confirmed: {amount.Amount} {amount.Currency.Value} to be charged", context, PaymentAuthorizationId);
+            var done = item.Status is OrderItemStatus.Fulfilled ? "Tickets issued" : "Booking confirmed";
+            Record(item, item.Status, $"{done}: {amount.Amount} {amount.Currency.Value} to be charged", context, PaymentAuthorizationId);
         }
 
         return new PaymentSettlement.Capture(paymentId, amount);
@@ -563,9 +733,22 @@ internal sealed class Order
     public static bool IsValidCustomerId(string? customerId) =>
         !string.IsNullOrWhiteSpace(customerId) && customerId.Length <= MaxCustomerIdLength;
 
+    // ADR 0036: what an item counts as for the order's status. A flight awaiting or in ticketing is still pending; a
+    // ticketed one is confirmed; one whose tickets failed is failed.
+    private static OrderItemStatus Effective(OrderItem item) => item switch
+    {
+        { AwaitsTickets: true } or { AwaitsSupplierCancel: true } => OrderItemStatus.Ticketing,
+        { Status: OrderItemStatus.Fulfilled } => OrderItemStatus.Confirmed,
+        { Status: OrderItemStatus.FulfilmentFailed } => OrderItemStatus.Failed,
+        _ => item.Status,
+    };
+
+    private string? SupplierReference(Guid itemId) =>
+        Find(itemId) is { ProviderId: { } provider, SupplierLocator: { } locator } ? $"{provider}:{locator}" : null;
+
     internal static OrderStatus Derive(IReadOnlyList<OrderItemStatus> items)
     {
-        if (items.Any(s => s is OrderItemStatus.Booking or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview))
+        if (items.Any(s => s is OrderItemStatus.Booking or OrderItemStatus.PendingConfirmation or OrderItemStatus.ManualReview or OrderItemStatus.Ticketing))
         {
             return OrderStatus.Pending;
         }
@@ -642,6 +825,19 @@ internal sealed class Order
 /// One flight booking in an order. Its <see cref="Id"/> is our client reference at the supplier and the basis of the
 /// capture idempotency key (ADR 0005). Status changes only through <see cref="Order"/>.
 /// </summary>
+/// <summary>How the supplier cancellation of a flight whose tickets failed ended (ADR 0036).</summary>
+internal enum SupplierCancelOutcome
+{
+    /// <summary>The supplier cancelled the booking (or voided its tickets), or a lookup shows it cancelled or gone.</summary>
+    Cancelled,
+
+    /// <summary>The supplier refused; being unticketed, the booking lapses at its ticketing deadline at no cost.</summary>
+    Refused,
+
+    /// <summary>Not settled within the limit (or tickets the supplier will not void): a person acts, with an alert.</summary>
+    Unresolved,
+}
+
 internal sealed class OrderItem
 {
     private OrderItem()
@@ -658,6 +854,7 @@ internal sealed class OrderItem
         AcceptedPriceQuoteId = consent?.AcceptedPriceQuoteId;
         PriceAcceptedAt = consent?.AcceptedAt;
         Status = OrderItemStatus.Draft;
+        TicketsRequired = product is OrderProduct.Flight; // ADR 0036; rows from before it keep the column's default, false
     }
 
     public Guid Id { get; private set; }
@@ -723,12 +920,98 @@ internal sealed class OrderItem
         PriceAcceptedAt = consent.AcceptedAt;
     }
 
-    internal void RecordSupplierBooking(string providerId, string supplierLocator, TicketingStatus? ticketing)
+    internal void RecordSupplierBooking(string providerId, string supplierLocator, TicketingStatus? ticketing, DateTimeOffset? ticketingDeadline)
     {
         ProviderId = providerId;
         SupplierLocator = supplierLocator;
         Ticketing = ticketing;
+        TicketingDeadline = ticketingDeadline ?? TicketingDeadline;
     }
+
+    public const int MaxTicketNumberLength = 20;
+    public const int MaxTicketNumbersLength = 300;
+
+    /// <summary>When the supplier lets the unticketed booking lapse (ADR 0036), when it says.</summary>
+    public DateTimeOffset? TicketingDeadline { get; private set; }
+
+    /// <summary>When the tickets were asked for: dates the ticketing lookup window (ADR 0036).</summary>
+    public DateTimeOffset? TicketingStartedAt { get; private set; }
+
+    /// <summary>The issued ticket numbers, comma-separated, once fulfilled.</summary>
+    public string? TicketNumbers { get; private set; }
+
+    public int TicketingLookups { get; private set; }
+
+    public DateTimeOffset? NextTicketingLookupAt { get; private set; }
+
+    /// <summary>
+    /// Whether the item needs issued tickets before it is charged (ADR 0036): a flight ordered since then. Items from
+    /// before keep the column's default (false), so orders already settled keep their meaning.
+    /// </summary>
+    public bool TicketsRequired { get; private set; }
+
+    /// <summary>When the tickets were definitely not issued: dates the supplier cancellation's limit.</summary>
+    public DateTimeOffset? FulfilmentFailedAt { get; private set; }
+
+    public DateTimeOffset? TicketingDeadlineWarnedAt { get; private set; }
+
+    public DateTimeOffset? TicketingEscalatedAt { get; private set; }
+
+    /// <summary>When the supplier cancellation of a failed item was last sent.</summary>
+    public DateTimeOffset? SupplierCancelStartedAt { get; private set; }
+
+    /// <summary>When, and how, the supplier cancellation of a failed item ended.</summary>
+    public DateTimeOffset? SupplierCancelSettledAt { get; private set; }
+
+    public SupplierCancelOutcome? SupplierCancelOutcome { get; private set; }
+
+    /// <summary>
+    /// A booked flight still waiting for its tickets (ADR 0036): not chargeable yet, until it has ticket numbers. A
+    /// "ticketed" status without numbers is not proof. Items from before ADR 0036 never wait.
+    /// </summary>
+    public bool AwaitsTickets => TicketsRequired && Product is OrderProduct.Flight && Status is OrderItemStatus.Confirmed && TicketNumbers is null;
+
+    /// <summary>A flight whose tickets failed and whose booking is still being cancelled at the supplier: the payment waits.</summary>
+    public bool AwaitsSupplierCancel => Status is OrderItemStatus.FulfilmentFailed && SupplierCancelSettledAt is null;
+
+    /// <summary>What is charged at settlement: ticketed flights and confirmed hotels (ADR 0036).</summary>
+    public bool IsChargeable => Status is OrderItemStatus.Fulfilled || (Status is OrderItemStatus.Confirmed && !AwaitsTickets);
+
+    internal void StartTicketing(DateTimeOffset at) => TicketingStartedAt = at;
+
+    internal void RecordTickets(string ticketNumbers)
+    {
+        TicketNumbers = ticketNumbers;
+        Ticketing = TicketingStatus.Issued;
+    }
+
+    internal void RecordTicketingLookup(DateTimeOffset nextLookupAt)
+    {
+        TicketingLookups++;
+        NextTicketingLookupAt = nextLookupAt;
+    }
+
+    internal void FailFulfilment(DateTimeOffset at)
+    {
+        FulfilmentFailedAt = at;
+        NextTicketingLookupAt = null; // the supplier cancellation is due at once
+    }
+
+    internal void StartSupplierCancel(DateTimeOffset at, DateTimeOffset lookUpAfter)
+    {
+        SupplierCancelStartedAt = at;
+        NextTicketingLookupAt = lookUpAfter; // never looked at while it may still be in flight
+    }
+
+    internal void SettleSupplierCancel(SupplierCancelOutcome outcome, DateTimeOffset at)
+    {
+        SupplierCancelOutcome = outcome;
+        SupplierCancelSettledAt = at;
+    }
+
+    internal void WarnTicketingDeadline(DateTimeOffset at) => TicketingDeadlineWarnedAt = at;
+
+    internal void EscalateTicketing(DateTimeOffset at) => TicketingEscalatedAt = at;
 
     internal void StartBooking(DateTimeOffset at) => BookingStartedAt = at;
 

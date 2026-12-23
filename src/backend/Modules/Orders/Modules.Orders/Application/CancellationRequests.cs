@@ -78,7 +78,7 @@ internal sealed class CancellationRequestHandler(IOrderStore orders, ICancellati
             return (CancellationRequestOutcome.NotFound, null);
         }
 
-        if (!order.Items.Any(i => i.Status is OrderItemStatus.Confirmed))
+        if (!order.Items.Any(i => i.Status is OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled))
         {
             return (CancellationRequestOutcome.NotCancellable, null);
         }

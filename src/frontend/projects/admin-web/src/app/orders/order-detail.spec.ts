@@ -5,7 +5,7 @@ import { MoneyPipe } from '../shared/money';
 import { OrderDetail } from './order-detail';
 
 const orderId = '3f0c6b9e-1d2a-4c55-9f86-000000000001';
-const detail = (itemStatus: string, stays: object[] = []) => ({
+const detail = (itemStatus: string, stays: object[] = [], tickets: object = {}) => ({
   order: {
     orderId,
     customerId: 'c1',
@@ -23,6 +23,7 @@ const detail = (itemStatus: string, stays: object[] = []) => ({
         ticketing: null,
         agreedPrice: { amount: '120.00', currency: 'XTS' },
         product: stays.length ? 'Hotel' : 'Flight',
+        ...tickets,
       },
     ],
   },
@@ -33,17 +34,47 @@ const detail = (itemStatus: string, stays: object[] = []) => ({
 describe('OrderDetail', () => {
   let http: HttpTestingController;
 
-  async function render(permissions: string[], itemStatus = 'ManualReview', stays: object[] = []) {
+  async function render(
+    permissions: string[],
+    itemStatus = 'ManualReview',
+    stays: object[] = [],
+    tickets: object = {},
+  ) {
     TestBed.configureTestingModule({ providers: staffTestProviders(permissions) });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(OrderDetail);
     fixture.componentRef.setInput('orderId', orderId);
     fixture.detectChanges();
     await Promise.resolve();
-    http.expectOne(`/api/admin/v1/orders/${orderId}`).flush(detail(itemStatus, stays));
+    http.expectOne(`/api/admin/v1/orders/${orderId}`).flush(detail(itemStatus, stays, tickets));
     await settle(fixture);
     return { fixture, element: fixture.nativeElement as HTMLElement };
   }
+
+  // ADR 0036: operations see a flight's issued tickets, or when the supplier's ticketing deadline falls.
+  it('shows issued ticket numbers, or the ticketing deadline while they are not issued', async () => {
+    const issued = await render(['orders.read'], 'Fulfilled', [], {
+      ticketNumbers: ['9990000000001', '9990000000002'],
+    });
+    expect(issued.element.querySelector('tbody')?.textContent).toContain(
+      '9990000000001, 9990000000002',
+    );
+    expect(issued.element.querySelector('tbody .badge-success')?.textContent).toContain(
+      'Fulfilled',
+    );
+    TestBed.resetTestingModule();
+
+    const awaiting = await render(['orders.read'], 'Ticketing', [], {
+      ticketNumbers: [],
+      ticketingDeadline: '2026-10-02T08:30:00+00:00',
+    });
+    expect(awaiting.element.querySelector('tbody')?.textContent).toContain(
+      'Not issued; due by 2026-10-02 08:30 UTC',
+    );
+    expect(awaiting.element.querySelector('tbody .badge-attention')?.textContent).toContain(
+      'Ticketing',
+    );
+  });
 
   // ADR 0030: operations see a hotel item's stay and the cancellation terms the customer agreed to.
   it('shows a hotel stay with its dates, room and agreed cancellation terms', async () => {

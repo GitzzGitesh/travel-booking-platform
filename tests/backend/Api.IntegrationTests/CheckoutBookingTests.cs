@@ -65,6 +65,12 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
 
         payment = await PaymentOf(order);
         (payment.Status, payment.CaptureAmount).ShouldBe((PaymentAttemptStatus.Captured, payment.Amount));
+
+        // ADR 0036: the supplier booked it, then issued its tickets, and only then was it charged.
+        var stored = (await LoadOrder(order)).Items[0];
+        stored.Status.ShouldBe(OrderItemStatus.Fulfilled);
+        stored.TicketNumbers.ShouldNotBeNull().ShouldMatch("^999[0-9]{10}$");
+        stored.TicketingDeadline.ShouldNotBeNull();
     }
 
     [Fact]
@@ -420,7 +426,7 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         again.StatusCode.ShouldBe(HttpStatusCode.Conflict);
         (await Read(again)).GetProperty("type").GetString().ShouldBe("cancellation-already-requested");
         stranger.StatusCode.ShouldBe(HttpStatusCode.NotFound); // never says another customer's order exists
-        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Confirmed); // nothing is cancelled by asking
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled); // nothing is cancelled by asking
 
         using var open = await Send(HttpMethod.Get, "/api/admin/v1/cancellation-requests", Staff(TestStaffTokens.Operations));
         (await Read(open)).EnumerateArray().ShouldContain(r => r.GetProperty("requestId").GetGuid() == requestId);
@@ -878,13 +884,131 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         (await CountOutbox(order, "OrderPaymentCaptureRequested")).ShouldBe(0); // never charged on an unknown booking
 
         await Run(ReconcileBookingsJob.Name);
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Confirmed); // booked, its tickets not yet issued
+        (await CountOutbox(order, "OrderPaymentCaptureRequested")).ShouldBe(0); // ADR 0036: never charged before its tickets
+
+        api.Clock.Advance(TimeSpan.FromMinutes(5)); // the Worker issues them once checkout is well past
+        await Run(WatchTicketingJob.Name);
         await Run("orders.outbox");
         await Run(ReconcilePaymentAttemptsJob.Name);
 
         var stored = await LoadOrder(order);
         stored.Status.ShouldBe(OrderStatus.Confirmed);
+        stored.Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled);
         stored.Timeline.Count(e => e.ToStatus == "Booking").ShouldBe(1);
+        stored.Timeline.Count(e => e.ToStatus == "Ticketing").ShouldBe(1);
         (await PaymentOf(order)).Status.ShouldBe(PaymentAttemptStatus.Captured);
+    }
+
+    // ---------- Ticketing (ADR 0036) ----------
+
+    [Fact]
+    public async Task F16_tickets_the_supplier_refuses_charge_nothing_cancel_the_booking_then_release_the_hold()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token, MockBookingScenarios.TicketingRejectedFamilyName);
+
+        using var checkout = await Checkout(token, order, NewKey());
+
+        // The booking still stands at the supplier: the hold waits until it is cancelled there.
+        checkout.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await Read(checkout)).GetProperty("order").GetProperty("items")[0].GetProperty("status").GetString().ShouldBe("PendingConfirmation");
+        await Run("orders.outbox");
+        (await CountOutbox(order, "OrderPaymentReleaseRequested")).ShouldBe(0);
+
+        await Run(WatchTicketingJob.Name); // the unticketed booking is cancelled at the supplier
+        await Run("orders.outbox");
+        await Run(ReconcilePaymentAttemptsJob.Name);
+
+        var stored = await LoadOrder(order);
+        (stored.Items[0].Status, stored.Status).ShouldBe((OrderItemStatus.FulfilmentFailed, OrderStatus.Failed));
+        stored.Items[0].SupplierCancelOutcome.ShouldBe(SupplierCancelOutcome.Cancelled);
+        (await CountOutbox(order, "OrderPaymentCaptureRequested")).ShouldBe(0);
+        (await PaymentOf(order)).Status.ShouldBe(PaymentAttemptStatus.Voided);
+    }
+
+    [Fact]
+    public async Task F18_tickets_issued_behind_a_timeout_are_found_by_lookup_then_charged_never_requested_again()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token, MockBookingScenarios.TicketingTimeoutIssuedFamilyName);
+
+        using var checkout = await Checkout(token, order, NewKey());
+
+        checkout.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        (await Read(checkout)).GetProperty("order").GetProperty("items")[0].GetProperty("status").GetString().ShouldBe("PendingConfirmation");
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Ticketing);
+
+        await Run(WatchTicketingJob.Name); // inside the lookup window: nothing
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Ticketing);
+
+        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        await Run(WatchTicketingJob.Name);
+        await Run("orders.outbox");
+        await Run(ReconcilePaymentAttemptsJob.Name);
+
+        var stored = await LoadOrder(order);
+        stored.Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled);
+        stored.Timeline.Count(e => e is { FromStatus: "Confirmed", ToStatus: "Ticketing" }).ShouldBe(1); // asked for once
+        (await CountOutbox(order, "OrderPaymentCaptureRequested")).ShouldBe(1);
+        (await PaymentOf(order)).Status.ShouldBe(PaymentAttemptStatus.Captured);
+    }
+
+    [Fact]
+    public async Task F19_tickets_not_issued_behind_a_timeout_fail_only_after_the_window_then_the_hold_is_released()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token, MockBookingScenarios.TicketingTimeoutNotIssuedFamilyName);
+        using var checkout = await Checkout(token, order, NewKey());
+        checkout.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        await Run(WatchTicketingJob.Name);
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Ticketing); // still unticketed proves nothing yet
+
+        api.Clock.Advance(TimeSpan.FromMinutes(10));
+        await Run(WatchTicketingJob.Name);
+        await Run("orders.outbox");
+        await Run(ReconcilePaymentAttemptsJob.Name);
+
+        var stored = await LoadOrder(order);
+        stored.Items[0].Status.ShouldBe(OrderItemStatus.FulfilmentFailed);
+        stored.Items[0].SupplierCancelOutcome.ShouldBe(SupplierCancelOutcome.Cancelled);
+        (await PaymentOf(order)).Status.ShouldBe(PaymentAttemptStatus.Voided);
+    }
+
+    [Fact]
+    public async Task Parallel_ticketing_lookups_fulfil_once_and_charge_once()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token, MockBookingScenarios.TicketingTimeoutIssuedFamilyName);
+        using var checkout = await Checkout(token, order, NewKey());
+        checkout.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+
+        api.Clock.Advance(TimeSpan.FromMinutes(6));
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Run(WatchTicketingJob.Name)));
+
+        var stored = await LoadOrder(order);
+        stored.Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled);
+        stored.Timeline.Count(e => e is { FromStatus: "Ticketing", ToStatus: "Fulfilled" }).ShouldBe(1); // fulfilled once
+        (await CountOutbox(order, "OrderPaymentCaptureRequested")).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Parallel_compensation_passes_send_one_supplier_cancellation_and_release_once()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token, MockBookingScenarios.TicketingRejectedFamilyName);
+        using var checkout = await Checkout(token, order, NewKey());
+
+        await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => Run(WatchTicketingJob.Name)));
+        await Run(WatchTicketingJob.Name); // a later pass finds it settled
+
+        var stored = await LoadOrder(order);
+        stored.Timeline.Count(e => e.Reason == "Supplier cancellation requested").ShouldBe(1);
+        stored.Items[0].SupplierCancelOutcome.ShouldBe(SupplierCancelOutcome.Cancelled);
+        (await CountOutbox(order, "OrderPaymentReleaseRequested")).ShouldBe(1);
+        (await CountOutbox(order, "OrderPaymentCaptureRequested")).ShouldBe(0);
     }
 
     [Fact]

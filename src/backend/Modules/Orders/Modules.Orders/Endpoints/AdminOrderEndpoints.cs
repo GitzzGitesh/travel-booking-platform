@@ -172,9 +172,11 @@ internal sealed record AdminOrderSummary(Guid OrderId, string Status, DateTimeOf
 }
 
 /// <param name="Product">Flight or Hotel.</param>
+/// <param name="TicketNumbers">A flight's issued ticket numbers (ADR 0036); empty until ticketed, and for a hotel.</param>
+/// <param name="TicketingDeadline">When the supplier lets a flight's unticketed booking lapse, when known.</param>
 internal sealed record AdminOrderItem(
     Guid ItemId, Guid SelectedOfferId, string Status, OrderAmountResponse AgreedPrice, string? ProviderId, string? BookingReference, string? Ticketing, DateTimeOffset? BookingStartedAt,
-    string Product = "Flight")
+    string Product = "Flight", IReadOnlyList<string>? TicketNumbers = null, DateTimeOffset? TicketingDeadline = null)
 {
     public static AdminOrderItem From(OrderItem item) => new(
         item.Id,
@@ -185,7 +187,9 @@ internal sealed record AdminOrderItem(
         item.SupplierLocator,
         item.Ticketing?.ToString(),
         item.BookingStartedAt,
-        item.Product.ToString());
+        item.Product.ToString(),
+        item.TicketNumbers is { } numbers ? numbers.Split(',') : [],
+        item.TicketingDeadline);
 }
 
 /// <summary>

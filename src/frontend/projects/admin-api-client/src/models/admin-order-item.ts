@@ -11,5 +11,7 @@ export interface AdminOrderItem {
   providerId: (string | null);
   selectedOfferId: string;
   status: string;
+  ticketNumbers?: (Array<string> | null);
   ticketing: (string | null);
+  ticketingDeadline?: (string | null);
 }

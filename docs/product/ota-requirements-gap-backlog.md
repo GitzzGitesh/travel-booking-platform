@@ -172,7 +172,7 @@ Each table below has two parts, matched by ID:
 | ADM-13 | Configuration with maker-checker | none | Not implemented |
 | ADM-14 | Customer lookup and support notes | Customer id only | Not implemented |
 | ADM-15 | Supplier and gateway health | none | Not implemented |
-| ADM-16 | Ticketing operations | Not modelled | Not implemented |
+| ADM-16 | Ticketing operations | Ticket numbers, deadline and the ticketing states in the order detail; four alerts with a runbook (ADR 0036). No staff action to record or reissue tickets yet | Partly implemented |
 | ADM-17 | Outbox dead-letter replay | `BackgroundProcessing.cs:103` (MaxAttempts 10, FailedAt only) | Not implemented |
 | ADM-18 | Booked-after-release queue | `BookingOrchestrator.cs:314-318` logs only | Not implemented |
 | ADM-19 | Unit specs for untested pages | 5 admin pages lack specs | Partial |
@@ -243,8 +243,8 @@ Each table below has two parts, matched by ID:
 |---|---|---|---|
 | FLT-01 | Search and price re-check | `Integrations/Flights/Integrations.Flights.Amadeus` (MappedFromDocumentation; Self-Service REST) | External |
 | FLT-02 | Booking (PNR) and lookup | `AmadeusFlightProvider.cs:84-88` NotImplemented | External |
-| FLT-03 | Ticketing and fulfilment | Only a `TicketingStatus` field (`Orders/Domain/Order.cs:37-41`); F-16 Planned | Not implemented |
-| FLT-04 | Supplier cancellation and void | Port has no cancel (`Flights/Ports/IFlightProvider.cs`); manual desk (ADR 0027) | Not implemented |
+| FLT-03 | Ticketing and fulfilment | `Ticketing` → `Fulfilled` / `FulfilmentFailed`, capture only on issue, the `orders.watch-ticketing` job, mock scenarios; F-16, F-18, F-19 Done (ADR 0036). Real supplier mapping waits for Amadeus | Implemented (mock) |
+| FLT-04 | Supplier cancellation and void | `CancelBookingAsync` on the port and mock (cancel, void the same day, refund later), used to cancel a failed ticketing (F-45, ADR 0036). Staff refund flow still records a desk cancellation (ADR 0027); `CancellationPending` and the quote come with batch 1b | Partly implemented |
 | FLT-05 | Supplier error codes and offer validity | Codes recorded, not mapped (R12/R13) | External |
 | FLT-06 | Schedule changes | none | Not implemented |
 | FLT-07 | Supplier traffic redaction | none | Not implemented |

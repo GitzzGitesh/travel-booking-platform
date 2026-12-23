@@ -125,9 +125,55 @@ public sealed record FlightBookingDetails(
 /// <summary>The supplier's own booking locator (a PNR or order id): opaque to the core, stored verbatim.</summary>
 public sealed record ProviderBookingRef(string ProviderId, string Value);
 
+/// <summary>Whether a booking still stands at the supplier.</summary>
+public enum FlightBookingState
+{
+    Active,
+    Cancelled,
+}
+
 /// <summary>A booking that exists at the supplier, found by booking or by looking it up with our reference.</summary>
 /// <param name="Ticketing">Whether the supplier has issued the tickets; Pending unless it says so.</param>
-public sealed record FlightBookingConfirmation(ClientReference ClientReference, ProviderBookingRef Booking, Money TotalPrice, TicketingStatus Ticketing = TicketingStatus.Pending);
+/// <param name="TicketNumbers">The issued ticket numbers, once <see cref="Ticketing"/> is Issued.</param>
+/// <param name="TicketingDeadline">When the supplier lets the unticketed booking lapse, when it says.</param>
+/// <param name="State">Cancelled once the supplier has cancelled it (after <see cref="IFlightProvider.CancelBookingAsync"/>).</param>
+public sealed record FlightBookingConfirmation(
+    ClientReference ClientReference,
+    ProviderBookingRef Booking,
+    Money TotalPrice,
+    TicketingStatus Ticketing = TicketingStatus.Pending,
+    IReadOnlyList<string>? TicketNumbers = null,
+    DateTimeOffset? TicketingDeadline = null,
+    FlightBookingState State = FlightBookingState.Active);
+
+/// <summary>
+/// Issues the tickets for a booking. <see cref="MaximumTotalPrice"/> is the price the customer agreed to: the supplier
+/// tickets at the booking's own price only if it is not above it (a booking accepted by staff may be cheaper, ADR 0025),
+/// and refuses otherwise (PriceChanged). We are never charged more than the customer is.
+/// </summary>
+public sealed record FlightTicketingDetails(ClientReference ClientReference, ProviderBookingRef Booking, Money MaximumTotalPrice);
+
+/// <summary>Tickets issued for a booking: one number per ticketed passenger.</summary>
+public sealed record FlightTicketingConfirmation(ClientReference ClientReference, ProviderBookingRef Booking, IReadOnlyList<string> TicketNumbers);
+
+/// <summary>Cancels a booking made under our reference.</summary>
+public sealed record FlightCancellationDetails(ClientReference ClientReference, ProviderBookingRef Booking);
+
+/// <summary>What a cancellation did at the supplier.</summary>
+public enum FlightCancellationKind
+{
+    /// <summary>An unticketed booking was cancelled: nothing was charged by the supplier.</summary>
+    BookingCancelled,
+
+    /// <summary>Issued tickets were voided (inside the void window): the supplier refunds them in full.</summary>
+    TicketsVoided,
+
+    /// <summary>Issued tickets were refunded under the fare rules: <see cref="FlightCancellationConfirmation.SupplierRefund"/> when the supplier says.</summary>
+    TicketsRefunded,
+}
+
+/// <param name="SupplierRefund">What the supplier refunds, when it says; null when it does not (staff decide from the fare rules).</param>
+public sealed record FlightCancellationConfirmation(ClientReference ClientReference, ProviderBookingRef Booking, FlightCancellationKind Kind, Money? SupplierRefund);
 
 /// <summary>A lookup by our reference: <see cref="Booking"/> is null when the supplier has definitely no such booking.</summary>
 public sealed record FlightBookingLookup(FlightBookingConfirmation? Booking)

@@ -28,6 +28,13 @@ public static class OrdersModule
         services.AddScoped<CreateOrderHandler>();
         services.AddScoped<AuthorizeCheckoutHandler>();
         services.AddScoped<BookingOrchestrator>();
+        services.AddScoped<FlightTicketing>(); // ADR 0036
+        services.AddOptions<TicketingOptions>()
+            .Bind(configuration.GetSection(TicketingOptions.SectionName))
+            .Validate(o => o.LookupAfter > TimeSpan.Zero && o.NotIssuedConclusiveAfter >= o.LookupAfter && o.UnresolvedAfter > o.NotIssuedConclusiveAfter
+                    && o.WarningBefore > TimeSpan.Zero,
+                "Orders:Ticketing needs 0 < LookupAfter <= NotIssuedConclusiveAfter < UnresolvedAfter, and WarningBefore > 0.")
+            .ValidateOnStart();
         services.AddScoped<ResolveBookingReviewHandler>();
         services.AddOptions<BookingReconciliationOptions>()
             .Bind(configuration.GetSection(BookingReconciliationOptions.SectionName))
@@ -227,6 +234,7 @@ public static class OrdersModule
     {
         services.AddScoped<ExpireUnpaidOrderHandler>();
         services.AddBackgroundJob<ReconcileBookingsJob, OrdersDbContext>(ReconcileBookingsJob.Name, TimeSpan.FromSeconds(30));
+        services.AddBackgroundJob<WatchTicketingJob, OrdersDbContext>(WatchTicketingJob.Name, TimeSpan.FromSeconds(30)); // ADR 0036
         services.AddOutboxDispatcher<OrdersDbContext>(OrdersOutboxJobName, TimeSpan.FromSeconds(5));
         services.AddBackgroundJob<ExpireUnpaidOrdersJob, OrdersDbContext>(ExpireUnpaidOrdersJob.Name, TimeSpan.FromMinutes(1));
         services.AddIntegrationEventHandler<TravelBooking.Modules.Payments.Contracts.PaymentRefundSettled, PaymentRefundSettledHandler>(); // ADR 0027

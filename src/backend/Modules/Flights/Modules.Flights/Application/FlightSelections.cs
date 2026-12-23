@@ -21,8 +21,11 @@ internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSele
             return Result<BookableFlightSelection, FlightSelectionUnavailable>.Failure(FlightSelectionUnavailable.NotFound);
         }
 
-        // Checkout asks this right before payment: an offer its supplier cannot book is refused before any money moves.
-        if (providers.FindFor(selected.ProviderId, ProviderOperation.Book) is null || providers.FindFor(selected.ProviderId, ProviderOperation.RetrieveBooking) is null)
+        // Checkout asks this right before payment: an offer its supplier cannot book and ticket (ADR 0036) is refused
+        // before any money moves.
+        if (providers.FindFor(selected.ProviderId, ProviderOperation.Book) is null
+            || providers.FindFor(selected.ProviderId, ProviderOperation.RetrieveBooking) is null
+            || providers.FindFor(selected.ProviderId, ProviderOperation.IssueTickets) is null)
         {
             return Result<BookableFlightSelection, FlightSelectionUnavailable>.Failure(FlightSelectionUnavailable.SupplierCannotBook);
         }

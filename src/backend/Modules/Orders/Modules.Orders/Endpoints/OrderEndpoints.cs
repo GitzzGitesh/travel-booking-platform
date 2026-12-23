@@ -172,6 +172,17 @@ internal static class OrderEndpoints
 internal sealed record OrderResponse(
     Guid OrderId, string Status, DateTimeOffset CreatedAt, IReadOnlyList<OrderItemResponse> Items, CancellationRequestResponse? CancellationRequest)
 {
+    // The customer's vocabulary is unchanged by ticketing (ADR 0036): a flight is confirmed to them once ticketed, still
+    // pending while its tickets are awaited, and failed when they were not issued (it is not charged).
+    internal static string CustomerStatus(OrderItem item) => item switch
+    {
+        // A failed flight whose booking is still being cancelled at the supplier: its hold is not released yet.
+        { AwaitsTickets: true } or { Status: OrderItemStatus.Ticketing } or { AwaitsSupplierCancel: true } => nameof(OrderItemStatus.PendingConfirmation),
+        { Status: OrderItemStatus.Fulfilled } => nameof(OrderItemStatus.Confirmed),
+        { Status: OrderItemStatus.FulfilmentFailed } => nameof(OrderItemStatus.Failed),
+        _ => item.Status.ToString(),
+    };
+
     public static OrderResponse From(Order order, CancellationRequest? cancellation = null, IReadOnlyDictionary<Guid, BookedItemDetails>? booked = null) => new(
         order.Id,
         order.Status.ToString(),
@@ -180,7 +191,7 @@ internal sealed record OrderResponse(
             item.Id,
             item.Product.ToString(),
             item.SelectedOfferId,
-            item.Status.ToString(),
+            CustomerStatus(item),
             new OrderAmountResponse(item.AgreedPrice.Amount.ToString(CultureInfo.InvariantCulture), item.AgreedPrice.Currency.Value),
             item.OfferExpiresAt,
             item.AcceptedPriceQuoteId is not null,

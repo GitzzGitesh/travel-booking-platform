@@ -19,7 +19,7 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("orders")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -295,7 +295,13 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("BookingStartedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("FulfilmentFailedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("NextBookingLookupAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("NextTicketingLookupAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset>("OfferExpiresAt")
@@ -325,13 +331,47 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("SupplierCancelOutcome")
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<DateTimeOffset?>("SupplierCancelSettledAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("SupplierCancelStartedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("SupplierLocator")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("TicketNumbers")
+                        .HasMaxLength(300)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(300)");
+
                     b.Property<string>("Ticketing")
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
+
+                    b.Property<DateTimeOffset?>("TicketingDeadline")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("TicketingDeadlineWarnedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("TicketingEscalatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("TicketingLookups")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("TicketingStartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("TicketsRequired")
+                        .HasColumnType("bit");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "AgreedPrice", "TravelBooking.Modules.Orders.Domain.OrderItem.AgreedPrice#Money", b1 =>
                         {
@@ -360,13 +400,15 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.HasIndex("Status", "NextBookingLookupAt");
 
+                    b.HasIndex("Status", "NextTicketingLookupAt");
+
                     b.HasIndex("Status", "OfferExpiresAt");
 
                     b.ToTable("FlightOrderItems", "orders", t =>
                         {
                             t.HasCheckConstraint("CK_FlightOrderItems_Product", "[Product] IN ('Flight', 'Hotel')");
 
-                            t.HasCheckConstraint("CK_FlightOrderItems_Status", "[Status] IN ('Draft', 'AwaitingPayment', 'Abandoned', 'Booking', 'PendingConfirmation', 'ManualReview', 'Confirmed', 'Failed', 'Cancelled')");
+                            t.HasCheckConstraint("CK_FlightOrderItems_Status", "[Status] IN ('Draft', 'AwaitingPayment', 'Abandoned', 'Booking', 'PendingConfirmation', 'ManualReview', 'Confirmed', 'Failed', 'Cancelled', 'Ticketing', 'Fulfilled', 'FulfilmentFailed')");
                         });
                 });
 

@@ -152,14 +152,15 @@ public sealed class FlightOrderCreationTests(SqlApiFactory api) : IClassFixture<
         await Change(created.Id, order => order.StartBooking("auth-test-1", Context()).IsSuccess);
         await Change(created.Id, order => order.AwaitConfirmation(itemId, "Supplier timeout", Context()).IsSuccess);
         await Change(created.Id, order => order.Confirm(itemId, "mock", "ABC234", Context()).IsSuccess);
+        await Change(created.Id, order => order.Fulfil(itemId, ["9990000000001"], Context()).IsSuccess);
 
         var stored = await Load(created.Id);
         stored.Status.ShouldBe(OrderStatus.Confirmed);
         stored.PaymentAuthorizationId.ShouldBe("auth-test-1");
         stored.Items[0].SupplierLocator.ShouldBe("ABC234");
-        stored.Timeline.Select(e => e.ToStatus).ShouldBe(["Draft", "AwaitingPayment", "Booking", "PendingConfirmation", "Confirmed"]);
+        stored.Timeline.Select(e => e.ToStatus).ShouldBe(["Draft", "AwaitingPayment", "Booking", "PendingConfirmation", "Confirmed", "Fulfilled"]);
         stored.Timeline.Take(2).Select(e => e.Id).ShouldBe(created.Timeline.Select(e => e.Id)); // earlier entries untouched
-        stored.Timeline.Select(e => e.ProviderReference).ShouldBe([null, null, "auth-test-1", null, "mock:ABC234"]);
+        stored.Timeline.Select(e => e.ProviderReference).ShouldBe([null, null, "auth-test-1", null, "mock:ABC234", "mock:ABC234"]);
     }
 
     [Fact]
@@ -191,7 +192,7 @@ public sealed class FlightOrderCreationTests(SqlApiFactory api) : IClassFixture<
         result.Status.ShouldBe(CheckoutStatus.Booked);
         var stored = await Load(order.Id);
         stored.PaymentAuthorizationId.ShouldBe(result.PaymentId.ToString());
-        (stored.Items[0].Status, stored.Items[0].Ticketing).ShouldBe((OrderItemStatus.Confirmed, TicketingStatus.Issued));
+        (stored.Items[0].Status, stored.Items[0].Ticketing).ShouldBe((OrderItemStatus.Fulfilled, TicketingStatus.Issued));
         stored.Items[0].SupplierLocator.ShouldNotBeNullOrEmpty();
         stored.PaymentSettlementRequestedAt.ShouldNotBeNull();
         stored.Timeline[^1].ProviderReference.ShouldBe(result.PaymentId.ToString());

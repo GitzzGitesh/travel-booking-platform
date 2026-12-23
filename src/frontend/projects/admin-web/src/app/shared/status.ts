@@ -14,6 +14,7 @@ const tones: Record<string, StatusTone> = {
   Issued: 'success',
   Completed: 'success',
   Refunded: 'success',
+  Fulfilled: 'success',
   // A person or the system still has to act.
   ManualReview: 'attention',
   PendingConfirmation: 'attention',
@@ -29,12 +30,14 @@ const tones: Record<string, StatusTone> = {
   ActionRequired: 'attention',
   AwaitingPayment: 'attention',
   PartiallyConfirmed: 'attention',
+  Ticketing: 'attention',
   // It did not happen.
   Failed: 'danger',
   Declined: 'danger',
   Rejected: 'danger',
   BookingFailed: 'danger',
   RefundFailed: 'danger',
+  FulfilmentFailed: 'danger',
   // Holding, waiting on nobody.
   Authorized: 'info',
   Created: 'info',

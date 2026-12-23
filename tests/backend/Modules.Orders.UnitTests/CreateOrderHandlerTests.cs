@@ -195,6 +195,8 @@ public sealed class CreateOrderHandlerTests
         public void Publish<TEvent>(TEvent integrationEvent, string? correlationId)
             where TEvent : IIntegrationEvent => throw new NotSupportedException("Order creation publishes nothing.");
 
+        public Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<IReadOnlyList<Guid>> FindBookingsToReconcileAsync(DateTimeOffset startedBefore, DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 

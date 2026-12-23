@@ -6,16 +6,16 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **45 scenarios in 8 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-62) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **52 scenarios in 8 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-62) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
 | `F-0x` | Pricing and offers | F-01–F-04 (4) |
-| `F-1x` | Supplier booking | F-10–F-17 (8) |
+| `F-1x` | Supplier booking | F-10–F-19 (10) |
 | `F-2x` | Payments | F-20–F-27 (8) |
 | `F-3x` | Duplicates, ordering, and concurrency | F-30–F-38 (9) |
-| `F-4x` | Cancellation and refunds | F-40–F-44 (5) |
-| `F-5x` | Supplier-initiated changes | F-50–F-52 (3) |
+| `F-4x` | Cancellation and refunds | F-40–F-45 (6) |
+| `F-5x` | Supplier-initiated changes | F-50–F-55 (6) |
 | `F-6x` | Security and personal data | F-60–F-66 (7) |
 | `F-7x` | Customer notices | F-70–F-71 (2) |
 
@@ -38,8 +38,10 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-13 | Pending unresolved past limit | `ManualReview`; alert; ops queue item | U, I | Done (ADR 0021): still unknown after `ManualReviewAfter` (24 h) → `ManualReview` with the `BookingUnresolved` alert, neither charged nor released (U). The ops queue view comes with staff identity The ops queue and the way out (a supplier lookup by a staff member with `bookings.review.resolve`, settled and audited in the same save) are done (ADR 0022; A: AdminOrderEndpointTests) |
 | F-14 | Provider unavailable / circuit open | No booking attempt; clear message; search degrades per provider | U, P, E | Supplier level done (chunk 6): Unavailable, RateLimited and AuthFailure on a write are `Unknown` (a gateway error may follow a processed request), settled by one lookup (U, P, I). The customer message comes with Phase 3 |
 | F-15 | Definitive supplier rejection | `Failed`; authorization voided; customer informed | U, P, E | Done (ADR 0021): `Failed`, the hold released, and the customer told "not booked, not charged" (`BookingFailed`, payment `Released`) (U; I/A: CheckoutBookingTests) |
-| F-16 | Ticketing/fulfilment fails after confirmation | `FulfilmentFailed`; retry within TTL; else cancel + void/refund; alert | U, I | Planned |
+| F-16 | Ticketing/fulfilment fails after confirmation | `FulfilmentFailed`; never charged (the hold is released); the unticketed booking is cancelled at the supplier; alert before the ticketing deadline | U, P, I | **Done** (ADR 0036): a definitive refusal → `FulfilmentFailed`, the booking cancelled once by the Worker, and only then the hold released (parallel passes send one cancellation: CheckoutBookingTests); `TicketingDeadlineApproaching` 2 h before the deadline (U: OrderTicketingTests, FlightTicketingTests; P: MockFlightProviderTests F16, the ticketing contract; I/A: CheckoutBookingTests F16) |
 | F-17 | Partial order (one item confirmed, another failed) | Order `PartiallyConfirmed`; capture confirmed items only; customer informed | U, I, E | Partly done (ADR 0021): the settlement charges only the confirmed items once none is unsettled (domain rule). Not yet tested: multi-item orders cannot be created (one flight per order) |
+| F-18 | Ticketing times out, tickets actually issued | The ticketing request is never sent again; a lookup by our reference finds the tickets → `Fulfilled` → capture | U, P, I | **Done** (ADR 0036): `Ticketing` is saved before the call, so it is sent once; the Worker looks it up after 5 min and charges once (U: FlightTicketingTests; P: MockFlightProviderTests F18; I/A: CheckoutBookingTests F18) |
+| F-19 | Ticketing times out, tickets not issued | Still unticketed after the conclusive window (15 min) → `FulfilmentFailed` → release + supplier cancellation; still unknown after 24 h → `TicketingUnresolved` alert | U, P, I | **Done** (ADR 0036; U: FlightTicketingTests; P: MockFlightProviderTests F19; I/A: CheckoutBookingTests F19) |
 
 ## Payments
 | ID | Scenario | Expected behaviour | Levels | Status |
@@ -74,6 +76,7 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-42 | Cancel call times out | `CancellationPending`; reconcile; no resubmit unless the supplier guarantees idempotency | U, P | Planned |
 | F-43 | Refund fails at the payment provider | Refund `Failed`; alert; the amount can be refunded again in a new case (a new key) | U, I | **Done** (ADR 0027): a refund is sent once under `{caseId}:refund`. Failed means the `RefundFailed` alert, the case `RefundFailed`, and its amount released on the payment. A key used for other details, or a refund still unknown or pending after 24 hours, goes to manual review (`RefundUnresolved`); an unknown outcome is looked up by the key and never sent again (U, I). A refund in manual review is settled by staff only through a lookup by the key, never sent again (U, API); the customer is told "delayed", never "sent" (I). Provider level: a refund refused before processing succeeds when retried with the same key (P), including when another process retries it (I: SharedMockPaymentStateTests, ADR 0032); the Worker pays a cancellation refund and a goodwill refund on a payment the Api authorized (I: CrossProcessPaymentTests) |
 | F-44 | Partial refund then dispute | State consistent; evidence available from the timeline | U | Planned |
+| F-45 | A compensating supplier cancellation times out (or tickets turn up after ticketing was concluded failed) | Looked up by our reference after 5 min; sent again only while the booking is still active (which voids late tickets); found cancelled or gone → settled; tickets found → `TicketIssuedAfterFailure` alert, never charged, and `Unresolved` if the supplier will not cancel them; unresolved 24 h after the failure → `SupplierCancelUnresolved` alert; the hold is released only once settled | U, P | **Done** (ADR 0036; U: FlightTicketingTests; P: MockFlightProviderTests F45, the cancellation contract). The staff refund flow's supplier cancellation comes with batch 1b |
 
 ## Supplier-initiated changes (later phases)
 | ID | Scenario | Expected behaviour | Levels | Status |

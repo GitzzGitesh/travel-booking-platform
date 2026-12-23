@@ -178,6 +178,112 @@ public sealed class MockFlightProviderTests : FlightProviderSearchContract
     }
 
     [Fact]
+    public async Task A_booking_is_held_unticketed_until_a_deadline_a_day_away()
+    {
+        var booked = await Booked();
+
+        booked.TicketingDeadline.ShouldBe(_now.AddHours(24));
+        booked.TicketNumbers.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Each_passenger_gets_one_deterministic_ticket_number()
+    {
+        var booked = await Booked();
+
+        var issued = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+
+        issued.Value.TicketNumbers.ShouldHaveSingleItem().ShouldMatch("^999[0-9]{10}$");
+    }
+
+    [Fact]
+    public async Task F16_a_refused_ticketing_is_definitive_and_the_booking_stays_unticketed()
+    {
+        var booked = await Booked(MockBookingScenarios.TicketingRejectedFamilyName);
+
+        var issued = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+
+        issued.Error.Kind.ShouldBe(ProviderErrorKind.Rejected);
+        (await Lookup(booked)).Ticketing.ShouldBe(TicketingStatus.Pending);
+    }
+
+    [Fact]
+    public async Task F18_a_timeout_after_ticketing_is_unknown_and_the_lookup_finds_the_tickets()
+    {
+        var booked = await Booked(MockBookingScenarios.TicketingTimeoutIssuedFamilyName);
+
+        var issued = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+
+        issued.Error.Kind.ShouldBe(ProviderErrorKind.Unknown);
+        var found = await Lookup(booked);
+        found.Ticketing.ShouldBe(TicketingStatus.Issued);
+        found.TicketNumbers.ShouldNotBeNull().ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public async Task F19_a_timeout_without_ticketing_is_unknown_and_the_lookup_shows_no_tickets()
+    {
+        var booked = await Booked(MockBookingScenarios.TicketingTimeoutNotIssuedFamilyName);
+
+        var issued = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+
+        issued.Error.Kind.ShouldBe(ProviderErrorKind.Unknown);
+        (await Lookup(booked)).Ticketing.ShouldBe(TicketingStatus.Pending);
+    }
+
+    [Fact]
+    public async Task F45_a_cancellation_timeout_is_unknown_but_the_lookup_finds_the_booking_cancelled()
+    {
+        var booked = await Booked(MockBookingScenarios.CancelTimeoutFamilyName);
+        var request = new FlightCancellationDetails(booked.ClientReference, booked.Booking);
+
+        var first = await Provider.CancelBookingAsync(request, TestContext.Current.CancellationToken);
+        var lookup = await Lookup(booked);
+        var second = await Provider.CancelBookingAsync(request, TestContext.Current.CancellationToken);
+
+        first.Error.Kind.ShouldBe(ProviderErrorKind.Unknown);
+        lookup.State.ShouldBe(FlightBookingState.Cancelled);
+        second.Value.Kind.ShouldBe(FlightCancellationKind.BookingCancelled);
+    }
+
+    [Fact]
+    public async Task Tickets_are_voided_with_a_full_refund_the_same_day_and_refunded_by_the_supplier_later()
+    {
+        var clock = new FakeTimeProvider(_now);
+        var provider = Create(MockFlightScenario.Success.ToString(), clock: clock);
+        var sameDay = await BookAndTicket(provider);
+        var later = await BookAndTicket(provider);
+        clock.Advance(TimeSpan.FromDays(1));
+
+        var voided = await provider.CancelBookingAsync(new FlightCancellationDetails(sameDay.ClientReference, sameDay.Booking), TestContext.Current.CancellationToken);
+        var refunded = await provider.CancelBookingAsync(new FlightCancellationDetails(later.ClientReference, later.Booking), TestContext.Current.CancellationToken);
+
+        // The first was cancelled a day later too: void is only on the issue day.
+        voided.Value.Kind.ShouldBe(FlightCancellationKind.TicketsRefunded);
+        refunded.Value.Kind.ShouldBe(FlightCancellationKind.TicketsRefunded);
+        refunded.Value.SupplierRefund.ShouldBeNull(); // the supplier's refund amount follows its own process
+
+        var today = await BookAndTicket(provider);
+        var voidedToday = await provider.CancelBookingAsync(new FlightCancellationDetails(today.ClientReference, today.Booking), TestContext.Current.CancellationToken);
+        voidedToday.Value.Kind.ShouldBe(FlightCancellationKind.TicketsVoided);
+        voidedToday.Value.SupplierRefund.ShouldBe(today.TotalPrice);
+    }
+
+    private async Task<FlightBookingConfirmation> Lookup(FlightBookingConfirmation booked) =>
+        (await Provider.RetrieveBookingAsync(booked.ClientReference, TestContext.Current.CancellationToken)).Value.Booking.ShouldNotBeNull();
+
+    private static async Task<FlightBookingConfirmation> BookAndTicket(IFlightProvider provider)
+    {
+        var criteria = new FlightSearchCriteria(new AirportCode("LHR"), new AirportCode("JFK"), DateOnly.FromDateTime(_now.UtcDateTime).AddDays(30), null, new PassengerMix(1), CabinClass.Economy);
+        var offer = (await provider.SearchAsync(criteria, TestContext.Current.CancellationToken)).Value.Offers[0];
+        var current = (await provider.RevalidateAsync(offer.Reference, TestContext.Current.CancellationToken)).Value;
+        var booked = (await provider.BookAsync(
+            new FlightBookingDetails(NewReference(), current.Reference, current.TotalPrice, [Passenger(PassengerType.Adult, "Traveller")]), TestContext.Current.CancellationToken)).Value;
+        (await provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
+        return booked;
+    }
+
+    [Fact]
     public async Task A_rejected_booking_is_definitive_and_nothing_is_booked()
     {
         var (request, _) = await BookableOffer(MockBookingScenarios.RejectedFamilyName);

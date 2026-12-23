@@ -2287,6 +2287,22 @@
           "product": {
             "type": "string",
             "default": "Flight"
+          },
+          "ticketNumbers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "ticketingDeadline": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

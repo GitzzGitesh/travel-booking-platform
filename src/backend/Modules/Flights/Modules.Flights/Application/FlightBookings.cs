@@ -9,9 +9,10 @@ namespace TravelBooking.Modules.Flights.Application;
 /// <see cref="IFlightBookings"/>: the customer's own confirmed selection, booked with the supplier that offered it
 /// (ProviderId routing) through <see cref="FlightSupplierBooking"/>, which makes exactly one write per call and classifies
 /// its outcome. Nothing is sent for a selection that is not the customer's, not confirmed, or for passengers that cannot
-/// be described to a supplier: those are NotBooked before any write.
+/// be described to a supplier: those are NotBooked before any write. Ticketing and cancellation (ADR 0036) go through
+/// <see cref="FlightSupplierFulfilment"/>, for the customer's own booked selection only.
 /// </summary>
-internal sealed class FlightBookings(ISelectedOfferStore store, FlightSupplierBooking supplier) : IFlightBookings
+internal sealed class FlightBookings(ISelectedOfferStore store, FlightSupplierBooking supplier, FlightSupplierFulfilment fulfilment) : IFlightBookings
 {
     public async Task<FlightBookingResult> BookAsync(FlightBookingRequest request, CancellationToken cancellationToken)
     {
@@ -43,10 +44,58 @@ internal sealed class FlightBookings(ISelectedOfferStore store, FlightSupplierBo
         return Map(await supplier.ReconcileAsync(selection.ProviderId, new ClientReference(clientReference), agreedPrice, cancellationToken), selection.ProviderId);
     }
 
+    public async Task<FlightTicketingResult> IssueTicketsAsync(IssueFlightTicketsRequest request, CancellationToken cancellationToken)
+    {
+        if (!await IsOwnBookingAsync(request.SelectedOfferId, request.CustomerId, request.ClientReference, request.ProviderId, request.Locator, cancellationToken))
+        {
+            return new FlightTicketingResult(FlightTicketingOutcome.NotIssued, [], "The ticketing request was not valid; nothing was sent to the supplier");
+        }
+
+        var issued = await fulfilment.IssueAsync(
+            new Ports.FlightTicketingDetails(new ClientReference(request.ClientReference), new ProviderBookingRef(request.ProviderId, request.Locator), request.AgreedPrice),
+            cancellationToken);
+        return issued.Outcome switch
+        {
+            SupplierWriteOutcome.Done => new FlightTicketingResult(FlightTicketingOutcome.Issued, issued.TicketNumbers),
+            SupplierWriteOutcome.NotDone => new FlightTicketingResult(FlightTicketingOutcome.NotIssued, [], "The supplier refused to issue the tickets"),
+            _ => new FlightTicketingResult(FlightTicketingOutcome.Unknown, []),
+        };
+    }
+
+    public async Task<FlightCancellationResult> CancelAsync(CancelFlightBookingRequest request, CancellationToken cancellationToken)
+    {
+        if (!await IsOwnBookingAsync(request.SelectedOfferId, request.CustomerId, request.ClientReference, request.ProviderId, request.Locator, cancellationToken))
+        {
+            return new FlightCancellationResult(FlightCancellationOutcome.NotCancelled, Detail: "The cancellation request was not valid; nothing was sent to the supplier");
+        }
+
+        var cancelled = await fulfilment.CancelAsync(
+            new Ports.FlightCancellationDetails(new ClientReference(request.ClientReference), new ProviderBookingRef(request.ProviderId, request.Locator)),
+            cancellationToken);
+        return cancelled switch
+        {
+            { Outcome: SupplierWriteOutcome.Done, Confirmation: { } done } => new FlightCancellationResult(FlightCancellationOutcome.Cancelled, done.Kind.ToString(), done.SupplierRefund),
+            { Outcome: SupplierWriteOutcome.NotDone } => new FlightCancellationResult(FlightCancellationOutcome.NotCancelled, Detail: "The supplier did not cancel the booking"),
+            _ => new FlightCancellationResult(FlightCancellationOutcome.Unknown),
+        };
+    }
+
+    // The customer's own selection, booked with that supplier: anything else is refused before a write.
+    private async Task<bool> IsOwnBookingAsync(Guid selectedOfferId, string customerId, string clientReference, string providerId, string locator, CancellationToken cancellationToken) =>
+        ClientReference.IsValid(clientReference)
+        && !string.IsNullOrWhiteSpace(locator)
+        && await store.FindByIdAsync(selectedOfferId, cancellationToken) is { } selection
+        && selection.IsOwnedBy(customerId)
+        && selection.ProviderId == providerId;
+
     private static FlightBookingResult Map(SupplierBookingOutcome outcome, string providerId) => outcome switch
     {
+        SupplierBookingOutcome.Booked { Confirmation.State: Ports.FlightBookingState.Cancelled } cancelled => new FlightBookingResult(
+            FlightBookingStatus.Cancelled, cancelled.Confirmation.Booking.ProviderId, cancelled.Confirmation.Booking.Value, Ticketing(cancelled.Confirmation.Ticketing),
+            TicketNumbers: cancelled.Confirmation.TicketNumbers),
         SupplierBookingOutcome.Booked booked => new FlightBookingResult(
-            FlightBookingStatus.Booked, booked.Confirmation.Booking.ProviderId, booked.Confirmation.Booking.Value, Ticketing(booked.Confirmation.Ticketing)),
+            FlightBookingStatus.Booked, booked.Confirmation.Booking.ProviderId, booked.Confirmation.Booking.Value, Ticketing(booked.Confirmation.Ticketing),
+            TicketNumbers: booked.Confirmation.TicketNumbers, TicketingDeadline: booked.Confirmation.TicketingDeadline),
         SupplierBookingOutcome.NotBooked notBooked => new FlightBookingResult(FlightBookingStatus.NotBooked, providerId, Detail: Describe(notBooked.Reason)),
         SupplierBookingOutcome.NotFound => new FlightBookingResult(FlightBookingStatus.NotFound, providerId),
         SupplierBookingOutcome.Mismatch mismatch => new FlightBookingResult(FlightBookingStatus.Mismatch, providerId, mismatch.Confirmation.Booking.Value),

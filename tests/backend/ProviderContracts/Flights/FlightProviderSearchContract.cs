@@ -29,6 +29,18 @@ public abstract class FlightProviderSearchContract
         }
     }
 
+    /// <summary>Whether the adapter issues tickets and cancels bookings (ADR 0036); skipped, never passed, when it does not.</summary>
+    protected virtual bool SupportsFulfilment =>
+        SupportsBooking && Provider.Capabilities.Implements(ProviderOperation.IssueTickets) && Provider.Capabilities.Implements(ProviderOperation.CancelBooking);
+
+    protected void SkipUnlessFulfilment()
+    {
+        if (!SupportsFulfilment)
+        {
+            Assert.Skip($"{Provider.Id} does not implement ticketing and cancellation yet (stage {Provider.Capabilities.Stage}).");
+        }
+    }
+
     protected FlightSearchCriteria OneWay(PassengerMix? passengers = null, CabinClass cabin = CabinClass.Economy) =>
         new(new AirportCode("LHR"), new AirportCode("JFK"), Today.AddDays(30), null, passengers ?? new PassengerMix(1), cabin);
 
@@ -282,6 +294,127 @@ public abstract class FlightProviderSearchContract
         await Should.ThrowAsync<OperationCanceledException>(() => Provider.BookAsync(request, cancelled.Token));
         await Should.ThrowAsync<OperationCanceledException>(() => Provider.RetrieveBookingAsync(request.ClientReference, cancelled.Token));
     }
+
+    // ---------- Ticketing and cancellation (ADR 0036) ----------
+
+    [Fact]
+    public async Task Issued_tickets_belong_to_our_booking_and_the_lookup_shows_them()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+
+        var issued = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+        var lookup = await Provider.RetrieveBookingAsync(booked.ClientReference, TestContext.Current.CancellationToken);
+
+        issued.IsSuccess.ShouldBeTrue(issued.IsSuccess ? string.Empty : $"Ticketing failed: {issued.Error}");
+        (issued.Value.ClientReference, issued.Value.Booking).ShouldBe((booked.ClientReference, booked.Booking));
+        issued.Value.TicketNumbers.ShouldNotBeEmpty();
+        issued.Value.TicketNumbers.ShouldAllBe(n => !string.IsNullOrWhiteSpace(n));
+        var found = lookup.Value.Booking.ShouldNotBeNull();
+        found.Ticketing.ShouldBe(TicketingStatus.Issued);
+        found.TicketNumbers.ShouldBe(issued.Value.TicketNumbers);
+    }
+
+    [Fact]
+    public async Task Asking_again_for_issued_tickets_never_issues_a_second_set()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+
+        var first = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+        var second = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+
+        first.IsSuccess.ShouldBeTrue();
+        if (second.IsSuccess)
+        {
+            second.Value.TicketNumbers.ShouldBe(first.Value.TicketNumbers);
+        }
+    }
+
+    [Fact]
+    public async Task Tickets_are_never_issued_above_the_agreed_price()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+        var request = Ticketing(booked) with { MaximumTotalPrice = booked.TotalPrice with { Amount = booked.TotalPrice.Amount - 1m } };
+
+        var issued = await Provider.IssueTicketsAsync(request, TestContext.Current.CancellationToken);
+
+        issued.IsSuccess.ShouldBeFalse();
+        (await Provider.RetrieveBookingAsync(booked.ClientReference, TestContext.Current.CancellationToken)).Value.Booking.ShouldNotBeNull()
+            .Ticketing.ShouldBe(TicketingStatus.Pending);
+    }
+
+    [Fact]
+    public async Task Ticketing_an_unknown_booking_is_an_error_not_an_exception()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+
+        var issued = await Provider.IssueTicketsAsync(
+            new FlightTicketingDetails(NewReference(), booked.Booking, booked.TotalPrice), TestContext.Current.CancellationToken);
+
+        issued.IsSuccess.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_unticketed_booking_is_cancelled_once_and_never_ticketed_afterwards()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+
+        var cancelled = await Provider.CancelBookingAsync(new FlightCancellationDetails(booked.ClientReference, booked.Booking), TestContext.Current.CancellationToken);
+        var again = await Provider.CancelBookingAsync(new FlightCancellationDetails(booked.ClientReference, booked.Booking), TestContext.Current.CancellationToken);
+        var issued = await Provider.IssueTicketsAsync(Ticketing(booked), TestContext.Current.CancellationToken);
+        var lookup = await Provider.RetrieveBookingAsync(booked.ClientReference, TestContext.Current.CancellationToken);
+
+        cancelled.IsSuccess.ShouldBeTrue(cancelled.IsSuccess ? string.Empty : $"Cancellation failed: {cancelled.Error}");
+        cancelled.Value.Kind.ShouldBe(FlightCancellationKind.BookingCancelled);
+        cancelled.Value.Booking.ShouldBe(booked.Booking);
+        if (again.IsSuccess)
+        {
+            again.Value.Kind.ShouldBe(cancelled.Value.Kind);
+        }
+
+        issued.IsSuccess.ShouldBeFalse();
+        (lookup.Value.Booking?.State ?? FlightBookingState.Cancelled).ShouldBe(FlightBookingState.Cancelled);
+    }
+
+    [Fact]
+    public async Task Ticketing_and_cancellation_honour_cancellation()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(() => Provider.IssueTicketsAsync(Ticketing(booked), cancelled.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => Provider.CancelBookingAsync(new FlightCancellationDetails(booked.ClientReference, booked.Booking), cancelled.Token));
+    }
+
+    /// <summary>A booked, unticketed one-adult offer.</summary>
+    protected async Task<FlightBookingConfirmation> Booked(string familyName = "Traveller")
+    {
+        var (request, _) = await BookableOffer(familyName);
+        var booked = await Provider.BookAsync(request, TestContext.Current.CancellationToken);
+        booked.IsSuccess.ShouldBeTrue(booked.IsSuccess ? string.Empty : $"Booking failed: {booked.Error}");
+        booked.Value.Ticketing.ShouldBe(TicketingStatus.Pending);
+        return booked.Value;
+    }
+
+    [Fact]
+    public async Task A_booking_cheaper_than_the_agreed_price_is_ticketed_at_its_own_price()
+    {
+        SkipUnlessFulfilment();
+        var booked = await Booked();
+        var request = Ticketing(booked) with { MaximumTotalPrice = booked.TotalPrice with { Amount = booked.TotalPrice.Amount + 1m } };
+
+        var issued = await Provider.IssueTicketsAsync(request, TestContext.Current.CancellationToken);
+
+        issued.IsSuccess.ShouldBeTrue(issued.IsSuccess ? string.Empty : $"Ticketing failed: {issued.Error}");
+    }
+
+    protected static FlightTicketingDetails Ticketing(FlightBookingConfirmation booked) => new(booked.ClientReference, booked.Booking, booked.TotalPrice);
 
     /// <summary>A freshly searched and revalidated one-adult offer, with a booking request at its current price.</summary>
     protected async Task<(FlightBookingDetails Request, FlightOffer Offer)> BookableOffer(string familyName = "Traveller")
