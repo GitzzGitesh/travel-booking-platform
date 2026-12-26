@@ -230,6 +230,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The price line by line (ADR 0038), under the total. */
+.sel-breakdown {
+  display: block;
+  grid-column: 1 / -1;
+}
+
 .note {
   grid-column: 1 / -1;
   display: flex;

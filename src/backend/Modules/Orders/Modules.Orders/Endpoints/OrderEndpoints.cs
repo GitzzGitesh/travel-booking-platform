@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Flights.Contracts;
 using TravelBooking.Modules.Hotels.Contracts;
@@ -212,7 +213,10 @@ internal sealed record OrderResponse(
                         : null)
                 : null,
             booked?.GetValueOrDefault(item.Id)?.Flight is { } flight ? FlightItineraryResponse.From(flight) : null,
-            booked?.GetValueOrDefault(item.Id)?.Hotel is { } stay ? HotelStayResponse.From(stay) : null)).ToList(),
+            booked?.GetValueOrDefault(item.Id)?.Hotel is { } stay ? HotelStayResponse.From(stay) : null)
+        {
+            PriceBreakdown = OrderPriceBreakdownResponse.From(item.Price),
+        }).ToList(),
         cancellation is null ? null : CancellationRequestResponse.From(cancellation));
 }
 
@@ -225,7 +229,24 @@ internal sealed record OrderResponse(
 internal sealed record OrderItemResponse(
     Guid ItemId, string Product, Guid SelectedOfferId, string Status, OrderAmountResponse AgreedPrice, DateTimeOffset OfferExpiresAt, bool PriceChangeAccepted,
     string? BookingReference, string? Ticketing, TravellersNeededResponse? Travellers, CancellationTermsResponse? Cancellation = null,
-    FlightItineraryResponse? Flight = null, HotelStayResponse? Hotel = null);
+    FlightItineraryResponse? Flight = null, HotelStayResponse? Hotel = null)
+{
+    /// <summary>The agreed price as the customer sees it (ADR 0038): the fare and our service fee, which add up to the total.</summary>
+    public required OrderPriceBreakdownResponse PriceBreakdown { get; init; }
+}
+
+/// <summary>
+/// An item's agreed price for the customer (ADR 0038): the fare (with our markup folded in, never shown on its own), our
+/// service fee, and the total they add up to. Never the supplier's net price.
+/// </summary>
+internal sealed record OrderPriceBreakdownResponse(OrderAmountResponse Fare, OrderAmountResponse ServiceFee, OrderAmountResponse Total)
+{
+    public static OrderPriceBreakdownResponse From(ItemPrice price) => new(Amount(price.Fare), Amount(price.ServiceFee), Amount(price.Total));
+
+    // At the stored scale (decimal(19,4)): the same text when first answered as when read back later (a replay), even for a
+    // charge that was computed as a plain 0.
+    private static OrderAmountResponse Amount(Money money) => new((money.Amount + 0.0000m).ToString(CultureInfo.InvariantCulture), money.Currency.Value);
+}
 
 /// <summary>The flights of a flight item (local times at each airport) and its passenger mix. On the order page only.</summary>
 internal sealed record FlightItineraryResponse(IReadOnlyList<FlightLegResponse> Legs, string Cabin, int Adults, int Children, int Infants)

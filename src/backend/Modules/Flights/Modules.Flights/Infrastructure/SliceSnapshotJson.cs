@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TravelBooking.BuildingBlocks;
+using TravelBooking.Modules.Flights.Domain;
 using TravelBooking.Modules.Flights.Ports;
 
 namespace TravelBooking.Modules.Flights.Infrastructure;
@@ -133,4 +134,46 @@ internal static class FareSnapshotJson
     private sealed record StoredPassengerFare(string Type, int Count, decimal BaseFare, decimal TaxesAndFees, string Currency);
 
     private sealed record StoredBaggage(int CheckedBags, int CabinBags, int? CheckedBagMaxWeightKg);
+}
+
+/// <summary>
+/// Our charges on a selected offer (ADR 0038) as stored JSON, versioned like the itinerary: markup, service fee, the
+/// per-passenger markups and the rule (id and version) that set them, with exact decimal amounts.
+/// </summary>
+internal static class ChargesSnapshotJson
+{
+    private const int _currentVersion = 1;
+    private static readonly JsonSerializerOptions _options = new(JsonSerializerDefaults.Web);
+
+    public static string Write(OfferCharges charges) =>
+        JsonSerializer.Serialize(
+            new StoredCharges(
+                _currentVersion,
+                charges.Currency.Value,
+                charges.Markup.Amount,
+                charges.ServiceFee.Amount,
+                [.. charges.PerPersonMarkups.Select(m => m.Amount)],
+                charges.RuleId,
+                charges.RuleVersion),
+            _options);
+
+    public static OfferCharges Read(string json)
+    {
+        var stored = JsonSerializer.Deserialize<StoredCharges>(json, _options)
+            ?? throw new InvalidOperationException("An empty charges snapshot cannot be read.");
+        if (stored.V != _currentVersion)
+        {
+            throw new InvalidOperationException($"Unsupported charges snapshot version {stored.V}.");
+        }
+
+        var currency = new CurrencyCode(stored.Currency);
+        return new OfferCharges(
+            new Money(stored.Markup, currency),
+            new Money(stored.ServiceFee, currency),
+            [.. stored.PerPersonMarkups.Select(amount => new Money(amount, currency))],
+            stored.RuleId,
+            stored.RuleVersion);
+    }
+
+    private sealed record StoredCharges(int V, string Currency, decimal Markup, decimal ServiceFee, List<decimal> PerPersonMarkups, Guid? RuleId, int? RuleVersion);
 }

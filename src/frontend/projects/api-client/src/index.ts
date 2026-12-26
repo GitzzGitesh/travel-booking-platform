@@ -48,6 +48,7 @@ export type { MoneyResponse } from './models/money-response';
 export type { OrderAmountResponse } from './models/order-amount-response';
 export type { OrderItemResponse } from './models/order-item-response';
 export type { OrderPage } from './models/order-page';
+export type { OrderPriceBreakdownResponse } from './models/order-price-breakdown-response';
 export type { OrderResponse } from './models/order-response';
 export type { OrderTravellersResponse } from './models/order-travellers-response';
 export type { PassengerFareResponse } from './models/passenger-fare-response';

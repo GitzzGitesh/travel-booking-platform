@@ -307,6 +307,10 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("LateTicketsSeenAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal>("MarkupAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<DateTimeOffset?>("NextBookingLookupAt")
                         .HasColumnType("datetimeoffset");
 
@@ -322,6 +326,12 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("PriceAcceptedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("PricingRuleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("PricingRuleVersion")
+                        .HasColumnType("int");
+
                     b.Property<string>("Product")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -334,6 +344,10 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.Property<Guid>("SelectedOfferId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ServiceFeeAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -359,6 +373,10 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<string>("SupplierLocator")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("SupplierPriceAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
 
                     b.Property<decimal?>("SupplierRefundAmount")
                         .HasPrecision(19, 4)
@@ -424,6 +442,8 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.ToTable("FlightOrderItems", "orders", t =>
                         {
+                            t.HasCheckConstraint("CK_FlightOrderItems_PriceBreakdown", "[AgreedAmount] = [SupplierPriceAmount] + [MarkupAmount] + [ServiceFeeAmount] AND [MarkupAmount] >= 0 AND [ServiceFeeAmount] >= 0");
+
                             t.HasCheckConstraint("CK_FlightOrderItems_Product", "[Product] IN ('Flight', 'Hotel')");
 
                             t.HasCheckConstraint("CK_FlightOrderItems_Status", "[Status] IN ('Draft', 'AwaitingPayment', 'Abandoned', 'Booking', 'PendingConfirmation', 'ManualReview', 'Confirmed', 'Failed', 'Cancelled', 'Ticketing', 'Fulfilled', 'FulfilmentFailed', 'CancellationPending')");

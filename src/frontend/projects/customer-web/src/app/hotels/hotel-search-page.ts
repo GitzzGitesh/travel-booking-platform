@@ -44,6 +44,7 @@ import { DateRangePicker } from '../ui/date-range-picker';
 import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from '../flights/flight-format';
+import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
 import { boardLabel } from './hotel-format';
 
 /** Mirrors the API's limits (HotelSearchCriteria, ADR 0030). The server remains the authority. */
@@ -99,6 +100,9 @@ type PriceCheckState =
       readonly kind: 'changed' | 'accepting';
       readonly previous: HotelAmountResponse;
       readonly next: HotelAmountResponse;
+      /** Our service fee before and after (ADR 0038): a fee change alone is a price change too (F-05). */
+      readonly previousFee: HotelAmountResponse | null;
+      readonly nextFee: HotelAmountResponse | null;
       readonly quoteId: string;
       readonly termsChanged: boolean;
       readonly cancellation: HotelCancellationResponse | null;
@@ -123,7 +127,7 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-hotel-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DateRangePicker, SearchHero, HomeSections],
+  imports: [ReactiveFormsModule, DateRangePicker, SearchHero, HomeSections, PriceBreakdown],
   templateUrl: './hotel-search-page.html',
   styleUrls: [
     '../flights/flight-search-page.css',
@@ -146,6 +150,7 @@ export class HotelSearchPage {
   protected readonly ageOptions = Array.from({ length: maxChildAge + 1 }, (_, i) => i);
   protected readonly today = localToday();
   protected readonly formatMoney = formatMoney;
+  protected readonly chargesServiceFee = chargesServiceFee;
 
   protected readonly form = new FormGroup(
     {
@@ -451,6 +456,12 @@ export class HotelSearchPage {
     return check.kind === 'confirmed' ? check.confirmed.totalPrice : selection.totalPrice;
   }
 
+  /** The service fee in the agreed price (ADR 0038), as the server states it. */
+  protected agreedFee(selection: SelectedHotelOfferResponse): HotelAmountResponse {
+    const check = this.priceCheck();
+    return check.kind === 'confirmed' ? check.confirmed.serviceFee : selection.serviceFee;
+  }
+
   /** The room and board the customer has agreed to: the confirmed ones once checked (F-53), otherwise the selected. */
   protected agreedRoom(selection: SelectedHotelOfferResponse): string {
     const check = this.confirmedCheck();
@@ -503,6 +514,8 @@ export class HotelSearchPage {
         kind: 'changed',
         previous: problem.previousTotalPrice,
         next: problem.newTotalPrice,
+        previousFee: problem.previousServiceFee ?? null,
+        nextFee: problem.newServiceFee ?? null,
         quoteId: problem.priceQuoteId,
         termsChanged: problem.termsChanged === true,
         cancellation: problem.cancellation ?? null,

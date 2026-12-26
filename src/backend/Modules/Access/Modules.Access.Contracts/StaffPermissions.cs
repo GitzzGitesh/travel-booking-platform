@@ -41,10 +41,20 @@ public static class StaffPermissions
     /// <summary>Approve or reject another staff member's request (checker): never one's own, never for one's own access.</summary>
     public const string AccessGrantsApprove = "access.grants.approve";
 
+    /// <summary>See the pricing rules and proposed changes (ADR 0038).</summary>
+    public const string PricingRead = "pricing.read";
+
+    /// <summary>Propose a pricing rule change, or withdraw one's own proposal (maker, ADR 0038).</summary>
+    public const string PricingPropose = "pricing.propose";
+
+    /// <summary>Approve or reject another staff member's pricing change (checker, ADR 0038): never one's own.</summary>
+    public const string PricingApprove = "pricing.approve";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OrdersRead, BookingsReviewResolve, PaymentsRead, PaymentsReviewResolve, PersonalDataLegalHold, PersonalDataLegalHoldApprove,
         RefundsRequest, RefundsApprove,
         AccessGrantsRead, AccessGrantsRequest, AccessGrantsApprove,
+        PricingRead, PricingPropose, PricingApprove,
     ];
 }

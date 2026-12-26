@@ -15,6 +15,12 @@ internal sealed class StubBookings : IFlightBookings
 
     public List<string> LookedUp { get; } = [];
 
+    /// <summary>The price each lookup was asked to check the booking against (ADR 0038: the supplier's net price).</summary>
+    public List<Money> LookupPrices { get; } = [];
+
+    /// <summary>The most each ticketing request let the supplier ticket for (ADR 0038: its net price).</summary>
+    public List<Money> TicketingPrices { get; } = [];
+
     public bool LookupThrows { get; set; }
 
     public Task<FlightBookingResult> BookAsync(FlightBookingRequest request, CancellationToken cancellationToken)
@@ -40,6 +46,7 @@ internal sealed class StubBookings : IFlightBookings
     public Task<FlightTicketingResult> IssueTicketsAsync(IssueFlightTicketsRequest request, CancellationToken cancellationToken)
     {
         Ticketed.Add(request.ClientReference);
+        TicketingPrices.Add(request.AgreedPrice);
         DuringTicketing?.Invoke();
         return TicketingThrows ? throw new HttpRequestException("supplier down") : Task.FromResult(NextTicketing);
     }
@@ -70,6 +77,7 @@ internal sealed class StubBookings : IFlightBookings
     public Task<FlightBookingResult> ReconcileAsync(Guid selectedOfferId, string customerId, string clientReference, Money agreedPrice, CancellationToken cancellationToken)
     {
         LookedUp.Add(clientReference);
+        LookupPrices.Add(agreedPrice);
         return LookupThrows ? throw new HttpRequestException("supplier down") : Task.FromResult(NextLookup);
     }
 }

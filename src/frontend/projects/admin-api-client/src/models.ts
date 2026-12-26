@@ -4,6 +4,7 @@
 export type { AdminAmount } from './models/admin-amount';
 export type { AdminCancellationRequest } from './models/admin-cancellation-request';
 export type { AdminHotelStay } from './models/admin-hotel-stay';
+export type { AdminItemPriceResponse } from './models/admin-item-price-response';
 export type { AdminOrderDetail } from './models/admin-order-detail';
 export type { AdminOrderItem } from './models/admin-order-item';
 export type { AdminOrderPage } from './models/admin-order-page';
@@ -29,6 +30,17 @@ export type { LegalHoldStatusResponse } from './models/legal-hold-status-respons
 export type { OrderAmountResponse } from './models/order-amount-response';
 export type { PaymentReviewResolutionRequest } from './models/payment-review-resolution-request';
 export type { PaymentReviewResolutionResponse } from './models/payment-review-resolution-response';
+export type { PricingCabin } from './models/pricing-cabin';
+export type { PricingChangeAction } from './models/pricing-change-action';
+export type { PricingChangePage } from './models/pricing-change-page';
+export type { PricingChangeRequest } from './models/pricing-change-request';
+export type { PricingChangeResponse } from './models/pricing-change-response';
+export type { PricingDecisionRequest } from './models/pricing-decision-request';
+export type { PricingProduct } from './models/pricing-product';
+export type { PricingRulePage } from './models/pricing-rule-page';
+export type { PricingRuleResponse } from './models/pricing-rule-response';
+export type { PricingTermsResponse } from './models/pricing-terms-response';
+export type { PricingWithdrawalRequest } from './models/pricing-withdrawal-request';
 export type { ProblemDetails } from './models/problem-details';
 export type { RefundCaseKind } from './models/refund-case-kind';
 export type { RefundCaseRequest } from './models/refund-case-request';

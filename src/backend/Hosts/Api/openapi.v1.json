@@ -1893,7 +1893,8 @@
           "totalPrice",
           "selectedTotalPrice",
           "offerExpiresAt",
-          "revalidatedAt"
+          "revalidatedAt",
+          "serviceFee"
         ],
         "type": "object",
         "properties": {
@@ -1914,6 +1915,9 @@
           "revalidatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/MoneyResponse"
           }
         }
       },
@@ -1926,7 +1930,8 @@
           "offerExpiresAt",
           "revalidatedAt",
           "room",
-          "board"
+          "board",
+          "serviceFee"
         ],
         "type": "object",
         "properties": {
@@ -1956,6 +1961,9 @@
           },
           "board": {
             "$ref": "#/components/schemas/BoardBasis"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/HotelAmountResponse"
           }
         }
       },
@@ -2209,7 +2217,8 @@
           "totalPrice",
           "expiresAt",
           "slices",
-          "fare"
+          "fare",
+          "serviceFee"
         ],
         "type": "object",
         "properties": {
@@ -2232,6 +2241,9 @@
           },
           "fare": {
             "$ref": "#/components/schemas/FlightFareResponse"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/MoneyResponse"
           }
         }
       },
@@ -2472,7 +2484,8 @@
           "totalPrice",
           "feesAtProperty",
           "cancellation",
-          "expiresAt"
+          "expiresAt",
+          "serviceFee"
         ],
         "type": "object",
         "properties": {
@@ -2508,6 +2521,9 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/HotelAmountResponse"
           }
         }
       },
@@ -2660,6 +2676,26 @@
             ]
           },
           "newTotalPrice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HotelAmountResponse"
+              }
+            ]
+          },
+          "previousServiceFee": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HotelAmountResponse"
+              }
+            ]
+          },
+          "newServiceFee": {
             "oneOf": [
               {
                 "type": "null"
@@ -2845,7 +2881,8 @@
           "priceChangeAccepted",
           "bookingReference",
           "ticketing",
-          "travellers"
+          "travellers",
+          "priceBreakdown"
         ],
         "type": "object",
         "properties": {
@@ -2924,6 +2961,9 @@
                 "$ref": "#/components/schemas/HotelStayResponse"
               }
             ]
+          },
+          "priceBreakdown": {
+            "$ref": "#/components/schemas/OrderPriceBreakdownResponse"
           }
         }
       },
@@ -2945,6 +2985,25 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "OrderPriceBreakdownResponse": {
+        "required": [
+          "fare",
+          "serviceFee",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "fare": {
+            "$ref": "#/components/schemas/OrderAmountResponse"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/OrderAmountResponse"
+          },
+          "total": {
+            "$ref": "#/components/schemas/OrderAmountResponse"
           }
         }
       },
@@ -3132,7 +3191,8 @@
           "totalPrice",
           "offerExpiresAt",
           "slices",
-          "fare"
+          "fare",
+          "serviceFee"
         ],
         "type": "object",
         "properties": {
@@ -3163,6 +3223,9 @@
           },
           "fare": {
             "$ref": "#/components/schemas/FlightFareResponse"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/MoneyResponse"
           }
         }
       },
@@ -3179,7 +3242,8 @@
           "nights",
           "totalPrice",
           "cancellation",
-          "offerExpiresAt"
+          "offerExpiresAt",
+          "serviceFee"
         ],
         "type": "object",
         "properties": {
@@ -3225,6 +3289,9 @@
           "offerExpiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/HotelAmountResponse"
           }
         }
       },
@@ -3270,6 +3337,26 @@
             ]
           },
           "newTotalPrice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "previousServiceFee": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "newServiceFee": {
             "oneOf": [
               {
                 "type": "null"

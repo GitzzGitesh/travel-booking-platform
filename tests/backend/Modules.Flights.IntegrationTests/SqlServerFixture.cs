@@ -14,10 +14,15 @@ public sealed class SqlServerFixture : IAsyncLifetime
 {
     private readonly MsSqlContainer _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
-    internal FlightsDbContext CreateContext() =>
+    internal FlightsDbContext CreateContext(string? database = null) =>
         new(new DbContextOptionsBuilder<FlightsDbContext>()
-            .UseSqlServer(_container.GetConnectionString(), sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FlightsDbContext.Schema))
+            .UseSqlServer(ConnectionString(database), sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FlightsDbContext.Schema))
             .Options);
+
+    // Another database on the same server, for tests that migrate step by step (the shared one is fully migrated).
+    private string ConnectionString(string? database) => database is null
+        ? _container.GetConnectionString()
+        : new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(_container.GetConnectionString()) { InitialCatalog = database }.ConnectionString;
 
     public async ValueTask InitializeAsync()
     {

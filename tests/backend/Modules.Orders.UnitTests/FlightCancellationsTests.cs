@@ -28,13 +28,88 @@ public sealed class FlightCancellationsTests
     private readonly FakeRefundCaseStore _cases = new();
     private readonly FakeCancellationRequestStore _requests = new();
     private readonly FakePayments _payments = new();
-    private readonly Order _order = OrderTests.NewOrder();
+    private readonly RefundOptions _refunds = new();
+    private Order _order = OrderTests.NewOrder();
 
     public FlightCancellationsTests()
     {
+        Booked();
+    }
+
+    // The order booked and awaiting its tickets; with a price made up of a markup and a fee when one is given (ADR 0038).
+    private void Booked(ItemPrice? price = null)
+    {
+        if (price is not null)
+        {
+            _store.Orders.Remove(_order);
+            _order = OrderTests.NewOrder(price: price);
+        }
+
         _order.StartBooking(_paymentId.ToString(), Context());
         _order.Confirm(ItemId, "mock", "ABC234", Context(), TicketingStatus.Pending, _clock.GetUtcNow().AddHours(24)).IsSuccess.ShouldBeTrue();
         _store.Orders.Add(_order);
+    }
+
+    [Theory]
+    // supplier refund, fee, refund the service fee -> refund (240 supplier + 18 markup + 12 fee = 270 paid)
+    [InlineData(120, 10, true, 131)]
+    [InlineData(120, 10, false, 119)]
+    [InlineData(240, 0, true, 270)]
+    public async Task F09_a_cancelled_flight_with_markup_refunds_the_markup_in_proportion_and_the_fee_as_configured(
+        int supplierRefund, int fee, bool refundServiceFee, int expected)
+    {
+        Booked(OrderTests.MarkedUp);
+        Charged();
+        _refunds.RefundServiceFee = refundServiceFee;
+        _flights.NextCancellation = new FlightCancellationResult(FlightCancellationOutcome.Cancelled, "TicketsRefunded", new Money(supplierRefund, _xts));
+
+        var (_, refundCase) = await Open(fee: fee);
+
+        (refundCase!.Status, refundCase.AmountValue, refundCase.SupplierRefundValue).ShouldBe((RefundCaseStatus.PendingApproval, (decimal)expected, (decimal?)supplierRefund));
+    }
+
+    [Fact]
+    public async Task F09_an_unticketed_booking_cancelled_refunds_the_whole_supplier_price_with_its_markup_and_fee()
+    {
+        Booked(OrderTests.MarkedUp);
+        Charged();
+        _flights.NextCancellation = new FlightCancellationResult(FlightCancellationOutcome.Cancelled, "BookingCancelled", null);
+
+        var (_, refundCase) = await Open(fee: 10m);
+
+        refundCase!.AmountValue.ShouldBe(260m); // 240 + 18 + 12 - 10
+    }
+
+    [Fact]
+    public async Task F08_a_lost_cancellation_answer_is_looked_up_against_the_supplier_net_price()
+    {
+        Booked(OrderTests.MarkedUp);
+        Charged();
+        _flights.NextCancellation = new FlightCancellationResult(FlightCancellationOutcome.Unknown);
+        await Open();
+
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        _flights.NextLookup = new FlightBookingResult(FlightBookingStatus.Cancelled, "mock", "ABC234", CancellationKind: "TicketsVoided", SupplierRefund: new Money(240m, _xts));
+        await Resolve();
+
+        _flights.LookupPrices.ShouldBe([OrderTests.MarkedUp.Supplier]);
+        Item.Status.ShouldBe(OrderItemStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task F09_a_quote_with_markup_uses_the_refund_formula()
+    {
+        Booked(OrderTests.MarkedUp);
+        Charged();
+        _flights.NextQuote = new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.Quoted, "TicketsRefunded", new Money(120m, _xts));
+
+        var (_, quote) = await Quote();
+
+        (quote!.Refund, quote.Paid).ShouldBe(((Money?)new Money(141m, _xts), new Money(270m, _xts)));
+
+        _flights.NextQuote = new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.Quoted, "BookingCancelled", null);
+        (_, quote) = await Quote();
+        (quote!.SupplierRefund, quote.Refund).ShouldBe(((Money?)new Money(240m, _xts), (Money?)new Money(270m, _xts)));
     }
 
     private Guid ItemId => _order.Items[0].Id;
@@ -356,6 +431,34 @@ public sealed class FlightCancellationsTests
     }
 
     [Fact]
+    public async Task F09_a_desk_cancellation_and_a_stated_refund_with_markup_follow_the_same_formula()
+    {
+        Booked(OrderTests.MarkedUp);
+        Charged();
+        _flights.NextCancellation = new FlightCancellationResult(FlightCancellationOutcome.Cancelled, "TicketsRefunded", null);
+        var (_, refundCase) = await Open();
+
+        var (_, after) = await Handler().StateSupplierRefundAsync(refundCase!.Id, 120m, "STMT-1", "TICKET-2", "key-s", new RefundActor("staff-3", "account-c"), Source(),
+            CancellationToken.None);
+
+        after!.AmountValue.ShouldBe(141m); // 120 + 9 markup + 12 fee
+    }
+
+    [Fact]
+    public async Task F09_a_desk_cancellation_with_markup_after_a_refusal_refunds_the_markup_in_proportion()
+    {
+        Booked(OrderTests.MarkedUp);
+        Charged();
+        _flights.NextCancellation = new FlightCancellationResult(FlightCancellationOutcome.NotCancelled, Detail: "The supplier did not cancel the booking");
+        await Open();
+        _refunds.RefundServiceFee = false;
+
+        var (_, deskCase) = await Handler(fee: 10m).OpenAsync(Command(key: "key-desk", supplierReference: "DESK-1", supplierRefund: 120m), CancellationToken.None);
+
+        deskCase!.AmountValue.ShouldBe(119m); // 120 + 9 markup, fee kept, less 10
+    }
+
+    [Fact]
     public async Task F46_a_refused_flight_never_ticketed_is_cancelled_with_nothing_to_refund()
     {
         _flights.NextCancellation = new FlightCancellationResult(FlightCancellationOutcome.NotCancelled);
@@ -455,97 +558,22 @@ public sealed class FlightCancellationsTests
         new(_order.Id, RefundCaseKind.Cancellation, [ItemId], supplierReference, supplierRefund, null, "TICKET-1", key, new RefundActor("staff-1", "account-a"), Source());
 
     private Task<(RefundQuoteOutcome Outcome, RefundQuote? Quote)> Quote() =>
-        new RefundQuoteQuery(_store, _cases, _payments, _flights, Options.Create(new RefundOptions()), _clock).QuoteAsync(_order.Id, ItemId, CancellationToken.None);
+        new RefundQuoteQuery(_store, _cases, _payments, _flights, Options.Create(_refunds), _clock).QuoteAsync(_order.Id, ItemId, CancellationToken.None);
 
     private Task Resolve() =>
         Cancellations().ResolveAsync(_order.Id, ItemId, new TransitionContext(_clock.GetUtcNow(), FlightTicketing.Actor, "trace-w"), CancellationToken.None);
 
     private RefundCaseHandler Handler(decimal fee = 0m)
     {
-        var refunds = new RefundOptions();
-        refunds.CancellationFee[_xts.Value] = fee;
-        return new RefundCaseHandler(_store, _cases, _requests, _payments, Options.Create(refunds), Options.Create(new TicketingOptions()), Cancellations(), _clock,
+        _refunds.CancellationFee[_xts.Value] = fee;
+        return new RefundCaseHandler(_store, _cases, _requests, _payments, Options.Create(_refunds), Options.Create(new TicketingOptions()), Cancellations(), _clock,
             NullLogger<RefundCaseHandler>.Instance);
     }
 
     private FlightCancellations Cancellations() =>
-        new(_store, _cases, _requests, _flights, Options.Create(new TicketingOptions()), NullLogger<FlightCancellations>.Instance);
+        new(_store, _cases, _requests, _flights, Options.Create(new TicketingOptions()), Options.Create(_refunds), NullLogger<FlightCancellations>.Instance);
 
     private static AuditSource Source() => new("trace-r", null, null);
 
     private TransitionContext Context() => new(_clock.GetUtcNow(), "system", "trace-t");
-
-    private sealed class FakePayments : IOrderPayments
-    {
-        public OrderPaymentBalance? Balance { get; set; }
-
-        public LiveOrderPayment? Live { get; set; }
-
-        public Task<OrderPaymentBalance?> FindRefundableAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Balance);
-
-        public Task<LiveOrderPayment?> FindLiveAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Live);
-
-        public Task<Result<OrderPaymentResult, OrderPaymentFailure>> AuthorizeAsync(OrderPaymentRequest request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<OrderPaymentResult?> ResumeAsync(Guid orderId, string customerId, string idempotencyKey, string? correlationId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class FakeStore : IOrderStore
-    {
-        private readonly List<IIntegrationEvent> _pending = [];
-
-        public List<Order> Orders { get; } = [];
-
-        public List<IIntegrationEvent> Published { get; } = [];
-
-        public int FailNextSaves { get; set; }
-
-        public Task<Order?> FindAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Orders.SingleOrDefault(o => o.Id == orderId));
-
-        public Task<bool> TrySaveAsync(CancellationToken cancellationToken)
-        {
-            if (FailNextSaves > 0)
-            {
-                FailNextSaves--;
-                _pending.Clear();
-                return Task.FromResult(false);
-            }
-
-            Published.AddRange(_pending);
-            _pending.Clear();
-            return Task.FromResult(true);
-        }
-
-        public void Publish<TEvent>(TEvent integrationEvent, string? correlationId)
-            where TEvent : IIntegrationEvent => _pending.Add(integrationEvent);
-
-        public Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<Order?> FindOwnedAsync(Guid orderId, string customerId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Order?> FindByIdempotencyKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Guid?> FindOrderIdBySelectedOfferAsync(Guid selectedOfferId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> TryAddAsync(Order order, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<bool> IsReleaseRequestPendingAsync(Guid paymentId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Guid>> FindWithExpiredUnpaidItemsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Guid>> FindBookingsToReconcileAsync(DateTimeOffset startedBefore, DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Order>> SearchAsync(string? bookingReference, Guid? orderId, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<Order>> FindWithItemStatusAsync(OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public void Audit(AuditEntry entry)
-        {
-        }
-    }
 }

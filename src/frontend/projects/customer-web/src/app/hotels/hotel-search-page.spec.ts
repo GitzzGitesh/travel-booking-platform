@@ -39,6 +39,7 @@ function offer(
       penaltyAfterDeadline: { amount: '120', currency: 'XTS' },
     },
     expiresAt: '2099-01-15T09:30:00+00:00',
+    serviceFee: { amount: '0', currency: 'XTS' },
     ...overrides,
   };
 }
@@ -53,6 +54,7 @@ function selected(): SelectedHotelOfferResponse {
     room: o.room,
     board: o.board,
     totalPrice: o.totalPrice,
+    serviceFee: o.serviceFee,
     cancellation: o.cancellation,
     checkIn: '2099-04-10',
     checkOut: '2099-04-13',

@@ -30,6 +30,7 @@
     <ProjectReference Include="..\..\Integrations\Payments\Integrations.Payments.Mock\Integrations.Payments.Mock.csproj" />
     <ProjectReference Include="..\..\Integrations\Payments\Integrations.Payments.Stripe\Integrations.Payments.Stripe.csproj" />
     <ProjectReference Include="..\..\Modules\Payments\Modules.Payments\Modules.Payments.csproj" />
+    <ProjectReference Include="..\..\Modules\Pricing\Modules.Pricing\Modules.Pricing.csproj" />
   </ItemGroup>
 
   <!-- Observability (ADR 0031): one source, compiled into both hosts (Hosts/Shared), so BuildingBlocks stays framework-only. -->

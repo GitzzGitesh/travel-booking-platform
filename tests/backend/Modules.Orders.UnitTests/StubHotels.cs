@@ -28,7 +28,12 @@ internal sealed class StubHotelSelections(HotelSelectionUnavailable? unavailable
                 ? Result<BookableHotelSelection, HotelSelectionUnavailable>.Failure(reason)
                 : Result<BookableHotelSelection, HotelSelectionUnavailable>.Success(new BookableHotelSelection(
                     selectedOfferId, Price, OrderTests.Now.AddMinutes(30), null, null, 2, 1, 0, new DateOnly(2027, 4, 10), new DateOnly(2027, 4, 13),
-                    new HotelCancellationTerms(true, OrderTests.Now.AddDays(30), new Money(100m, new CurrencyCode("XTS")))));
+                    new HotelCancellationTerms(true, OrderTests.Now.AddDays(30), new Money(100m, new CurrencyCode("XTS"))))
+                {
+                    SupplierPrice = Price,
+                    Markup = new(0m, Price.Currency),
+                    ServiceFee = new(0m, Price.Currency),
+                });
 }
 
 /// <summary>The Hotels booking contract, scripted: every booking and lookup is recorded, and answers as told.</summary>
@@ -42,6 +47,9 @@ internal sealed class StubHotelBookings : IHotelBookings
 
     public List<string> LookedUp { get; } = [];
 
+    /// <summary>The price each lookup was asked to check the booking against (ADR 0038: the supplier's net price).</summary>
+    public List<Money> LookupPrices { get; } = [];
+
     public Task<HotelBookingResult> BookAsync(HotelBookingRequest request, CancellationToken cancellationToken)
     {
         Booked.Add(request);
@@ -51,6 +59,7 @@ internal sealed class StubHotelBookings : IHotelBookings
     public Task<HotelBookingResult> ReconcileAsync(Guid selectedOfferId, string customerId, string clientReference, Money agreedPrice, CancellationToken cancellationToken)
     {
         LookedUp.Add(clientReference);
+        LookupPrices.Add(agreedPrice);
         return Task.FromResult(NextLookup);
     }
 }

@@ -7,5 +7,6 @@ export interface ConfirmedFlightOfferResponse {
   revalidatedAt: string;
   selectedOfferId: string;
   selectedTotalPrice: MoneyResponse;
+  serviceFee: MoneyResponse;
   totalPrice: MoneyResponse;
 }

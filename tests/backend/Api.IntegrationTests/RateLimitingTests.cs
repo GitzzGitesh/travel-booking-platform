@@ -231,7 +231,7 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
             }
 
             builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(values));
-            builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter, TestClientAddress>());
+            builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter, TestClientAddress>().AddNoPricingRules()); // no Pricing database here
         });
 
     private static async Task<HttpResponseMessage> Search(HttpClient client, string clientAddress, string? forwardedFor = null)

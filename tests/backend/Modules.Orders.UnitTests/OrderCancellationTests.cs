@@ -220,7 +220,7 @@ public sealed class OrderCancellationTests
 
     private Order Hotel()
     {
-        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null,
+        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null,
             new TransitionContext(OrderTests.Now, "customer"), OrderTests.OneAdult, CancellationTerms.NonRefundable);
         order.StartBooking(_paymentId.ToString(), _staff);
         order.Confirm(order.Items[0].Id, "mock-hotels", "HTL-1", _staff, ticketing: null);

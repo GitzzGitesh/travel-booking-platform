@@ -166,12 +166,13 @@ jobs:
 
       # Applied the way the pipeline will apply them: never at application startup (database rules).
       # Flights for selection journeys; Orders, Access and Payments for the admin-web operations journeys (ADR 0023);
-      # Customers for the customer booking journey (travellers); Hotels for hotel stays (ADR 0030). The mock payment
+      # Customers for the customer booking journey (travellers); Hotels for hotel stays (ADR 0030); Pricing for the markup
+      # and service-fee rules every search, selection and revalidation reads (ADR 0038, fail closed). The mock payment
       # provider's shared state (ADR 0032) for the Development Api: a test database only, never a production one.
-      - name: Apply Flights, Orders, Access, Payments, Customers, Hotels and mock payment migrations
+      - name: Apply Flights, Orders, Access, Payments, Customers, Hotels, Pricing and mock payment migrations
         run: |
           dotnet tool restore
-          for module in Flights Orders Access Payments Customers Hotels; do
+          for module in Flights Orders Access Payments Customers Hotels Pricing; do
             dotnet ef database update --project "src/backend/Modules/$module/Modules.$module" \
               --startup-project "src/backend/Modules/$module/Modules.$module" --connection "$E2E_FLIGHTS_DB"
           done

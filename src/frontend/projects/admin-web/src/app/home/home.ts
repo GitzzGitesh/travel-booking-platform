@@ -40,7 +40,14 @@ import { DEVELOPMENT_BUILD, StaffSession, developmentSecondStaffAccount } from '
             <a routerLink="/orders">Booking queues</a>: bookings in manual review, awaiting supplier
             confirmation, or in progress.
           </p>
-        } @else {
+        }
+        @if (session.can('pricing.read')) {
+          <p>
+            <a routerLink="/pricing">Pricing rules</a>: our markup and service fee, and changes
+            waiting for a decision.
+          </p>
+        }
+        @if (!session.can('orders.read') && !session.can('pricing.read')) {
           <p>
             Your account has no operations role yet. Ask an access administrator to request one for
             you.

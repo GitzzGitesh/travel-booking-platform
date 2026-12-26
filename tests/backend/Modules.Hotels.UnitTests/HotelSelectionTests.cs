@@ -19,6 +19,9 @@ public sealed class HotelSelectionTests
 {
     private static readonly DateTimeOffset _now = new(2027, 3, 1, 9, 0, 0, TimeSpan.Zero);
     private static readonly CurrencyCode _xts = new("XTS");
+
+    /// <summary>No pricing rule applies (ADR 0038): tests that are not about our charges.</summary>
+    internal static SelectionCharges NoCharges => SelectionCharges.None(new CurrencyCode("XTS"));
     private static readonly HotelSearchCriteria _criteria = new("PAR", new DateOnly(2027, 4, 10), new DateOnly(2027, 4, 13), 2, [7]);
 
     [Fact]
@@ -36,12 +39,12 @@ public sealed class HotelSelectionTests
     public void Revalidating_at_the_same_price_confirms_and_a_new_price_is_a_quote_until_accepted()
     {
         var same = Select(Offer(300m));
-        same.Revalidate(Offer(300m), _now);
+        same.Revalidate(Offer(300m), NoCharges, _now);
         (same.Status, same.ConfirmedPrice).ShouldBe((HotelSelectionStatus.Confirmed, Money(300m)));
 
         var changed = Select(Offer(300m));
-        changed.Revalidate(Offer(330m), _now);
-        changed.Revalidate(Offer(330m), _now); // the same changed price keeps its quote
+        changed.Revalidate(Offer(330m), NoCharges, _now);
+        changed.Revalidate(Offer(330m), NoCharges, _now); // the same changed price keeps its quote
         var quote = changed.PriceQuoteId!.Value;
         (changed.Status, changed.QuotedPrice, changed.AgreedPrice).ShouldBe((HotelSelectionStatus.PriceChanged, Money(330m), Money(300m)));
 
@@ -58,7 +61,7 @@ public sealed class HotelSelectionTests
         expired.MarkUnavailable(HotelSelectionStatus.Expired);
         expired.MarkUnavailable(HotelSelectionStatus.SoldOut);
         expired.Status.ShouldBe(HotelSelectionStatus.Expired);
-        Should.Throw<InvalidOperationException>(() => expired.Revalidate(Offer(300m), _now));
+        Should.Throw<InvalidOperationException>(() => expired.Revalidate(Offer(300m), NoCharges, _now));
         expired.AcceptPrice(Guid.NewGuid(), _now).Error.ShouldBe(HotelPriceAcceptanceFailure.OfferExpired);
         Should.Throw<ArgumentOutOfRangeException>(() => Select(Offer(300m)).MarkUnavailable(HotelSelectionStatus.Confirmed));
     }
@@ -66,9 +69,9 @@ public sealed class HotelSelectionTests
     [Fact]
     public void An_expired_offer_cannot_be_selected_and_another_providers_offer_never_revalidates_it()
     {
-        Should.Throw<InvalidOperationException>(() => HotelSelection.Select(Guid.NewGuid(), Guid.NewGuid(), _criteria, Offer(300m) with { ExpiresAt = _now }, _now, null));
+        Should.Throw<InvalidOperationException>(() => HotelSelection.Select(Guid.NewGuid(), Guid.NewGuid(), _criteria, Offer(300m) with { ExpiresAt = _now }, NoCharges, _now, null));
         var selection = Select(Offer(300m));
-        Should.Throw<InvalidOperationException>(() => selection.Revalidate(Offer(300m) with { Reference = new HotelOfferRef("other", "t") }, _now));
+        Should.Throw<InvalidOperationException>(() => selection.Revalidate(Offer(300m) with { Reference = new HotelOfferRef("other", "t") }, NoCharges, _now));
     }
 
     [Theory]
@@ -104,8 +107,8 @@ public sealed class HotelSelectionTests
         (await handler.HandleAsync(_criteria with { CheckIn = new DateOnly(2028, 3, 5), CheckOut = new DateOnly(2028, 3, 6) }, Ct)).IsSuccess.ShouldBeFalse();
 
         var found = await handler.HandleAsync(_criteria, Ct);
-        found.Value.Offers.Count.ShouldBe(1); // the well-formed one; the inconsistent and expired ones are dropped
-        found.Value.Offers[0].Offer.Property.Name.ShouldBe("Hotel A");
+        found.Value.Search.Offers.Count.ShouldBe(1); // the well-formed one; the inconsistent and expired ones are dropped
+        found.Value.Search.Offers[0].Offer.Property.Name.ShouldBe("Hotel A");
     }
 
     [Fact]
@@ -113,16 +116,16 @@ public sealed class HotelSelectionTests
     {
         var selection = Select(Offer(300m));
 
-        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable }, _now.AddMinutes(1));
+        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable }, NoCharges, _now.AddMinutes(1));
         selection.Status.ShouldBe(HotelSelectionStatus.PriceChanged);
         selection.TermsChanged.ShouldBeTrue();
         selection.QuotedPrice.ShouldBe(Money(300m));
         var quote = selection.PriceQuoteId!.Value;
 
         // The same changed terms again: the same quote. Different terms again: a new quote.
-        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable }, _now.AddMinutes(2));
+        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable }, NoCharges, _now.AddMinutes(2));
         selection.PriceQuoteId.ShouldBe(quote);
-        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable, Board = BoardBasis.RoomOnly }, _now.AddMinutes(3));
+        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable, Board = BoardBasis.RoomOnly }, NoCharges, _now.AddMinutes(3));
         selection.PriceQuoteId.ShouldNotBe(quote);
         selection.AcceptPrice(quote, _now.AddMinutes(4)).Error.ShouldBe(HotelPriceAcceptanceFailure.StaleQuote);
 
@@ -133,9 +136,9 @@ public sealed class HotelSelectionTests
         selection.Board.ShouldBe(BoardBasis.RoomOnly);
 
         // Accepted terms at the agreed price confirm; another room description is a quote again.
-        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable, Board = BoardBasis.RoomOnly }, _now.AddMinutes(5));
+        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable, Board = BoardBasis.RoomOnly }, NoCharges, _now.AddMinutes(5));
         selection.Status.ShouldBe(HotelSelectionStatus.Confirmed);
-        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable, Board = BoardBasis.RoomOnly, RoomDescription = "Twin room" }, _now.AddMinutes(6));
+        selection.Revalidate(Offer(300m) with { Cancellation = CancellationPolicy.NonRefundable, Board = BoardBasis.RoomOnly, RoomDescription = "Twin room" }, NoCharges, _now.AddMinutes(6));
         selection.Status.ShouldBe(HotelSelectionStatus.PriceChanged);
         selection.TermsChanged.ShouldBeTrue();
     }
@@ -170,7 +173,7 @@ public sealed class HotelSelectionTests
         var clock = new FakeTimeProvider(_now);
         var store = new SingleSelectionStore(Select(Offer(300m)));
         var provider = new FixedRevalidation();
-        var handler = new RevalidateHotelSelectionHandler(store, new HotelProviders([provider]), clock);
+        var handler = new RevalidateHotelSelectionHandler(store, new HotelProviders([provider]), new FakeCustomerPricing(), clock);
 
         provider.Next = Offer(300m) with { Property = Offer(300m).Property with { StarRating = 9m } };
         (await handler.HandleAsync(store.Selection.Id, "cust-1", Ct)).Error.ShouldBeOfType<HotelSelectionFailure.ProviderFailed>();
@@ -187,7 +190,7 @@ public sealed class HotelSelectionTests
     {
         var selection = Select(Offer(300m));
         selection.MarkBooked().ShouldBeFalse(); // not confirmed yet
-        selection.Revalidate(Offer(300m), _now.AddMinutes(1));
+        selection.Revalidate(Offer(300m), NoCharges, _now.AddMinutes(1));
 
         selection.StartBooking().ShouldBeTrue();
         selection.StartBooking().ShouldBeFalse(); // once
@@ -199,7 +202,7 @@ public sealed class HotelSelectionTests
         selection.MarkBooked().ShouldBeFalse(); // again: a no-op
         selection.Status.ShouldBe(HotelSelectionStatus.Booked);
         selection.IsAvailable.ShouldBeFalse();
-        Should.Throw<InvalidOperationException>(() => selection.Revalidate(Offer(300m) with { Board = BoardBasis.RoomOnly }, _now.AddMinutes(2)));
+        Should.Throw<InvalidOperationException>(() => selection.Revalidate(Offer(300m) with { Board = BoardBasis.RoomOnly }, NoCharges, _now.AddMinutes(2)));
         selection.AcceptPrice(Guid.NewGuid(), _now.AddMinutes(2)).Error.ShouldBe(HotelPriceAcceptanceFailure.Booked);
         selection.Board.ShouldBe(BoardBasis.Breakfast);
         RevalidateHotelSelectionHandler.Unavailable(selection).ShouldBeOfType<HotelSelectionFailure.Booked>();
@@ -213,7 +216,7 @@ public sealed class HotelSelectionTests
 
     private static Money Money(decimal amount) => new(amount, _xts);
 
-    private static HotelSelection Select(HotelOffer offer) => HotelSelection.Select(Guid.NewGuid(), Guid.NewGuid(), _criteria, offer, _now, "cust-1");
+    private static HotelSelection Select(HotelOffer offer) => HotelSelection.Select(Guid.NewGuid(), Guid.NewGuid(), _criteria, offer, NoCharges, _now, "cust-1");
 
     private static HotelOffer Offer(decimal total) => new(
         new HotelOfferRef("stub", $"token-{total}"),
@@ -225,10 +228,10 @@ public sealed class HotelSelectionTests
         CancellationPolicy.FreeUntil(_now.AddDays(30), Money(100m)),
         _now.AddMinutes(30));
 
-    private static SearchHotelsHandler Handler(IHotelProvider provider, TimeProvider clock)
+    private static SearchHotelsHandler Handler(IHotelProvider provider, TimeProvider clock, FakeCustomerPricing? pricing = null)
     {
         var cache = new ServiceCollection().AddHybridCache().Services.BuildServiceProvider().GetRequiredService<HybridCache>();
-        return new SearchHotelsHandler(new HotelProviders([provider]), new HotelSearchCache(cache, NullLogger<HotelSearchCache>.Instance), clock,
+        return new SearchHotelsHandler(new HotelProviders([provider]), new HotelSearchCache(cache, NullLogger<HotelSearchCache>.Instance), pricing ?? new FakeCustomerPricing(), clock,
             NullLogger<SearchHotelsHandler>.Instance);
     }
 

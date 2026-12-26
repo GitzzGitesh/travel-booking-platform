@@ -22,13 +22,42 @@ public sealed class FlightTicketingTests
     private readonly FakeTimeProvider _clock = new(OrderTests.Now.AddMinutes(1));
     private readonly StubBookings _flights = new();
     private readonly FakeStore _store = new();
-    private readonly Order _order = OrderTests.NewOrder();
+    private Order _order = OrderTests.NewOrder();
 
     public FlightTicketingTests()
     {
+        Booked();
+    }
+
+    // The order booked and awaiting its tickets; with a price made up of a markup and a fee when one is given (ADR 0038).
+    private void Booked(ItemPrice? price = null)
+    {
+        if (price is not null)
+        {
+            _store.Orders.Remove(_order);
+            _order = OrderTests.NewOrder(price: price);
+        }
+
         _order.StartBooking(_paymentId.ToString(), Context());
         _order.Confirm(ItemId, "mock", "ABC234", Context(), TicketingStatus.Pending, _clock.GetUtcNow().AddHours(24)).IsSuccess.ShouldBeTrue();
         _store.Orders.Add(_order);
+    }
+
+    [Fact]
+    public async Task F08_tickets_are_asked_for_at_most_the_supplier_net_price_and_charged_at_the_customer_total()
+    {
+        Booked(OrderTests.MarkedUp);
+        _flights.TicketingThrows = true;
+
+        await Issue();
+        _flights.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "ABC234", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
+        _clock.Advance(TimeSpan.FromMinutes(6));
+        await Run();
+
+        _flights.TicketingPrices.ShouldBe([OrderTests.MarkedUp.Supplier]); // 240: never the 270 total
+        _flights.LookupPrices.ShouldBe([OrderTests.MarkedUp.Supplier]);
+        Item.Status.ShouldBe(OrderItemStatus.Fulfilled);
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem().Amount.ShouldBe(OrderTests.MarkedUp.Total);
     }
 
     private Guid ItemId => _order.Items[0].Id;
@@ -359,7 +388,7 @@ public sealed class FlightTicketingTests
 
     private FlightTicketing Ticketing() =>
         new(_store, _flights, new FlightCancellations(_store, new FakeRefundCaseStore(), new FakeCancellationRequestStore(), _flights, Options.Create(new TicketingOptions()),
-            NullLogger<FlightCancellations>.Instance), _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
+            Options.Create(new RefundOptions()), NullLogger<FlightCancellations>.Instance), _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
 
     private TransitionContext Context() => new(_clock.GetUtcNow(), "customer:cust-1", "trace-t");
 

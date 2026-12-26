@@ -5,11 +5,12 @@ import { ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { StaffSession } from './staff-session';
 
-/** Test providers: a signed-in staff member holding these permissions, the router and a testing HttpClient. */
-export function staffTestProviders(permissions: string[]) {
+/** Test providers: a signed-in staff member (this staff id) holding these permissions, the router and a testing HttpClient. */
+export function staffTestProviders(permissions: string[], staffId: string | null = null) {
   const session: Partial<StaffSession> = {
     state: signal('signed-in'),
     can: (permission: string) => permissions.includes(permission),
+    staffId: signal(staffId),
   };
   return [
     provideRouter([]),

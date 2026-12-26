@@ -27,6 +27,7 @@ import {
 } from './flight-filtering';
 import { fareSummary, formatDuration, formatMoney, localDate, localTime } from './flight-format';
 import { daysBetween } from '../ui/calendar';
+import { chargesServiceFee } from '../booking/price-breakdown';
 
 /**
  * Flight offers with client-side sorting and filtering of the returned results. Presentational for selection:
@@ -74,6 +75,7 @@ export class FlightResults {
   });
 
   protected readonly formatMoney = formatMoney;
+  protected readonly chargesServiceFee = chargesServiceFee;
   protected readonly localTime = localTime;
   protected readonly localDate = localDate;
   protected readonly closeOnBackdropClick = closeOnBackdropClick;

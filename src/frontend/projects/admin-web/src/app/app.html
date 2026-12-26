@@ -49,6 +49,13 @@
             >
           </li>
         }
+        @if (session.can('pricing.read')) {
+          <li>
+            <a routerLink="/pricing" routerLinkActive="active" ariaCurrentWhenActive="page"
+              >Pricing rules</a
+            >
+          </li>
+        }
         @if (session.can('access.grants.read')) {
           <li>
             <a routerLink="/access" routerLinkActive="active" ariaCurrentWhenActive="page"

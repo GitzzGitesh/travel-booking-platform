@@ -210,7 +210,11 @@
                       <span class="amount tabular" [id]="'offer-' + offerIndex + '-price'">{{
                         formatMoney(offer.totalPrice)
                       }}</span>
-                      <span class="price-note">Total for the stay</span>
+                      <span class="price-note"
+                        >Total for the stay{{
+                          chargesServiceFee(offer.serviceFee) ? ', incl. service fee' : ''
+                        }}</span
+                      >
                     </p>
                     <button
                       type="button"
@@ -269,6 +273,12 @@
                       }}</span>
                       <span>Total for the stay</span>
                     </p>
+                    <app-price-breakdown
+                      class="sel-breakdown"
+                      label="Price breakdown"
+                      [serviceFee]="agreedFee(chosen.selection)"
+                      [total]="agreedPrice(chosen.selection)"
+                    />
                     <p class="note">
                       <span
                         >Held until {{ heldUntil(chosen.selection) }}. The price and terms are
@@ -331,6 +341,21 @@
                                   Was <s>{{ formatMoney(check.previous) }}</s>, now
                                   <strong>{{ formatMoney(check.next) }}</strong> in total.
                                 </p>
+                                @if (
+                                  chargesServiceFee(check.nextFee) ||
+                                  chargesServiceFee(check.previousFee)
+                                ) {
+                                  <p class="tabular">
+                                    Service fee
+                                    @if (check.previousFee; as previousFee) {
+                                      was <s>{{ formatMoney(previousFee) }}</s>,
+                                    }
+                                    now
+                                    <strong>{{
+                                      check.nextFee ? formatMoney(check.nextFee) : 'none'
+                                    }}</strong>, included in the total.
+                                  </p>
+                                }
                                 @if (check.room && check.board) {
                                   @let quoted = check.room + ' · ' + board(check.board);
                                   <p class="quoted-room">

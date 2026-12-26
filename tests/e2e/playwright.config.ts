@@ -42,8 +42,9 @@ export default defineConfig({
       // support/api.ts), never the dev port 5080, so a developer's running Api is never mistaken for the test Api.
       command: `dotnet run --project ../../src/backend/Hosts/Api --no-launch-profile${process.env['CI'] ? ' --no-build' : ''}`,
       url: 'http://localhost:5099/health',
-      // Selection persists to SQL Server. E2E_FLIGHTS_DB points at a local or CI database with the Flights migrations
-      // applied (CLAUDE.md); without it, database-backed journeys are skipped locally and fail in CI.
+      // Search reads the pricing rules and selection persists, both in SQL Server. E2E_FLIGHTS_DB points at a local or CI
+      // database with the migrations applied (CLAUDE.md); without it, database-backed journeys (search included) are
+      // skipped locally and fail in CI.
       env: {
         ASPNETCORE_ENVIRONMENT: 'Development',
         ASPNETCORE_URLS: 'http://localhost:5099',
@@ -57,6 +58,9 @@ export default defineConfig({
         ConnectionStrings__Customers: process.env['E2E_FLIGHTS_DB'] ?? '',
         // Hotel stays (ADR 0030): search, selection and orders (Hotels migrations applied too).
         ConnectionStrings__Hotels: process.env['E2E_FLIGHTS_DB'] ?? '',
+        // Markup and service-fee rules (ADR 0038): read by every search, selection and revalidation, which fail closed
+        // (503) without them (Pricing migrations applied too; no rules means zero charges).
+        ConnectionStrings__Pricing: process.env['E2E_FLIGHTS_DB'] ?? '',
         Authentication__StaffSession__DevelopmentSignIn: 'true',
         // customer-web journeys sign in with the customer stand-in (ADR 0028), as synthetic accounts.
         Authentication__CustomerSession__DevelopmentSignIn: 'true',

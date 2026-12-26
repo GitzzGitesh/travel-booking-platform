@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Providers;
+using TravelBooking.Modules.Flights.Domain;
 using TravelBooking.Modules.Flights.Ports;
+using TravelBooking.Modules.Pricing.Contracts;
 
 namespace TravelBooking.Modules.Flights.Application;
 
@@ -13,13 +15,18 @@ internal abstract record SearchFlightsFailure
     internal sealed record ProviderFailed(ProviderError Error) : SearchFlightsFailure;
 }
 
+/// <summary>A search as shown to the customer: its cached supplier offers and our charges on each, in the same order (ADR 0038).</summary>
+internal sealed record PricedFlightSearch(CachedFlightSearch Search, IReadOnlyList<OfferCharges> Charges);
+
 /// <summary>
 /// Runs a flight search against the search provider (<see cref="FlightProviders.ForSearch"/>), then holds the offers in the search cache
-/// under a new random search id so the customer can select one (Option 2).
+/// under a new random search id so the customer can select one (Option 2). The cache keeps the supplier's offers only; our
+/// charges are priced on every read with the current rules (ADR 0038), so an approved change applies at once.
 /// </summary>
 internal sealed partial class SearchFlightsHandler(
     FlightProviders providers,
     FlightSearchCache searchCache,
+    ICustomerPricing pricing,
     TimeProvider timeProvider,
     ILogger<SearchFlightsHandler> logger)
 {
@@ -29,11 +36,11 @@ internal sealed partial class SearchFlightsHandler(
     /// </summary>
     internal const int SalesHorizonDays = 361;
 
-    public async Task<Result<CachedFlightSearch, SearchFlightsFailure>> HandleAsync(FlightSearchCriteria criteria, CancellationToken cancellationToken)
+    public async Task<Result<PricedFlightSearch, SearchFlightsFailure>> HandleAsync(FlightSearchCriteria criteria, CancellationToken cancellationToken)
     {
         if (CheckDates(criteria) is { } invalidDates)
         {
-            return Result<CachedFlightSearch, SearchFlightsFailure>.Failure(invalidDates);
+            return Result<PricedFlightSearch, SearchFlightsFailure>.Failure(invalidDates);
         }
 
         var provider = providers.ForSearch;
@@ -46,7 +53,12 @@ internal sealed partial class SearchFlightsHandler(
                 criteria,
                 result.Value.Offers.Select(offer => new CachedFlightOffer(Guid.NewGuid(), Checked(offer, provider.Id))).ToList());
             await searchCache.StoreAsync(search, CacheLifetime(search), cancellationToken);
-            return Result<CachedFlightSearch, SearchFlightsFailure>.Success(search);
+
+            // One pricing read for the whole result; it fails closed (PricingUnavailableException: 503 try-again).
+            var passengers = criteria.Passengers;
+            var charges = await FlightPricing.PriceAsync(
+                pricing, [.. search.Offers.Select(o => o.Offer)], passengers.Adults + passengers.Children + passengers.Infants, criteria.Cabin, cancellationToken);
+            return Result<PricedFlightSearch, SearchFlightsFailure>.Success(new PricedFlightSearch(search, charges));
         }
 
         if (result.Error.Kind == ProviderErrorKind.AuthFailure)
@@ -59,7 +71,7 @@ internal sealed partial class SearchFlightsHandler(
             LogProviderFailure(logger, provider.Id, result.Error.Kind);
         }
 
-        return Result<CachedFlightSearch, SearchFlightsFailure>.Failure(new SearchFlightsFailure.ProviderFailed(result.Error));
+        return Result<PricedFlightSearch, SearchFlightsFailure>.Failure(new SearchFlightsFailure.ProviderFailed(result.Error));
     }
 
     // The cache entry never outlives the earliest-expiring offer in it (ADR 0011: offer expiry bounds the TTL).

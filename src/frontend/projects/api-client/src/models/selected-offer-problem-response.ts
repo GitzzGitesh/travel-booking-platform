@@ -3,8 +3,10 @@
 
 import { MoneyResponse } from '../models/money-response';
 export interface SelectedOfferProblemResponse {
+  newServiceFee?: (null | MoneyResponse);
   newTotalPrice?: (null | MoneyResponse);
   offerExpiresAt?: (string | null);
+  previousServiceFee?: (null | MoneyResponse);
   previousTotalPrice?: (null | MoneyResponse);
   priceQuoteId?: (string | null);
   requiresConfirmation?: (boolean | null);

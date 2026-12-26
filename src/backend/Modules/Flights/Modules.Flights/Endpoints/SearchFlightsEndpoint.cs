@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Providers;
 using TravelBooking.Modules.Flights.Application;
+using TravelBooking.Modules.Flights.Domain;
 using TravelBooking.Modules.Flights.Ports;
 
 namespace TravelBooking.Modules.Flights.Endpoints;
@@ -57,9 +58,11 @@ internal static class ProviderProblems
 /// <param name="Airports">The airports the offers use that are in the reference data (others are shown by code).</param>
 internal sealed record FlightSearchResponse(Guid SearchId, IReadOnlyList<FlightOfferResponse> Offers, IReadOnlyList<AirportResponse> Airports)
 {
-    public static FlightSearchResponse From(CachedFlightSearch search, IAirportDirectory airports) => new(
+    public static FlightSearchResponse From(PricedFlightSearch priced, IAirportDirectory airports) => From(priced.Search, priced.Charges, airports);
+
+    private static FlightSearchResponse From(CachedFlightSearch search, IReadOnlyList<OfferCharges> charges, IAirportDirectory airports) => new(
         search.SearchId,
-        search.Offers.Select(o => FlightOfferResponse.From(o.OfferId, o.Offer, airports)).ToList(),
+        search.Offers.Select((o, i) => FlightOfferResponse.From(o.OfferId, o.Offer, charges[i], airports)).ToList(),
         search.Offers
             .SelectMany(o => o.Offer.Slices.SelectMany(slice => slice.Segments.SelectMany(s => new[] { s.Origin, s.Destination })))
             .Distinct()
@@ -73,17 +76,25 @@ internal sealed record FlightSearchResponse(Guid SearchId, IReadOnlyList<FlightO
 /// <summary>
 /// An offer as shown to the customer, with OUR opaque offer id: the adapter's offer token is never exposed.
 /// </summary>
-internal sealed record FlightOfferResponse(Guid OfferId, MoneyResponse TotalPrice, DateTimeOffset ExpiresAt, IReadOnlyList<FlightSliceResponse> Slices, FlightFareResponse Fare)
+/// <param name="TotalPrice">What the customer pays: the fare (our markup included) plus <paramref name="ServiceFee"/> (ADR 0038).</param>
+/// <param name="ServiceFee">Our service fee, included in <paramref name="TotalPrice"/>; zero when none applies.</param>
+internal sealed record FlightOfferResponse(
+    Guid OfferId, MoneyResponse TotalPrice, DateTimeOffset ExpiresAt, IReadOnlyList<FlightSliceResponse> Slices, FlightFareResponse Fare, MoneyResponse ServiceFee)
 {
-    public static FlightOfferResponse From(Guid offerId, FlightOffer offer, IAirportDirectory airports) => new(
+    public static FlightOfferResponse From(Guid offerId, FlightOffer offer, OfferCharges charges, IAirportDirectory airports) => new(
         offerId,
-        MoneyResponse.From(offer.TotalPrice),
+        MoneyResponse.From(charges.AddedTo(offer.TotalPrice)),
         offer.ExpiresAt,
         FlightSliceResponse.From(offer.Slices, airports),
-        FlightFareResponse.From(offer.Fare));
+        FlightFareResponse.From(offer.Fare, charges),
+        MoneyResponse.From(charges.ServiceFee));
 }
 
-/// <summary>What the supplier states about the fare; "NotStated" and null mean it did not say.</summary>
+/// <summary>
+/// What the supplier states about the fare; "NotStated" and null mean it did not say. The price breakdown is the
+/// customer's: each base fare includes our markup (never shown on its own, ADR 0038), taxes and fees are the supplier's,
+/// and together they are the total less the service fee.
+/// </summary>
 internal sealed record FlightFareResponse(
     FlightPriceBreakdownResponse? PriceBreakdown,
     string? ValidatingCarrier,
@@ -92,8 +103,9 @@ internal sealed record FlightFareResponse(
     FareAllowance Change,
     DateTimeOffset? TicketingDeadline)
 {
-    public static FlightFareResponse From(FlightFare fare) => new(
-        fare.PriceBreakdown is { } breakdown ? FlightPriceBreakdownResponse.From(breakdown) : null,
+    /// <param name="charges">Our charges on the price <paramref name="fare"/> describes.</param>
+    public static FlightFareResponse From(FlightFare fare, OfferCharges charges) => new(
+        fare.PriceBreakdown is { } breakdown ? FlightPriceBreakdownResponse.From(breakdown, charges) : null,
         fare.ValidatingCarrier,
         fare.Baggage is { } baggage ? new BaggageAllowanceResponse(baggage.CheckedBags, baggage.CabinBags, baggage.CheckedBagMaxWeightKg) : null,
         fare.Conditions.Refund,
@@ -104,10 +116,33 @@ internal sealed record FlightFareResponse(
 /// <param name="Passengers">Per passenger type; each fare is per passenger.</param>
 internal sealed record FlightPriceBreakdownResponse(MoneyResponse BaseFare, MoneyResponse TaxesAndFees, IReadOnlyList<PassengerFareResponse> Passengers)
 {
-    public static FlightPriceBreakdownResponse From(FlightPriceBreakdown breakdown) => new(
-        MoneyResponse.From(breakdown.BaseFare),
-        MoneyResponse.From(breakdown.TaxesAndFees),
-        breakdown.Passengers.Select(p => new PassengerFareResponse(p.Type, p.Count, MoneyResponse.From(p.BaseFare), MoneyResponse.From(p.TaxesAndFees))).ToList());
+    /// <summary>
+    /// The breakdown with each passenger's markup folded into their base fare. Null (not shown) when the markup cannot be
+    /// attributed per passenger (it was priced on the total): a breakdown is never shown that does not add up.
+    /// </summary>
+    public static FlightPriceBreakdownResponse? From(FlightPriceBreakdown breakdown, OfferCharges charges)
+    {
+        var currency = breakdown.Passengers[0].BaseFare.Currency;
+        IReadOnlyList<Money>? markups = charges.PerPersonMarkups.Count == breakdown.Passengers.Count
+            ? charges.PerPersonMarkups
+            : charges.Markup.Amount == 0 ? [.. breakdown.Passengers.Select(_ => new Money(0m, currency))] : null;
+        if (markups is null || charges.Currency != currency)
+        {
+            return null;
+        }
+
+        var passengers = breakdown.Passengers.Select((p, i) => (Fare: p, BaseFare: p.BaseFare + markups[i])).ToList();
+        var baseFare = new Money(passengers.Sum(p => p.BaseFare.Amount * p.Fare.Count), currency);
+        if (baseFare + breakdown.TaxesAndFees != breakdown.Total + charges.Markup)
+        {
+            return null;
+        }
+
+        return new(
+            MoneyResponse.From(baseFare),
+            MoneyResponse.From(breakdown.TaxesAndFees),
+            [.. passengers.Select(p => new PassengerFareResponse(p.Fare.Type, p.Fare.Count, MoneyResponse.From(p.BaseFare), MoneyResponse.From(p.Fare.TaxesAndFees)))]);
+    }
 }
 
 internal sealed record PassengerFareResponse(PassengerType Type, int Count, MoneyResponse BaseFare, MoneyResponse TaxesAndFees);

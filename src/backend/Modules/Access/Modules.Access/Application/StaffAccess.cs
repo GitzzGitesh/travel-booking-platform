@@ -23,6 +23,9 @@ internal static class StaffRoles
     /// <summary>Finance: approves refunds (ADR 0027), separate from the operations staff who propose them.</summary>
     public const string Finance = "Finance";
 
+    /// <summary>Commercial: proposes markup and service-fee changes (ADR 0038), approved by Finance.</summary>
+    public const string Commercial = "Commercial";
+
     public const string Administrator = "Administrator";
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Permissions { get; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
@@ -34,7 +37,11 @@ internal static class StaffRoles
         ],
         [Privacy] = [StaffPermissions.OrdersRead, StaffPermissions.PersonalDataLegalHold],
         [Legal] = [StaffPermissions.OrdersRead, StaffPermissions.PersonalDataLegalHoldApprove],
-        [Finance] = [StaffPermissions.OrdersRead, StaffPermissions.PaymentsRead, StaffPermissions.RefundsApprove],
+        [Finance] =
+        [
+            StaffPermissions.OrdersRead, StaffPermissions.PaymentsRead, StaffPermissions.RefundsApprove, StaffPermissions.PricingRead, StaffPermissions.PricingApprove,
+        ],
+        [Commercial] = [StaffPermissions.PricingRead, StaffPermissions.PricingPropose],
         [Administrator] = StaffPermissions.All,
     };
 

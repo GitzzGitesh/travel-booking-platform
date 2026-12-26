@@ -29,6 +29,30 @@ public sealed class CreateOrderHandlerTests
     }
 
     [Fact]
+    public async Task The_order_keeps_the_selection_price_make_up_and_its_total_is_the_customer_total()
+    {
+        var store = new FakeStore();
+        var p = OrderTests.MarkedUp;
+
+        var order = (await Handler(store, new StubSelections(null) { Parts = p }).HandleAsync(Command("key-1"), TestContext.Current.CancellationToken)).Value.Order;
+
+        order.Items[0].Price.ShouldBe(p);
+        order.Total.ShouldBe(p.Total);
+    }
+
+    [Fact]
+    public async Task A_selection_whose_total_is_not_its_parts_is_never_ordered()
+    {
+        var store = new FakeStore();
+        var p = OrderTests.MarkedUp;
+        var selections = new StubSelections(null) { Parts = p, Total = p.Total with { Amount = 271m } };
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Handler(store, selections).HandleAsync(Command("key-1"), TestContext.Current.CancellationToken));
+
+        store.Orders.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Replaying_the_same_key_and_selection_returns_the_original_order()
     {
         var store = new FakeStore();
@@ -146,12 +170,31 @@ public sealed class CreateOrderHandlerTests
     // The selection belongs to cust-1, as Flights enforces: anyone else gets NotFound.
     private sealed class StubSelections(FlightSelectionUnavailable? unavailable, string owner = "cust-1") : IFlightSelections
     {
+        /// <summary>The selection's price make-up (ADR 0038); none: no charges.</summary>
+        public ItemPrice? Parts { get; init; }
+
+        /// <summary>The selection's stated total; by default its parts'.</summary>
+        public Money? Total { get; init; }
+
         public Task<Result<BookableFlightSelection, FlightSelectionUnavailable>> GetBookableAsync(Guid selectedOfferId, string customerId, CancellationToken cancellationToken) =>
             Task.FromResult(customerId != owner ? Result<BookableFlightSelection, FlightSelectionUnavailable>.Failure(FlightSelectionUnavailable.NotFound)
                 : unavailable is { } reason
                 ? Result<BookableFlightSelection, FlightSelectionUnavailable>.Failure(reason)
-                : Result<BookableFlightSelection, FlightSelectionUnavailable>.Success(
-                    new BookableFlightSelection(selectedOfferId, OrderTests.Price, OrderTests.Now.AddMinutes(30), null, null)));
+                : Result<BookableFlightSelection, FlightSelectionUnavailable>.Success(Selection(selectedOfferId)));
+
+        private BookableFlightSelection Selection(Guid selectedOfferId)
+        {
+            var total = Total ?? Parts?.Total ?? OrderTests.Price;
+            var selection = new BookableFlightSelection(selectedOfferId, total, OrderTests.Now.AddMinutes(30), null, null) { SupplierPrice = total, Markup = new(0m, total.Currency), ServiceFee = new(0m, total.Currency) };
+            return Parts is not { } p ? selection : selection with
+            {
+                SupplierPrice = p.Supplier,
+                Markup = p.Markup,
+                ServiceFee = p.ServiceFee,
+                PricingRuleId = p.RuleId,
+                PricingRuleVersion = p.RuleVersion,
+            };
+        }
 
         public Task<Result<BookableFlightSelection, FlightSelectionUnavailable>> RevalidateAsync(Guid selectedOfferId, string customerId, CancellationToken cancellationToken) =>
             throw new NotSupportedException("Order creation never calls the supplier.");

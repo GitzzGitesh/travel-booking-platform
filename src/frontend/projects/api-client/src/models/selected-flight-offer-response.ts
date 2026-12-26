@@ -10,6 +10,7 @@ export interface SelectedFlightOfferResponse {
   offerId: string;
   searchId: string;
   selectedOfferId: string;
+  serviceFee: MoneyResponse;
   slices: Array<FlightSliceResponse>;
   totalPrice: MoneyResponse;
 }

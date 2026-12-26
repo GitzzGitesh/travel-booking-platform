@@ -75,7 +75,9 @@ internal sealed class RefundQuoteQuery(
         }
 
         var fee = neverCharged || item.Product is OrderProduct.Hotel ? new Money(0, currency) : options.Value.FeeFor(currency);
-        if (item.Product is OrderProduct.Flight && !neverCharged && Math.Max(0, item.AgreedPrice.Amount - fee.Amount) > available)
+        var refundServiceFee = options.Value.RefundServiceFee;
+        // The most a flight's cancellation may refund (the supplier refunding all of its price), as opening the case holds it.
+        if (item.Product is OrderProduct.Flight && !neverCharged && item.CustomerRefundFor(item.SupplierPrice.Amount, fee, refundServiceFee) > available)
         {
             return (RefundQuoteOutcome.ExceedsRefundable, null);
         }
@@ -87,7 +89,7 @@ internal sealed class RefundQuoteQuery(
 
         if (item.Product is OrderProduct.Hotel)
         {
-            var byTerms = item.CancellationTerms?.RefundOf(item.AgreedPrice.Amount, now);
+            var byTerms = item.CancellationTerms?.RefundOf(item.TermsRefundBase(refundServiceFee), now);
             return (RefundQuoteOutcome.Quoted, new RefundQuote(item.Id, item.Product.ToString(), null, item.AgreedPrice, null, fee,
                 byTerms is { } terms ? new Money(terms, currency) : null, false, true,
                 byTerms is null ? "No terms were recorded for this booking: the supplier's refund decides" : "By the rate's agreed terms, as of now; never less than the supplier returns",
@@ -110,11 +112,11 @@ internal sealed class RefundQuoteQuery(
 
         decimal? supplierRefund = quote switch
         {
-            { Outcome: FlightCancellationQuoteOutcome.Quoted, Kind: "BookingCancelled" } => item.AgreedPrice.Amount,
+            { Outcome: FlightCancellationQuoteOutcome.Quoted, Kind: "BookingCancelled" } => item.SupplierPrice.Amount,
             { Outcome: FlightCancellationQuoteOutcome.Quoted, SupplierRefund: { } refund } when refund.Currency == currency => refund.Amount,
             _ => null,
         };
-        var amount = supplierRefund is { } stated ? Math.Max(0, Math.Min(stated, item.AgreedPrice.Amount) - fee.Amount) : (decimal?)null;
+        var amount = supplierRefund is { } stated ? item.CustomerRefundFor(stated, fee, refundServiceFee) : (decimal?)null;
         var basis = quote.Outcome is FlightCancellationQuoteOutcome.NotQuotable
             ? "The supplier gives no quote: the refund is known once it cancels"
             : supplierRefund is null

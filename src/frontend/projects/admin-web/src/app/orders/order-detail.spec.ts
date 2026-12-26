@@ -51,6 +51,54 @@ describe('OrderDetail', () => {
     return { fixture, element: fixture.nativeElement as HTMLElement };
   }
 
+  // ADR 0038: staff see each item's net supplier price, markup, service fee and the rule that priced it.
+  it('shows the price make-up per item, with the pricing rule', async () => {
+    const { element } = await render(['orders.read'], 'Confirmed', [], {
+      agreedPrice: { amount: '126.000', currency: 'TND' },
+      price: {
+        supplierPrice: { amount: '110.000', currency: 'TND' },
+        markup: { amount: '11.000', currency: 'TND' },
+        serviceFee: { amount: '5.000', currency: 'TND' },
+        total: { amount: '126.000', currency: 'TND' },
+        pricingRuleId: '7a1c0000-0000-4000-8000-0000000000b1',
+        pricingRuleVersion: 2,
+      },
+    });
+    const table = element.querySelector('table[aria-label="Price make-up per item"]');
+    expect(table).not.toBeNull();
+    const cells = Array.from(table!.querySelectorAll('tbody td')).map((cell) =>
+      cell.textContent!.trim(),
+    );
+    const money = new MoneyPipe();
+    expect(cells).toEqual([
+      'i1',
+      money.transform({ amount: '110.000', currency: 'TND' }),
+      money.transform({ amount: '11.000', currency: 'TND' }),
+      money.transform({ amount: '5.000', currency: 'TND' }),
+      money.transform({ amount: '126.000', currency: 'TND' }),
+      '7a1c0000-0000-4000-8000-0000000000b1 v2',
+    ]);
+  });
+
+  it('says no rule priced an item without charges, and hides the make-up when the server sends none', async () => {
+    const unpriced = await render(['orders.read'], 'Confirmed', [], {
+      price: {
+        supplierPrice: { amount: '120.00', currency: 'XTS' },
+        markup: { amount: '0.00', currency: 'XTS' },
+        serviceFee: { amount: '0.00', currency: 'XTS' },
+        total: { amount: '120.00', currency: 'XTS' },
+        pricingRuleId: null,
+        pricingRuleVersion: null,
+      },
+    });
+    expect(
+      unpriced.element.querySelector('table[aria-label="Price make-up per item"]')?.textContent,
+    ).toContain('None (no charges)');
+    TestBed.resetTestingModule();
+    const none = await render(['orders.read'], 'Confirmed');
+    expect(none.element.querySelector('table[aria-label="Price make-up per item"]')).toBeNull();
+  });
+
   // ADR 0036: operations see a flight's issued tickets, or when the supplier's ticketing deadline falls.
   it('shows issued ticket numbers, or the ticketing deadline while they are not issued', async () => {
     const issued = await render(['orders.read'], 'Fulfilled', [], {

@@ -300,6 +300,13 @@
                         }}</span>
                         <span>Total for all travellers</span>
                       </p>
+                      <app-price-breakdown
+                        class="sel-breakdown"
+                        label="Price breakdown"
+                        [passengers]="agreedPassengers(chosen.selection)"
+                        [serviceFee]="agreedFee(chosen.selection)"
+                        [total]="agreedPrice(chosen.selection)"
+                      />
                       <p class="note">
                         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
@@ -370,6 +377,21 @@
                                     Was <s>{{ formatMoney(check.previous) }}</s>, now
                                     <strong>{{ formatMoney(check.next) }}</strong> in total.
                                   </p>
+                                  @if (
+                                    chargesServiceFee(check.nextFee) ||
+                                    chargesServiceFee(check.previousFee)
+                                  ) {
+                                    <p class="tabular">
+                                      Service fee
+                                      @if (check.previousFee; as previousFee) {
+                                        was <s>{{ formatMoney(previousFee) }}</s>,
+                                      }
+                                      now
+                                      <strong>{{
+                                        check.nextFee ? formatMoney(check.nextFee) : 'none'
+                                      }}</strong>, included in the total.
+                                    </p>
+                                  }
                                   <p>Accept the new price to continue, or choose another flight.</p>
                                   <div class="actions">
                                     <button

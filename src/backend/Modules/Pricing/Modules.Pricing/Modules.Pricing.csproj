@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Pricing (ADR 0038): markup and service-fee rules, with maker-checker; customer prices for Flights and Hotels. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <!-- Migrations tooling only (dotnet ef); never flows to consumers. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Modules.Pricing.UnitTests" />
+    <InternalsVisibleTo Include="Api.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\Modules.Pricing.Contracts\Modules.Pricing.Contracts.csproj" />
+    <ProjectReference Include="..\..\Access\Modules.Access.Contracts\Modules.Access.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -44,6 +44,7 @@ internal static class SelectFlightOfferEndpoint
 /// The stored selection. It is not a booking or a price guarantee: the price and availability are revalidated with the
 /// supplier before booking. The adapter's offer token is never exposed.
 /// </summary>
+/// <param name="TotalPrice">The customer's agreed total (our markup and <paramref name="ServiceFee"/> included, ADR 0038).</param>
 internal sealed record SelectedFlightOfferResponse(
     Guid SelectedOfferId,
     Guid SearchId,
@@ -51,14 +52,17 @@ internal sealed record SelectedFlightOfferResponse(
     MoneyResponse TotalPrice,
     DateTimeOffset OfferExpiresAt,
     IReadOnlyList<FlightSliceResponse> Slices,
-    FlightFareResponse Fare)
+    FlightFareResponse Fare,
+    MoneyResponse ServiceFee)
 {
     public static SelectedFlightOfferResponse From(SelectedOffer offer, IAirportDirectory airports) => new(
         offer.Id,
         offer.SearchId,
         offer.OfferId,
-        MoneyResponse.From(offer.TotalPrice),
+        MoneyResponse.From(offer.CustomerAgreedTotal),
         offer.OfferExpiresAt,
         FlightSliceResponse.From(offer.Slices, airports),
-        FlightFareResponse.From(offer.Fare));
+        // The fare facts are the latest the supplier stated: after a price change they describe the quoted price.
+        FlightFareResponse.From(offer.Fare, offer.QuotedCharges ?? offer.Charges),
+        MoneyResponse.From(offer.Charges.ServiceFee));
 }

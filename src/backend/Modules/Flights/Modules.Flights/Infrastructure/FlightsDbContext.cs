@@ -78,6 +78,17 @@ internal sealed class FlightsDbContext(DbContextOptions<FlightsDbContext> option
                     fare => fare == null ? 0 : FareSnapshotJson.Write(fare).GetHashCode(StringComparison.Ordinal),
                     fare => fare));
 
+        // Our charges (ADR 0038), versioned JSON. Nullable: rows selected before charges were kept read as none, and the
+        // migration gives them a selected customer total equal to their supplier total.
+        offer.Ignore(o => o.Charges);
+        offer.Ignore(o => o.QuotedCharges);
+        offer.Ignore(o => o.CustomerAgreedTotal);
+        offer.Ignore(o => o.CustomerQuotedTotal);
+        offer.Ignore(o => o.CustomerSelectedTotal);
+        MapCharges(offer, "StoredCharges", "ChargesJson");
+        MapCharges(offer, "StoredQuotedCharges", "QuotedChargesJson");
+        offer.Property<decimal>("SelectedCustomerTotalAmount").HasPrecision(19, 4);
+
         // Revalidation state (F-01..F-03). The migration gives existing rows the Selected status.
         offer.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
         offer.Ignore(o => o.ConfirmedPrice);
@@ -88,6 +99,17 @@ internal sealed class FlightsDbContext(DbContextOptions<FlightsDbContext> option
         // Optimistic concurrency: a revalidation and an acceptance racing on the same row cannot both win.
         offer.Property<byte[]>("RowVersion").IsRowVersion();
     }
+
+    private static void MapCharges(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<SelectedOffer> offer, string property, string column) =>
+        offer.Property<OfferCharges?>(property)
+            .HasColumnName(column)
+            .HasConversion(
+                charges => ChargesSnapshotJson.Write(charges!),
+                json => ChargesSnapshotJson.Read(json),
+                new ValueComparer<OfferCharges?>(
+                    (left, right) => (left == null && right == null) || (left != null && right != null && ChargesSnapshotJson.Write(left) == ChargesSnapshotJson.Write(right)),
+                    charges => charges == null ? 0 : ChargesSnapshotJson.Write(charges).GetHashCode(StringComparison.Ordinal),
+                    charges => charges));
 
     private static void MapOptionalMoney(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<SelectedOffer> offer, string prefix)
     {

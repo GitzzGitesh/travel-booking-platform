@@ -28,6 +28,9 @@ public sealed class SqlApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
 
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
+    /// <summary>F-06: while true, the pricing rules cannot be read (as if the Pricing database were down).</summary>
+    internal bool PricingUnavailable { get; set; }
+
     /// <summary>The test database, for a second host (the Worker) that shares it.</summary>
     internal string ConnectionString => _sql.GetConnectionString();
 
@@ -42,6 +45,7 @@ public sealed class SqlApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         await scope.ServiceProvider.GetRequiredService<CustomersDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<TravelBooking.Modules.Access.Infrastructure.AccessDbContext>().Database.MigrateAsync();
         await scope.ServiceProvider.GetRequiredService<TravelBooking.Modules.Notifications.Infrastructure.NotificationsDbContext>().Database.MigrateAsync();
+        await scope.ServiceProvider.GetRequiredService<TravelBooking.Modules.Pricing.Infrastructure.PricingDbContext>().Database.MigrateAsync();
 
         // The mock payment provider's shared state (ADR 0032): the Api here, and any Worker host a test builds, use it.
         await scope.ServiceProvider.GetRequiredService<TravelBooking.Integrations.Payments.Mock.Persistence.MockPaymentsDbContext>().Database.MigrateAsync();
@@ -68,6 +72,7 @@ public sealed class SqlApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("ConnectionStrings:Customers", _sql.GetConnectionString());
         builder.UseSetting("ConnectionStrings:Access", _sql.GetConnectionString());
         builder.UseSetting("ConnectionStrings:Notifications", _sql.GetConnectionString());
+        builder.UseSetting("ConnectionStrings:Pricing", _sql.GetConnectionString());
 
         // Staff roles for the admin tests: one operations account; any other staff account holds none (ADR 0022).
         builder.UseSetting("Access:RoleAssignments:0:ObjectId", TestStaffTokens.Operations);
@@ -84,6 +89,8 @@ public sealed class SqlApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Access:RoleAssignments:5:Roles:0", "Legal");
         builder.UseSetting("Access:RoleAssignments:6:ObjectId", TestStaffTokens.Finance);
         builder.UseSetting("Access:RoleAssignments:6:Roles:0", "Finance");
+        builder.UseSetting("Access:RoleAssignments:7:ObjectId", TestStaffTokens.Commercial);
+        builder.UseSetting("Access:RoleAssignments:7:Roles:0", "Commercial"); // ADR 0038: proposes pricing changes
         // Many tests here pay as the same customer: the per-customer attempt limit is tested on its own (unit, and
         // OrderPaymentAuthorizationTests for the per-order limit), so it does not cap unrelated tests.
         builder.UseSetting("Payments:AttemptLimits:MaxAttemptsPerCustomerPerDay", "10000");
@@ -94,6 +101,7 @@ public sealed class SqlApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
+            services.AddSwitchablePricing(() => PricingUnavailable);
 
             // The Worker's jobs, run explicitly by the tests: the scheduler itself is never started here.
             services.AddOrdersBackgroundJobs();

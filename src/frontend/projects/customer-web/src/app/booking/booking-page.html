@@ -353,15 +353,39 @@
                     <div #cardElement class="card-element"></div>
                   </fieldset>
                 }
+                @if (!priceChange()) {
+                  @if (breakdown(); as breakdown) {
+                    <app-price-breakdown
+                      class="price-breakdown"
+                      label="What you pay"
+                      [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
+                      [fareTotal]="breakdown.fare"
+                      [serviceFee]="breakdown.serviceFee"
+                      [total]="breakdown.total"
+                    />
+                  }
+                }
                 @if (priceChange(); as change) {
                   <div class="alert alert-warning" role="alert">
                     <p>
-                      The {{ supplier() }}'s price has changed to {{ formatMoney(change.next) }}
+                      The price has changed to {{ formatMoney(change.next) }}
                       @if (change.previous; as previous) {
                         (was {{ formatMoney(previous) }})
                       }
                       . Accept it to pay, or search again.
                     </p>
+                    @if (
+                      chargesServiceFee(change.nextFee) || chargesServiceFee(change.previousFee)
+                    ) {
+                      <p class="tabular">
+                        Service fee:
+                        {{ change.nextFee ? formatMoney(change.nextFee) : 'none' }}
+                        @if (change.previousFee; as previousFee) {
+                          (was {{ formatMoney(previousFee) }})
+                        }
+                        , included in the total.
+                      </p>
+                    }
                     <button
                       type="button"
                       class="btn btn-dark"

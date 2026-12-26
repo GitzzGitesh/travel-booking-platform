@@ -2,6 +2,7 @@ using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Providers;
 using TravelBooking.Modules.Flights.Domain;
 using TravelBooking.Modules.Flights.Ports;
+using TravelBooking.Modules.Pricing.Contracts;
 
 namespace TravelBooking.Modules.Flights.Application;
 
@@ -38,9 +39,10 @@ internal abstract record SelectedOfferFailure
 /// stored or client price). The stored selection is the source: its opaque provider token is sent back verbatim.
 /// Outcomes: Confirmed (same price), or a failure: PriceChanged (a saved quote the customer must accept, F-01), expired
 /// (F-02, also decided locally once the offer's expiry has passed, without calling the supplier) or sold out (F-03).
-/// Revalidation is a read at the supplier, so repeating it is safe.
+/// Revalidation is a read at the supplier, so repeating it is safe. Our charges are priced again with the current rules
+/// (ADR 0038): changed charges at the same supplier price are a quote too (F-05). Pricing fails closed: nothing is saved.
 /// </summary>
-internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, FlightProviders providers, TimeProvider timeProvider)
+internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, FlightProviders providers, ICustomerPricing pricing, TimeProvider timeProvider)
 {
     /// <param name="customerId">The caller (from a validated token only), or null: another customer's selection is not found.</param>
     public async Task<Result<SelectedOffer, SelectedOfferFailure>> HandleAsync(Guid selectedOfferId, string? customerId, CancellationToken cancellationToken)
@@ -85,7 +87,8 @@ internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, 
             return await MarkUnavailable(offer, SelectedOfferStatus.Expired, cancellationToken);
         }
 
-        offer.Revalidate(revalidated.Value, now);
+        var charges = await FlightPricing.PriceAsync(pricing, revalidated.Value, offer.Adults + offer.Children + offer.Infants, offer.Cabin, cancellationToken);
+        offer.Revalidate(revalidated.Value, charges, now);
         if (!await store.TrySaveAsync(cancellationToken))
         {
             return Failure(new SelectedOfferFailure.Conflict());

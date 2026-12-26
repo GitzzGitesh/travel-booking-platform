@@ -25,6 +25,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\Modules.Flights.Contracts\Modules.Flights.Contracts.csproj" />
+    <!-- Customer prices (ADR 0038): markup and service fee on every offer, a query through Contracts only. -->
+    <ProjectReference Include="..\..\Pricing\Modules.Pricing.Contracts\Modules.Pricing.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

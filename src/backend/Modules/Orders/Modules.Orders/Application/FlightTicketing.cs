@@ -240,7 +240,7 @@ internal sealed partial class FlightTicketing(
         {
             return await flights.IssueTicketsAsync(
                 new IssueFlightTicketsRequest(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.ProviderId ?? string.Empty, item.SupplierLocator ?? string.Empty,
-                    item.AgreedPrice, context.CorrelationId),
+                    item.SupplierPrice, context.CorrelationId), // the most the supplier may ticket for: its net price (ADR 0038)
                 cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -255,7 +255,7 @@ internal sealed partial class FlightTicketing(
     {
         try
         {
-            return await flights.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.AgreedPrice, cancellationToken);
+            return await flights.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.SupplierPrice, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

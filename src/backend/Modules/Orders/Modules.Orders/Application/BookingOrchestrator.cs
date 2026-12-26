@@ -206,7 +206,7 @@ internal sealed partial class BookingOrchestrator(
                         item.SelectedOfferId,
                         order.CustomerId,
                         item.Id.ToString(),
-                        item.AgreedPrice,
+                        item.SupplierPrice, // the supplier's net price, never our total (ADR 0038)
                         [.. guests],
                         new HotelBookingContact(people.Email, people.Phone),
                         context.CorrelationId),
@@ -218,7 +218,7 @@ internal sealed partial class BookingOrchestrator(
                     item.SelectedOfferId,
                     order.CustomerId,
                     item.Id.ToString(),
-                    item.AgreedPrice,
+                    item.SupplierPrice, // the supplier's net price, never our total (ADR 0038)
                     [.. people.Travellers.Select(Passenger)],
                     new FlightBookingContact(people.Email, people.Phone),
                     context.CorrelationId),
@@ -241,8 +241,8 @@ internal sealed partial class BookingOrchestrator(
     // A lookup by our reference (the item id), with the product's own module. A read: safe to repeat.
     private async Task<ItemBookingOutcome> LookupAsync(Order order, OrderItem item, CancellationToken cancellationToken) =>
         item.Product is OrderProduct.Hotel
-            ? Map(await hotels.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.AgreedPrice, cancellationToken))
-            : Map(await flights.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.AgreedPrice, cancellationToken));
+            ? Map(await hotels.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.SupplierPrice, cancellationToken))
+            : Map(await flights.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.SupplierPrice, cancellationToken));
 
     private static ItemBookingOutcome Map(FlightBookingResult result) => new(
         result.Status switch

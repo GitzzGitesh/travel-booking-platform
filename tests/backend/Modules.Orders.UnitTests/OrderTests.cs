@@ -50,7 +50,7 @@ public sealed class OrderTests
     {
         var quote = Guid.NewGuid();
 
-        var order = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), Price, Now.AddMinutes(30), new PriceConsent(quote, Now.AddMinutes(-2)), new TransitionContext(Now, "customer"));
+        var order = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), ItemPrice.WithoutCharges(Price), Now.AddMinutes(30), new PriceConsent(quote, Now.AddMinutes(-2)), new TransitionContext(Now, "customer"));
 
         order.Items[0].AcceptedPriceQuoteId.ShouldBe(quote);
         order.Items[0].PriceAcceptedAt.ShouldBe(Now.AddMinutes(-2));
@@ -204,7 +204,7 @@ public sealed class OrderTests
         var order = NewOrder();
         var (item, revision, entries) = (order.Items[0], order.Revision, order.Timeline.Count);
 
-        order.RefreshOffer(item.Id, Price, Now.AddMinutes(50), null, _system).IsSuccess.ShouldBeTrue();
+        order.RefreshOffer(item.Id, ItemPrice.WithoutCharges(Price), Now.AddMinutes(50), null, _system).IsSuccess.ShouldBeTrue();
 
         (item.OfferExpiresAt, item.AgreedPrice).ShouldBe((Now.AddMinutes(50), Price));
         order.Revision.ShouldBeGreaterThan(revision);
@@ -218,7 +218,7 @@ public sealed class OrderTests
         var item = order.Items[0];
         var consent = new PriceConsent(Guid.NewGuid(), Now);
 
-        order.RefreshOffer(item.Id, Price with { Amount = 310.5m }, Now.AddMinutes(40), consent, _system).IsSuccess.ShouldBeTrue();
+        order.RefreshOffer(item.Id, ItemPrice.WithoutCharges(Price with { Amount = 310.5m }), Now.AddMinutes(40), consent, _system).IsSuccess.ShouldBeTrue();
 
         (item.AgreedPrice.Amount, item.AcceptedPriceQuoteId, item.PriceAcceptedAt).ShouldBe((310.5m, consent.AcceptedPriceQuoteId, consent.AcceptedAt));
         order.Total.Amount.ShouldBe(310.5m);
@@ -233,11 +233,11 @@ public sealed class OrderTests
         var order = NewOrder();
         var item = order.Items[0];
         var consent = new PriceConsent(Guid.NewGuid(), Now);
-        order.RefreshOffer(item.Id, Price with { Amount = 300m }, Now.AddMinutes(40), consent, _system);
+        order.RefreshOffer(item.Id, ItemPrice.WithoutCharges(Price with { Amount = 300m }), Now.AddMinutes(40), consent, _system);
 
-        order.RefreshOffer(item.Id, Price with { Amount = 350m }, Now.AddMinutes(40), null, _system).Error.ShouldBeOfType<OrderTransitionError.PriceNotAccepted>();
-        order.RefreshOffer(item.Id, Price with { Amount = 350m }, Now.AddMinutes(40), consent, _system).Error.ShouldBeOfType<OrderTransitionError.PriceNotAccepted>();
-        order.RefreshOffer(item.Id, new Money(300m, new CurrencyCode("EUR")), Now.AddMinutes(40), new PriceConsent(Guid.NewGuid(), Now), _system)
+        order.RefreshOffer(item.Id, ItemPrice.WithoutCharges(Price with { Amount = 350m }), Now.AddMinutes(40), null, _system).Error.ShouldBeOfType<OrderTransitionError.PriceNotAccepted>();
+        order.RefreshOffer(item.Id, ItemPrice.WithoutCharges(Price with { Amount = 350m }), Now.AddMinutes(40), consent, _system).Error.ShouldBeOfType<OrderTransitionError.PriceNotAccepted>();
+        order.RefreshOffer(item.Id, ItemPrice.WithoutCharges(new Money(300m, new CurrencyCode("EUR"))), Now.AddMinutes(40), new PriceConsent(Guid.NewGuid(), Now), _system)
             .Error.ShouldBeOfType<OrderTransitionError.PriceNotAccepted>();
         item.AgreedPrice.Amount.ShouldBe(300m);
     }
@@ -250,15 +250,20 @@ public sealed class OrderTests
     {
         var order = OrderAt(Enum.Parse<OrderItemStatus>(status), out var item);
 
-        order.RefreshOffer(item, Price, Now.AddMinutes(50), null, _system).Error.ShouldBeOfType<OrderTransitionError.Illegal>();
-        order.RefreshOffer(Guid.NewGuid(), Price, Now.AddMinutes(50), null, _system).Error.ShouldBeOfType<OrderTransitionError.ItemNotFound>();
+        order.RefreshOffer(item, ItemPrice.WithoutCharges(Price), Now.AddMinutes(50), null, _system).Error.ShouldBeOfType<OrderTransitionError.Illegal>();
+        order.RefreshOffer(Guid.NewGuid(), ItemPrice.WithoutCharges(Price), Now.AddMinutes(50), null, _system).Error.ShouldBeOfType<OrderTransitionError.ItemNotFound>();
     }
 
     /// <summary>One adult, no documents required, travelling in 30 days.</summary>
     internal static readonly TravellerNeeds OneAdult = new(1, 0, 0, false, DateOnly.FromDateTime(Now.UtcDateTime).AddDays(30));
 
-    internal static Order NewOrder(Guid? selectedOfferId = null, TravellerNeeds? needs = null) =>
-        Order.CreateForFlight("cust-1", "key-1", selectedOfferId ?? Guid.NewGuid(), Price, Now.AddMinutes(30), null, new TransitionContext(Now, "customer", "trace-0"), needs ?? OneAdult);
+    internal static readonly Guid RuleId = Guid.Parse("7e57a11e-0000-4000-8000-000000000038");
+
+    /// <summary>The same total as <see cref="Price"/>, made of a 240 supplier price, an 18 markup and a 12 service fee (ADR 0038).</summary>
+    internal static readonly ItemPrice MarkedUp = ItemPrice.Of(new Money(240m, Price.Currency), new Money(18m, Price.Currency), new Money(12m, Price.Currency), RuleId, 3);
+
+    internal static Order NewOrder(Guid? selectedOfferId = null, TravellerNeeds? needs = null, ItemPrice? price = null) =>
+        Order.CreateForFlight("cust-1", "key-1", selectedOfferId ?? Guid.NewGuid(), price ?? ItemPrice.WithoutCharges(Price), Now.AddMinutes(30), null, new TransitionContext(Now, "customer", "trace-0"), needs ?? OneAdult);
 
     private static Result<OrderItemStatus, OrderTransitionError> Apply(Order order, Guid item, OrderItemStatus to) => to switch
     {

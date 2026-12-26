@@ -1,6 +1,6 @@
 # 0027. Cancellations and refunds: staff-executed, policy-driven, maker-checker (Q11)
 
-- **Status:** Accepted (2026-10-02); §2 partly superseded by [0037](0037-staff-flight-cancellation-at-the-supplier-and-refund-quote.md) for flights (cancelled through the supplier, not recorded from a desk), under the decision authority the project owner delegated on 2026-10-02. Consumer cancellation rights and refund timelines per market are **pending legal confirmation** (Q2)
+- **Status:** Accepted (2026-10-02); §2 partly superseded by [0037](0037-staff-flight-cancellation-at-the-supplier-and-refund-quote.md) for flights (cancelled through the supplier, not recorded from a desk), under the decision authority the project owner delegated on 2026-10-02; §3 refund formula extended by [0038](0038-pricing-module-markup-and-service-fee-rules.md) (markup and service fee). Consumer cancellation rights and refund timelines per market are **pending legal confirmation** (Q2)
 - **Date:** 2026-10-02
 - **Deciders:** Engineering lead (delegated authority)
 - **Related:** [0006](0006-payments-stripe-manual-capture.md), [0021](0021-booking-orchestration-supplier-booking-and-capture.md), [0022](0022-staff-access-module-and-audit-log.md), [0024](0024-notifications-module-and-email-delivery.md), [0025](0025-booking-review-resolution-and-payment-hold-deadlines.md), [0019](0019-amadeus-first-production-flight-supplier.md) R8, Q11

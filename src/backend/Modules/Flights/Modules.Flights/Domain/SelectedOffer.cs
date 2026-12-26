@@ -102,8 +102,30 @@ internal sealed class SelectedOffer
     /// <summary>When the customer accepted that quote: consent evidence for the order (F-01).</summary>
     public DateTimeOffset? PriceAcceptedAt { get; private set; }
 
-    /// <summary>The price the customer has agreed to so far.</summary>
+    /// <summary>The supplier's (net) price the customer has agreed to so far. Never shown to customers on its own (ADR 0038).</summary>
     public Money AgreedPrice => ConfirmedPrice ?? TotalPrice;
+
+    /// <summary>
+    /// Our markup and service fee on <see cref="AgreedPrice"/> (ADR 0038): priced at selection, then adopted with an
+    /// accepted quote. Selections stored before charges were kept read as none.
+    /// </summary>
+    public OfferCharges Charges
+    {
+        get => StoredCharges ?? OfferCharges.None(AgreedPrice.Currency);
+        private set => StoredCharges = value;
+    }
+
+    /// <summary>The charges on <see cref="QuotedPrice"/>, awaiting the customer's decision with it; null without a quote.</summary>
+    public OfferCharges? QuotedCharges => QuotedPrice is { } quoted ? StoredQuotedCharges ?? OfferCharges.None(quoted.Currency) : null;
+
+    /// <summary>What the customer agreed to pay: <see cref="AgreedPrice"/> plus <see cref="Charges"/>. The only total customers see.</summary>
+    public Money CustomerAgreedTotal => Charges.AddedTo(AgreedPrice);
+
+    /// <summary>What the customer is asked to accept: <see cref="QuotedPrice"/> plus <see cref="QuotedCharges"/>.</summary>
+    public Money? CustomerQuotedTotal => QuotedPrice is { } quoted ? QuotedCharges!.AddedTo(quoted) : null;
+
+    /// <summary>The customer total when the offer was selected, kept for comparison (<see cref="TotalPrice"/> plus its charges).</summary>
+    public Money CustomerSelectedTotal => new(SelectedCustomerTotalAmount, TotalPrice.Currency);
 
     /// <summary>
     /// Not expired or sold out, so it can still be revalidated. This is NOT "ready to book": booking needs
@@ -123,17 +145,30 @@ internal sealed class SelectedOffer
     // Null for rows stored before fare facts were kept.
     private FlightFare? StoredFare { get; set; }
 
+    // Null for rows stored before charges were kept (ADR 0038): they read as none.
+    private OfferCharges? StoredCharges { get; set; }
+
+    private OfferCharges? StoredQuotedCharges { get; set; }
+
+    // In TotalPrice's currency; the migration gives earlier rows their TotalAmount (no charges).
+    private decimal SelectedCustomerTotalAmount { get; set; }
+
     /// <summary>
-    /// Applies the supplier's current offer. The same price as agreed confirms it; any other price (higher or lower,
-    /// or another currency) becomes a quote the customer must accept (F-01): nothing is overwritten silently.
+    /// Applies the supplier's current offer and our current charges on it (ADR 0038). The same supplier price AND the same
+    /// markup and service fee as agreed confirm it; any other price (higher or lower, or another currency), or other
+    /// charges at the same price (a pricing rule changed, F-05), become a quote the customer must accept (F-01): nothing
+    /// is overwritten silently.
     /// </summary>
-    public void Revalidate(FlightOffer current, DateTimeOffset now)
+    /// <param name="charges">Our charges on <paramref name="current"/>'s price, priced now (never zero instead of a failure).</param>
+    public void Revalidate(FlightOffer current, OfferCharges charges, DateTimeOffset now)
     {
         EnsureBookable();
         if (current.Reference.ProviderId != ProviderId)
         {
             throw new InvalidOperationException("A revalidated offer must come from the provider that offered it.");
         }
+
+        EnsureChargesFor(current.TotalPrice, charges);
 
         // Some suppliers issue a new priced offer at revalidation, and that is the one later operations must use.
         ProviderOfferToken = current.Reference.Value;
@@ -144,23 +179,27 @@ internal sealed class SelectedOffer
         Fare = current.ConsistentFare;
         DocumentsRequired = current.DocumentsRequired;
 
-        if (current.TotalPrice == AgreedPrice)
+        if (current.TotalPrice == AgreedPrice && charges.SameAmountsAs(Charges))
         {
+            // The agreed charges stay as agreed (with the rule that set them); the per-passenger markups follow the fare
+            // just adopted, whose breakdown may list the passenger types in another order.
+            Charges = new OfferCharges(Charges.Markup, Charges.ServiceFee, charges.PerPersonMarkups, Charges.RuleId, Charges.RuleVersion);
             Status = SelectedOfferStatus.Confirmed;
             ConfirmedPrice = AgreedPrice;
-            QuotedPrice = null;
-            PriceQuoteId = null;
+            ClearQuote();
             return;
         }
 
-        // The same changed price keeps its quote id, so a customer accepting it in another tab is not sent round a loop.
-        if (Status is not SelectedOfferStatus.PriceChanged || QuotedPrice != current.TotalPrice)
+        // The same changed quote (price and charges) keeps its id, so a customer accepting it in another tab is not sent
+        // round a loop.
+        if (Status is not SelectedOfferStatus.PriceChanged || QuotedPrice != current.TotalPrice || !QuotedCharges!.SameAmountsAs(charges))
         {
             PriceQuoteId = Guid.NewGuid();
         }
 
         Status = SelectedOfferStatus.PriceChanged;
         QuotedPrice = current.TotalPrice;
+        StoredQuotedCharges = charges;
     }
 
     /// <summary>
@@ -195,12 +234,13 @@ internal sealed class SelectedOffer
             return Result<SelectedOffer, AcceptPriceFailure>.Failure(AcceptPriceFailure.OfferExpired);
         }
 
+        // The quote's price and its charges are agreed together.
         Status = SelectedOfferStatus.Confirmed;
+        Charges = QuotedCharges!;
         ConfirmedPrice = QuotedPrice;
         AcceptedPriceQuoteId = priceQuoteId;
         PriceAcceptedAt = now;
-        QuotedPrice = null;
-        PriceQuoteId = null;
+        ClearQuote();
         return Result<SelectedOffer, AcceptPriceFailure>.Success(this);
     }
 
@@ -218,8 +258,23 @@ internal sealed class SelectedOffer
         }
 
         Status = reason;
+        ClearQuote();
+    }
+
+    private void ClearQuote()
+    {
         QuotedPrice = null;
+        StoredQuotedCharges = null;
         PriceQuoteId = null;
+    }
+
+    private static void EnsureChargesFor(Money supplierPrice, OfferCharges charges)
+    {
+        ArgumentNullException.ThrowIfNull(charges);
+        if (charges.Currency != supplierPrice.Currency)
+        {
+            throw new ArgumentException("Charges are in the currency of the price they are on (no FX).", nameof(charges));
+        }
     }
 
     private void EnsureBookable()
@@ -241,14 +296,18 @@ internal sealed class SelectedOffer
     /// <summary>Whether this signed-in customer owns the selection, so that it may be ordered.</summary>
     public bool IsOwnedBy(string? customerId) => CustomerId is not null && string.Equals(CustomerId, customerId, StringComparison.Ordinal);
 
-    /// <summary>Takes the snapshot. The offer must still be valid at <paramref name="now"/>.</summary>
+    /// <summary>Takes the snapshot, with our charges on the offer's price. The offer must still be valid at <paramref name="now"/>.</summary>
+    /// <param name="charges">Our markup and service fee on the offer, priced now with the current rules (ADR 0038).</param>
     /// <param name="customerId">The signed-in customer (internal id), or null when the selection is anonymous.</param>
-    public static SelectedOffer Select(Guid searchId, Guid offerId, FlightSearchCriteria criteria, FlightOffer offer, DateTimeOffset now, string? customerId = null)
+    public static SelectedOffer Select(
+        Guid searchId, Guid offerId, FlightSearchCriteria criteria, FlightOffer offer, OfferCharges charges, DateTimeOffset now, string? customerId = null)
     {
         if (offer.ExpiresAt <= now)
         {
             throw new InvalidOperationException("An expired offer cannot be selected.");
         }
+
+        EnsureChargesFor(offer.TotalPrice, charges);
 
         if (customerId is not null && (customerId.Length is 0 or > MaxCustomerIdLength || string.IsNullOrWhiteSpace(customerId)))
         {
@@ -264,6 +323,8 @@ internal sealed class SelectedOffer
             ProviderId = offer.Reference.ProviderId,
             ProviderOfferToken = offer.Reference.Value,
             TotalPrice = offer.TotalPrice,
+            Charges = charges,
+            SelectedCustomerTotalAmount = charges.AddedTo(offer.TotalPrice).Amount,
             OfferExpiresAt = offer.ExpiresAt,
             SelectedAt = now,
             Adults = criteria.Passengers.Adults,

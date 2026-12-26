@@ -8,6 +8,7 @@ export interface FlightOfferResponse {
   expiresAt: string;
   fare: FlightFareResponse;
   offerId: string;
+  serviceFee: MoneyResponse;
   slices: Array<FlightSliceResponse>;
   totalPrice: MoneyResponse;
 }

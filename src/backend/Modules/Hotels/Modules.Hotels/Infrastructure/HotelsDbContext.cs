@@ -73,6 +73,19 @@ internal sealed class HotelsDbContext(DbContextOptions<HotelsDbContext> options)
             MapOptionalMoney(selection, prefix);
         }
 
+        // Our charges (ADR 0038), versioned JSON. Nullable: rows selected before charges were kept read as none, and the
+        // migration gives them a selected customer total equal to their supplier total.
+        selection.Ignore(s => s.Charges);
+        selection.Ignore(s => s.QuotedCharges);
+        selection.Ignore(s => s.CustomerAgreedTotal);
+        selection.Ignore(s => s.CustomerQuotedTotal);
+        selection.Ignore(s => s.CustomerSelectedTotal);
+        selection.Property<SelectionCharges?>("StoredCharges").HasColumnName("ChargesJson")
+            .HasConversion(charges => SelectionChargesJson.Write(charges!), json => SelectionChargesJson.Read(json));
+        selection.Property<SelectionCharges?>("StoredQuotedCharges").HasColumnName("QuotedChargesJson")
+            .HasConversion(charges => SelectionChargesJson.Write(charges!), json => SelectionChargesJson.Read(json));
+        selection.Property<decimal>("SelectedCustomerTotalAmount").HasPrecision(19, 4);
+
         // Optimistic concurrency: a revalidation and an acceptance racing on the same row cannot both win.
         selection.Property<byte[]>("RowVersion").IsRowVersion();
     }
@@ -83,6 +96,31 @@ internal sealed class HotelsDbContext(DbContextOptions<HotelsDbContext> options)
         selection.Property<CurrencyCode?>($"{prefix}Currency").HasColumnType("char(3)")
             .HasConversion(code => code!.Value.Value, value => new CurrencyCode(value));
     }
+}
+
+/// <summary>Our charges on a selection (ADR 0038) as stored JSON, versioned: every version ever written stays readable.</summary>
+internal static class SelectionChargesJson
+{
+    private const int _currentVersion = 1;
+    private static readonly System.Text.Json.JsonSerializerOptions _options = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public static string Write(SelectionCharges charges) => System.Text.Json.JsonSerializer.Serialize(
+        new StoredCharges(_currentVersion, charges.Currency.Value, charges.Markup.Amount, charges.ServiceFee.Amount, charges.RuleId, charges.RuleVersion), _options);
+
+    public static SelectionCharges Read(string json)
+    {
+        var stored = System.Text.Json.JsonSerializer.Deserialize<StoredCharges>(json, _options)
+            ?? throw new InvalidOperationException("An empty charges snapshot cannot be read.");
+        if (stored.V != _currentVersion)
+        {
+            throw new InvalidOperationException($"Unsupported charges snapshot version {stored.V}.");
+        }
+
+        var currency = new CurrencyCode(stored.Currency);
+        return new SelectionCharges(new Money(stored.Markup, currency), new Money(stored.ServiceFee, currency), stored.RuleId, stored.RuleVersion);
+    }
+
+    private sealed record StoredCharges(int V, string Currency, decimal Markup, decimal ServiceFee, Guid? RuleId, int? RuleVersion);
 }
 
 internal sealed class SqlHotelSelectionStore(HotelsDbContext db) : IHotelSelectionStore
