@@ -26,6 +26,7 @@ internal static class TestStaffTokens
     public const string Unassigned = "0b6a4d1e-0000-4a55-9f86-000000000005";
     public const string Legal = "0b6a4d1e-0000-4a55-9f86-000000000007";
     public const string Finance = "0b6a4d1e-0000-4a55-9f86-000000000008";
+    public const string Commercial = "0b6a4d1e-0000-4a55-9f86-000000000009";
 
     private static readonly RsaSecurityKey _key = new(RSA.Create(2048)) { KeyId = "staff-test-key" };
 

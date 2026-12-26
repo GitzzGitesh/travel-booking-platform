@@ -23,6 +23,11 @@ const order = (status: string) => ({
       bookingReference: status === 'Confirmed' ? 'MOCK42' : null,
       ticketing: null,
       travellers: { adults: 1, children: 0, infants: 0, documentsRequired: false },
+      priceBreakdown: {
+        fare: { amount: '117.00', currency: 'XTS' },
+        serviceFee: { amount: '5.00', currency: 'XTS' },
+        total: { amount: '122.00', currency: 'XTS' },
+      },
     },
   ],
 });
@@ -242,6 +247,67 @@ describe('BookingPage', () => {
     );
     second.flush(answer('Booked', 'Confirmed'));
     await again;
+  });
+
+  it('shows the server price breakdown at payment, with the service fee line', async () => {
+    const { fixture } = await atPayment();
+    const breakdown = (fixture.nativeElement as HTMLElement).querySelector('app-price-breakdown');
+    const text = breakdown?.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(text).toMatch(/Fare\s*XTS\s*117\.00/);
+    expect(text).toMatch(/Service fee\s*XTS\s*5\.00/);
+    expect(text).toMatch(/Total\s*XTS\s*122\.00/);
+  });
+
+  it('F-05: shows a service fee change with the same supplier price, and pays only once accepted', async () => {
+    const { page, fixture } = await atPayment();
+
+    const paying = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush(
+        { type: 'price-changed', title: 'The price changed.' },
+        { status: 422, statusText: 'Unprocessable' },
+      );
+    await settle();
+    http.expectOne('/api/v1/flights/selected-offers/s1/revalidations').flush(
+      {
+        type: 'price-changed',
+        title: 'The price changed',
+        status: 422,
+        priceQuoteId: 'q2',
+        previousTotalPrice: { amount: '122.00', currency: 'XTS' },
+        newTotalPrice: { amount: '124.00', currency: 'XTS' },
+        previousServiceFee: { amount: '5.00', currency: 'XTS' },
+        newServiceFee: { amount: '7.00', currency: 'XTS' },
+      },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await paying;
+    fixture.detectChanges();
+    const text = () =>
+      ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s+/g, ' ');
+    expect(text()).toMatch(/changed to XTS\s*124\.00 \(was XTS\s*122\.00\)/);
+    expect(text()).toMatch(/Service fee: XTS\s*7\.00 \(was XTS\s*5\.00\)/);
+    expect(text()).not.toContain('Pay XTS');
+
+    await page.pay();
+    http.expectNone(checkoutUrl);
+
+    const accepting = page.acceptPrice();
+    await settle();
+    http.expectOne('/api/v1/flights/selected-offers/s1/price-acceptances').flush({
+      selectedOfferId: 's1',
+      offerExpiresAt: '2026-10-04T09:00:00+00:00',
+      revalidatedAt: '2026-10-04T08:10:00+00:00',
+      selectedTotalPrice: { amount: '117.00', currency: 'XTS' },
+      totalPrice: { amount: '124.00', currency: 'XTS' },
+      serviceFee: { amount: '7.00', currency: 'XTS' },
+    });
+    await accepting;
+    fixture.detectChanges();
+    expect(text()).toMatch(/Service fee\s*XTS\s*7\.00/);
+    expect(text()).toMatch(/Pay\s+XTS\s*124\.00/);
   });
 
   it('resumes a payment after a reload with the same key and method, never a second payment', async () => {

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.Modules.Flights.Domain;
 using TravelBooking.Modules.Flights.Infrastructure;
@@ -9,6 +11,7 @@ namespace TravelBooking.Modules.Flights.IntegrationTests;
 public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
 {
     private static readonly DateTimeOffset _now = new(2027, 1, 15, 9, 0, 0, TimeSpan.Zero);
+    private static readonly OfferCharges _noCharges = OfferCharges.None(new CurrencyCode("XTS"));
 
     [Fact]
     public async Task Migrations_create_the_flights_schema_with_no_pending_changes()
@@ -72,7 +75,7 @@ public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
         {
             Fare = fare,
         };
-        var selection = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), criteria, offer, _now);
+        var selection = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), criteria, offer, _noCharges, _now);
         await using (var write = sql.CreateContext())
         {
             (await new SqlSelectedOfferStore(write).TryAddAsync(selection, TestContext.Current.CancellationToken)).ShouldBeTrue();
@@ -149,7 +152,7 @@ public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
         {
             var store = new SqlSelectedOfferStore(update);
             var tracked = (await store.FindForUpdateAsync(offer.Id, TestContext.Current.CancellationToken))!;
-            tracked.Revalidate(Offer(1419.7m), _now);
+            tracked.Revalidate(Offer(1419.7m), _noCharges, _now);
             (await store.TrySaveAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
         }
 
@@ -171,6 +174,69 @@ public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
     }
 
     [Fact]
+    public async Task Charges_and_quoted_charges_round_trip_and_an_accepted_quote_adopts_its_charges()
+    {
+        var rule = Guid.NewGuid();
+        var offer = NewSelection(charges: new OfferCharges(Xts(25.125m), Xts(4.5m), [], rule, 1));
+        await using (var write = sql.CreateContext())
+        {
+            (await new SqlSelectedOfferStore(write).TryAddAsync(offer, TestContext.Current.CancellationToken)).ShouldBeTrue();
+        }
+
+        await using (var update = sql.CreateContext())
+        {
+            var store = new SqlSelectedOfferStore(update);
+            var tracked = (await store.FindForUpdateAsync(offer.Id, TestContext.Current.CancellationToken))!;
+            (tracked.Charges.Markup, tracked.Charges.ServiceFee, tracked.Charges.RuleId).ShouldBe((Xts(25.125m), Xts(4.5m), rule));
+            tracked.CustomerSelectedTotal.ShouldBe(Xts(1264.1928m));
+            tracked.Revalidate(Offer(1234.5678m), new OfferCharges(Xts(25.125m), Xts(9m), [], rule, 2), _now); // F-05: a fee change
+            (await store.TrySaveAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+        }
+
+        await using var read = sql.CreateContext();
+        var readStore = new SqlSelectedOfferStore(read);
+        var quoted = (await readStore.FindForUpdateAsync(offer.Id, TestContext.Current.CancellationToken))!;
+        quoted.Status.ShouldBe(SelectedOfferStatus.PriceChanged);
+        (quoted.QuotedCharges!.ServiceFee, quoted.QuotedCharges.RuleVersion).ShouldBe((Xts(9m), 2));
+        quoted.CustomerQuotedTotal.ShouldBe(Xts(1268.6928m));
+        quoted.AcceptPrice(quoted.PriceQuoteId!.Value, _now).IsSuccess.ShouldBeTrue();
+        (await readStore.TrySaveAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
+
+        await using var check = sql.CreateContext();
+        var accepted = (await new SqlSelectedOfferStore(check).FindByIdAsync(offer.Id, TestContext.Current.CancellationToken))!;
+        (accepted.Charges.ServiceFee, accepted.Charges.RuleVersion, accepted.QuotedCharges).ShouldBe((Xts(9m), 2, (OfferCharges?)null));
+        accepted.CustomerAgreedTotal.ShouldBe(Xts(1268.6928m));
+    }
+
+    [Fact]
+    public async Task A_selection_stored_before_charges_were_kept_reads_as_none_with_its_selected_total_backfilled()
+    {
+        var database = $"flights_backfill_{Guid.NewGuid():N}";
+        await using var db = sql.CreateContext(database);
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20260929134412_AddDocumentsRequired", cancellationToken: TestContext.Current.CancellationToken);
+        var id = Guid.NewGuid();
+        var slices = SliceSnapshotJson.Write(Offer(1m).Slices);
+        await db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO flights.SelectedOffers (Id, SearchId, OfferId, ProviderId, ProviderOfferToken, TotalAmount, Currency, OfferExpiresAt, SelectedAt,
+                Adults, Children, Infants, Cabin, SlicesJson, Status, ConfirmedAmount, ConfirmedCurrency, DocumentsRequired)
+            VALUES ({id}, {Guid.NewGuid()}, {Guid.NewGuid()}, 'mock', 'token', 1234.5678, 'XTS', {_now.AddMinutes(30)}, {_now},
+                1, 0, 0, 'Economy', {slices}, 'Confirmed', 1234.5678, 'XTS', 0)
+            """,
+            TestContext.Current.CancellationToken);
+
+        await migrator.MigrateAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        var stored = (await new SqlSelectedOfferStore(db).FindByIdAsync(id, TestContext.Current.CancellationToken))!;
+        (stored.Charges.Markup, stored.Charges.ServiceFee, stored.Charges.RuleId).ShouldBe((Xts(0m), Xts(0m), (Guid?)null));
+        stored.CustomerSelectedTotal.ShouldBe(Xts(1234.5678m));
+        stored.CustomerAgreedTotal.ShouldBe(Xts(1234.5678m));
+        stored.QuotedCharges.ShouldBeNull();
+        await db.Database.EnsureDeletedAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
     public async Task Concurrent_changes_to_one_selection_cannot_both_be_saved()
     {
         var offer = NewSelection();
@@ -183,7 +249,7 @@ public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
         await using var second = sql.CreateContext();
         var firstStore = new SqlSelectedOfferStore(first);
         var secondStore = new SqlSelectedOfferStore(second);
-        (await firstStore.FindForUpdateAsync(offer.Id, TestContext.Current.CancellationToken))!.Revalidate(Offer(1300m), _now);
+        (await firstStore.FindForUpdateAsync(offer.Id, TestContext.Current.CancellationToken))!.Revalidate(Offer(1300m), _noCharges, _now);
         (await secondStore.FindForUpdateAsync(offer.Id, TestContext.Current.CancellationToken))!.MarkUnavailable(SelectedOfferStatus.SoldOut);
 
         (await firstStore.TrySaveAsync(TestContext.Current.CancellationToken)).ShouldBeTrue();
@@ -207,7 +273,7 @@ public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
         _now.AddMinutes(30),
         [new FlightSlice([new FlightSegment("ZZ", "ZZ123", new AirportCode("LHR"), new AirportCode("JFK"), new DateTime(2027, 2, 14, 7, 5, 0), new DateTime(2027, 2, 14, 9, 20, 0))])]);
 
-    private static SelectedOffer NewSelection(Guid? searchId = null, Guid? offerId = null)
+    private static SelectedOffer NewSelection(Guid? searchId = null, Guid? offerId = null, OfferCharges? charges = null)
     {
         var criteria = new FlightSearchCriteria(
             new AirportCode("LHR"), new AirportCode("JFK"), new DateOnly(2027, 2, 14), null, new PassengerMix(2, 1, 1), CabinClass.Business);
@@ -216,6 +282,6 @@ public sealed class SelectedOfferPersistenceTests(SqlServerFixture sql)
             new Money(1234.5678m, new CurrencyCode("XTS")),
             _now.AddMinutes(30),
             [new FlightSlice([new FlightSegment("ZZ", "ZZ123", new AirportCode("LHR"), new AirportCode("JFK"), new DateTime(2027, 2, 14, 7, 5, 0), new DateTime(2027, 2, 14, 9, 20, 0))])]);
-        return SelectedOffer.Select(searchId ?? Guid.NewGuid(), offerId ?? Guid.NewGuid(), criteria, offer, _now);
+        return SelectedOffer.Select(searchId ?? Guid.NewGuid(), offerId ?? Guid.NewGuid(), criteria, offer, charges ?? _noCharges, _now);
     }
 }

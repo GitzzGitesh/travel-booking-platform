@@ -199,17 +199,17 @@ internal sealed class Order
     /// </summary>
     public static Order CreateForFlight(
         string customerId,
-        string idempotencyKey, Guid selectedOfferId, Money agreedPrice, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context,
+        string idempotencyKey, Guid selectedOfferId, ItemPrice price, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context,
         TravellerNeeds? needs = null) =>
-        Create(OrderProduct.Flight, customerId, idempotencyKey, selectedOfferId, agreedPrice, offerExpiresAt, consent, context, needs);
+        Create(OrderProduct.Flight, customerId, idempotencyKey, selectedOfferId, price, offerExpiresAt, consent, context, needs);
 
     /// <summary>An order for one confirmed hotel selection (ADR 0030): the same rules as <see cref="CreateForFlight"/>.</summary>
     public static Order CreateForHotel(
         string customerId,
-        string idempotencyKey, Guid selectedOfferId, Money agreedPrice, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context,
+        string idempotencyKey, Guid selectedOfferId, ItemPrice price, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context,
         TravellerNeeds needs, CancellationTerms terms)
     {
-        var order = Create(OrderProduct.Hotel, customerId, idempotencyKey, selectedOfferId, agreedPrice, offerExpiresAt, consent, context, needs);
+        var order = Create(OrderProduct.Hotel, customerId, idempotencyKey, selectedOfferId, price, offerExpiresAt, consent, context, needs);
         order._items[0].SetCancellationTerms(terms);
         return order;
     }
@@ -217,7 +217,7 @@ internal sealed class Order
     private static Order Create(
         OrderProduct product,
         string customerId,
-        string idempotencyKey, Guid selectedOfferId, Money agreedPrice, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context,
+        string idempotencyKey, Guid selectedOfferId, ItemPrice price, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context,
         TravellerNeeds? needs)
     {
         var order = new Order
@@ -228,7 +228,7 @@ internal sealed class Order
             CreatedAt = context.At,
             UpdatedAt = context.At,
         };
-        var item = new OrderItem(Guid.NewGuid(), selectedOfferId, agreedPrice, offerExpiresAt, consent, product);
+        var item = new OrderItem(Guid.NewGuid(), selectedOfferId, price, offerExpiresAt, consent, product);
         if (needs is not null)
         {
             item.SetTravellerNeeds(needs);
@@ -236,9 +236,10 @@ internal sealed class Order
 
         order._items.Add(item);
         var selection = product is OrderProduct.Hotel ? "hotel" : "flight";
+        // The price's make-up is on the timeline, which only staff see (ADR 0038: the net price and the markup are Internal).
         var reason = consent is null
-            ? $"Order created from a confirmed {selection} selection"
-            : $"Order created from a confirmed {selection} selection at an accepted changed price (quote {consent.AcceptedPriceQuoteId}, accepted {consent.AcceptedAt:O})";
+            ? $"Order created from a confirmed {selection} selection. Priced: {price.Describe()}"
+            : $"Order created from a confirmed {selection} selection at an accepted changed price (quote {consent.AcceptedPriceQuoteId}, accepted {consent.AcceptedAt:O}). Priced: {price.Describe()}";
         order.Record(item, null, reason, context, providerReference: null);
         order.Move(item, OrderItemStatus.AwaitingPayment, "Price confirmed with the supplier", context, providerReference: null);
         return order;
@@ -255,10 +256,11 @@ internal sealed class Order
     /// <summary>
     /// Adopts an item's terms from a fresh supplier revalidation, right before payment: the offer's new expiry and, when
     /// the customer accepted a changed price in Flights (F-01), that price with its consent evidence. A different price
-    /// without a newly accepted quote is refused. Only while the item awaits payment; a price change is on the timeline.
+    /// without a newly accepted quote is refused: any part of it (the supplier's price, our markup or our fee, F-05), even
+    /// with the same total. Only while the item awaits payment; a price change is on the timeline.
     /// </summary>
     public Result<OrderItemStatus, OrderTransitionError> RefreshOffer(
-        Guid itemId, Money agreedPrice, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context, bool? documentsRequired = null,
+        Guid itemId, ItemPrice price, DateTimeOffset offerExpiresAt, PriceConsent? consent, TransitionContext context, bool? documentsRequired = null,
         CancellationTerms? terms = null)
     {
         if (Find(itemId) is not { } item)
@@ -278,8 +280,8 @@ internal sealed class Order
             Record(item, item.Status, required ? "The supplier now requires travel documents" : "The supplier no longer requires travel documents", context, providerReference: null);
         }
 
-        var repriced = agreedPrice != item.AgreedPrice;
-        if (repriced && (agreedPrice.Currency != item.AgreedPrice.Currency || consent is null || consent.AcceptedPriceQuoteId == item.AcceptedPriceQuoteId))
+        var repriced = !price.SameAmountsAs(item.Price);
+        if (repriced && (price.Currency != item.AgreedPrice.Currency || consent is null || consent.AcceptedPriceQuoteId == item.AcceptedPriceQuoteId))
         {
             return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.PriceNotAccepted(itemId));
         }
@@ -309,10 +311,12 @@ internal sealed class Order
             return Result<OrderItemStatus, OrderTransitionError>.Success(item.Status); // nothing new
         }
 
-        item.RefreshTerms(offerExpiresAt, repriced ? agreedPrice : null, repriced ? consent : null);
+        item.RefreshTerms(offerExpiresAt, repriced ? price : null, repriced ? consent : null);
         if (repriced)
         {
-            Record(item, item.Status, $"Agreed price changed to {agreedPrice.Amount} {agreedPrice.Currency.Value} (quote {consent!.AcceptedPriceQuoteId}, accepted {consent.AcceptedAt:O})", context, providerReference: null);
+            Record(item, item.Status,
+                $"Agreed price changed to {price.Total.Amount} {price.Currency.Value} (quote {consent!.AcceptedPriceQuoteId}, accepted {consent.AcceptedAt:O}). Priced: {price.Describe()}",
+                context, providerReference: null);
         }
         else
         {
@@ -994,12 +998,12 @@ internal sealed class OrderItem
     {
     }
 
-    internal OrderItem(Guid id, Guid selectedOfferId, Money agreedPrice, DateTimeOffset offerExpiresAt, PriceConsent? consent, OrderProduct product = OrderProduct.Flight)
+    internal OrderItem(Guid id, Guid selectedOfferId, ItemPrice price, DateTimeOffset offerExpiresAt, PriceConsent? consent, OrderProduct product = OrderProduct.Flight)
     {
         Id = id;
         Product = product;
         SelectedOfferId = selectedOfferId;
-        AgreedPrice = agreedPrice;
+        SetPrice(price);
         OfferExpiresAt = offerExpiresAt;
         AcceptedPriceQuoteId = consent?.AcceptedPriceQuoteId;
         PriceAcceptedAt = consent?.AcceptedAt;
@@ -1015,8 +1019,59 @@ internal sealed class OrderItem
     /// <summary>The Flights or Hotels selection this item books (at most one order item per selection).</summary>
     public Guid SelectedOfferId { get; private set; }
 
-    /// <summary>The supplier-confirmed price the customer agreed to: the amount to authorize and, once booked, capture.</summary>
+    /// <summary>
+    /// The customer's total they agreed to (ADR 0038: <see cref="SupplierPrice"/> + <see cref="Markup"/> + <see cref="ServiceFee"/>):
+    /// the amount to authorize and, once booked, capture. Never sent to the supplier.
+    /// </summary>
     public Money AgreedPrice { get; private set; }
+
+    /// <summary>The supplier's net price the customer agreed to (ADR 0038): what the supplier is sent and checked against. Internal data.</summary>
+    public Money SupplierPrice => new(SupplierPriceAmount, AgreedPrice.Currency);
+
+    /// <summary>Our markup on <see cref="SupplierPrice"/>. Internal data: never shown to customers on its own.</summary>
+    public Money Markup => new(MarkupAmount, AgreedPrice.Currency);
+
+    /// <summary>Our service fee: shown to customers as its own line.</summary>
+    public Money ServiceFee => new(ServiceFeeAmount, AgreedPrice.Currency);
+
+    /// <summary>The pricing rule that set the markup and fee, with its version; null when none applied.</summary>
+    public Guid? PricingRuleId { get; private set; }
+
+    public int? PricingRuleVersion { get; private set; }
+
+    /// <summary>The agreed price's make-up (ADR 0038).</summary>
+    public ItemPrice Price => ItemPrice.Of(SupplierPrice, Markup, ServiceFee, PricingRuleId, PricingRuleVersion);
+
+    // Stored next to the agreed price, in its currency; a database check keeps Agreed = Supplier + Markup + Fee. Items from
+    // before ADR 0038 were backfilled with the supplier's price as the agreed one and no charges.
+    private decimal SupplierPriceAmount { get; set; }
+
+    private decimal MarkupAmount { get; set; }
+
+    private decimal ServiceFeeAmount { get; set; }
+
+    /// <summary>
+    /// What the customer gets back for this item when the supplier refunds us <paramref name="supplierRefund"/> (ADR 0038):
+    /// see <see cref="ItemPrice.CustomerRefund"/>.
+    /// </summary>
+    public decimal CustomerRefundFor(decimal supplierRefund, Money cancellationFee, bool refundServiceFee) =>
+        Price.CustomerRefund(supplierRefund, cancellationFee, refundServiceFee);
+
+    /// <summary>
+    /// What a hotel rate's cancellation terms apply to (ADR 0038): what was paid, less our service fee when it is not
+    /// refunded.
+    /// </summary>
+    public decimal TermsRefundBase(bool refundServiceFee) => AgreedPrice.Amount - (refundServiceFee ? 0 : ServiceFeeAmount);
+
+    private void SetPrice(ItemPrice price)
+    {
+        AgreedPrice = price.Total;
+        SupplierPriceAmount = price.Supplier.Amount;
+        MarkupAmount = price.Markup.Amount;
+        ServiceFeeAmount = price.ServiceFee.Amount;
+        PricingRuleId = price.RuleId;
+        PricingRuleVersion = price.RuleVersion;
+    }
 
     public DateTimeOffset OfferExpiresAt { get; private set; }
 
@@ -1053,12 +1108,12 @@ internal sealed class OrderItem
 
     internal void MoveTo(OrderItemStatus status) => Status = status;
 
-    internal void RefreshTerms(DateTimeOffset offerExpiresAt, Money? agreedPrice, PriceConsent? consent)
+    internal void RefreshTerms(DateTimeOffset offerExpiresAt, ItemPrice? price, PriceConsent? consent)
     {
         OfferExpiresAt = offerExpiresAt;
-        if (agreedPrice is { } price && consent is not null)
+        if (price is not null && consent is not null)
         {
-            AgreedPrice = price;
+            SetPrice(price);
             AcceptedPriceQuoteId = consent.AcceptedPriceQuoteId;
             PriceAcceptedAt = consent.AcceptedAt;
         }

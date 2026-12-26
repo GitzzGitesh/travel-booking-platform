@@ -25,9 +25,58 @@ public sealed class AuthorizeCheckoutHandlerTests
     private readonly StubPayments _payments = new();
     private readonly StubTravellers _travellers = new();
     private readonly StubBookings _bookings = new();
-    private readonly Order _order = OrderTests.NewOrder();
+    private Order _order = OrderTests.NewOrder();
 
     public AuthorizeCheckoutHandlerTests() => _store.Orders.Add(_order);
+
+    // ADR 0038: the order priced with a markup and a fee (240 + 18 + 12 = 270), revalidated at the same parts unless told.
+    private void MarkedUp()
+    {
+        _store.Orders.Remove(_order);
+        _order = OrderTests.NewOrder(price: OrderTests.MarkedUp);
+        _store.Orders.Add(_order);
+        _selections.Next = Bookable(parts: OrderTests.MarkedUp);
+    }
+
+    [Fact]
+    public async Task F08_a_marked_up_order_authorizes_and_charges_the_customer_total_and_books_at_the_supplier_net_price()
+    {
+        MarkedUp();
+
+        (await Handle()).Value.Status.ShouldBe(CheckoutStatus.Booked);
+
+        _payments.Requests.ShouldHaveSingleItem().Amount.ShouldBe(new Money(270m, OrderTests.Price.Currency));
+        _bookings.Booked.ShouldHaveSingleItem().AgreedPrice.ShouldBe(new Money(240m, OrderTests.Price.Currency));
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem().Amount.ShouldBe(new Money(270m, OrderTests.Price.Currency));
+    }
+
+    [Fact]
+    public async Task F05_a_fee_changed_since_the_order_without_an_accepted_quote_is_a_price_change_and_nothing_is_authorized()
+    {
+        MarkedUp();
+        var currency = OrderTests.Price.Currency;
+        _selections.Next = Bookable(parts: ItemPrice.Of(new Money(240m, currency), new Money(18m, currency), new Money(15m, currency), OrderTests.RuleId, 4));
+
+        (await Handle()).Error.ShouldBeOfType<CheckoutFailure.PriceChanged>();
+
+        _payments.Requests.ShouldBeEmpty();
+        _order.Items[0].Price.ShouldBe(OrderTests.MarkedUp);
+    }
+
+    [Fact]
+    public async Task F05_once_the_new_fee_is_accepted_the_new_total_is_authorized()
+    {
+        MarkedUp();
+        var currency = OrderTests.Price.Currency;
+        var quote = Guid.NewGuid();
+        _selections.Next = Bookable(parts: ItemPrice.Of(new Money(240m, currency), new Money(18m, currency), new Money(15m, currency), OrderTests.RuleId, 4), quote: quote);
+        _payments.Amount = new Money(273m, currency);
+
+        await Handle();
+
+        _payments.Requests.ShouldHaveSingleItem().Amount.ShouldBe(new Money(273m, currency));
+        _bookings.Booked.ShouldHaveSingleItem().AgreedPrice.ShouldBe(new Money(240m, currency));
+    }
 
     [Fact]
     public async Task An_authorized_payment_books_the_flight_and_only_then_requests_the_charge()
@@ -313,9 +362,25 @@ public sealed class AuthorizeCheckoutHandlerTests
         new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
             .HandleAsync(new AuthorizeCheckout(_order.Id, customer, key, "pm_test", "trace-1"), TestContext.Current.CancellationToken);
 
-    private Result<BookableFlightSelection, FlightSelectionUnavailable> Bookable(Money? price = null, DateTimeOffset? expiresAt = null, Guid? quote = null) =>
-        Result<BookableFlightSelection, FlightSelectionUnavailable>.Success(new BookableFlightSelection(
-            _order.Items[0].SelectedOfferId, price ?? OrderTests.Price, expiresAt ?? OrderTests.Now.AddMinutes(30), quote, quote is null ? null : OrderTests.Now));
+    private Result<BookableFlightSelection, FlightSelectionUnavailable> Bookable(Money? price = null, DateTimeOffset? expiresAt = null, Guid? quote = null, ItemPrice? parts = null)
+    {
+        var total = parts?.Total ?? price ?? OrderTests.Price;
+        var selection = new BookableFlightSelection(
+            _order.Items[0].SelectedOfferId, total, expiresAt ?? OrderTests.Now.AddMinutes(30), quote, quote is null ? null : OrderTests.Now)
+        {
+            SupplierPrice = total,
+            Markup = new(0m, total.Currency),
+            ServiceFee = new(0m, total.Currency),
+        };
+        return Result<BookableFlightSelection, FlightSelectionUnavailable>.Success(parts is null ? selection : selection with
+        {
+            SupplierPrice = parts.Supplier,
+            Markup = parts.Markup,
+            ServiceFee = parts.ServiceFee,
+            PricingRuleId = parts.RuleId,
+            PricingRuleVersion = parts.RuleVersion,
+        });
+    }
 
     [Fact]
     public async Task No_payment_until_the_travellers_and_contact_are_complete()
@@ -350,7 +415,7 @@ public sealed class AuthorizeCheckoutHandlerTests
     public async Task An_order_without_recorded_traveller_needs_is_never_paid()
     {
         _store.Orders.Clear();
-        var legacy = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null, new TransitionContext(OrderTests.Now, "customer"));
+        var legacy = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null, new TransitionContext(OrderTests.Now, "customer"));
         _store.Orders.Add(legacy);
 
         var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
@@ -392,7 +457,7 @@ public sealed class AuthorizeCheckoutHandlerTests
     public async Task A_resumed_payment_on_an_order_without_recorded_traveller_needs_is_never_booked_on()
     {
         _store.Orders.Clear();
-        var legacy = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null, new TransitionContext(OrderTests.Now, "customer"));
+        var legacy = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null, new TransitionContext(OrderTests.Now, "customer"));
         _store.Orders.Add(legacy);
         _payments.Resumable = true;
 
@@ -456,7 +521,7 @@ public sealed class AuthorizeCheckoutHandlerTests
 
     private FlightTicketing Ticketing() =>
         new(_store, _bookings, new FlightCancellations(_store, new FakeRefundCaseStore(), new FakeCancellationRequestStore(), _bookings, Options.Create(new TicketingOptions()),
-            NullLogger<FlightCancellations>.Instance), _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
+            Options.Create(new RefundOptions()), NullLogger<FlightCancellations>.Instance), _clock, Options.Create(new TicketingOptions()), NullLogger<FlightTicketing>.Instance);
 
     private BookingOrchestrator Orchestrator() =>
         new(_store, _bookings, new StubHotelBookings(), _travellers, _clock, Options.Create(new BookingReconciliationOptions()), NullLogger<BookingOrchestrator>.Instance);
@@ -498,7 +563,7 @@ public sealed class AuthorizeCheckoutHandlerTests
             Revalidated.Add(selectedOfferId);
             RevalidatedFor.Add(customerId);
             return Task.FromResult(Next ?? Result<BookableFlightSelection, FlightSelectionUnavailable>.Success(
-                new BookableFlightSelection(selectedOfferId, OrderTests.Price, OrderTests.Now.AddMinutes(30), null, null)));
+                new BookableFlightSelection(selectedOfferId, OrderTests.Price, OrderTests.Now.AddMinutes(30), null, null) { SupplierPrice = OrderTests.Price, Markup = new(0m, OrderTests.Price.Currency), ServiceFee = new(0m, OrderTests.Price.Currency) }));
         }
     }
 

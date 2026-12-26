@@ -14,18 +14,18 @@ public sealed class FlightSelectionsTests
     public async Task A_confirmed_unexpired_selection_is_bookable_at_its_agreed_price_without_consent_fields()
     {
         var offer = SelectedOfferStateTests.NewSelection();
-        offer.Revalidate(SelectedOfferStateTests.Current(270m), SelectedOfferStateTests.Now);
+        offer.Revalidate(SelectedOfferStateTests.Current(270m), SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now);
 
         var result = await Selections(offer).GetBookableAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
-        result.Value.ShouldBe(new BookableFlightSelection(offer.Id, SelectedOfferStateTests.Selected, offer.OfferExpiresAt, null, null, offer.Adults, offer.Children, offer.Infants, offer.DocumentsRequired, offer.LastTravelDate));
+        result.Value.ShouldBe(new BookableFlightSelection(offer.Id, SelectedOfferStateTests.Selected, offer.OfferExpiresAt, null, null, offer.Adults, offer.Children, offer.Infants, offer.DocumentsRequired, offer.LastTravelDate) { SupplierPrice = SelectedOfferStateTests.Selected, Markup = new(0m, SelectedOfferStateTests.Selected.Currency), ServiceFee = new(0m, SelectedOfferStateTests.Selected.Currency) });
     }
 
     [Fact]
     public async Task An_accepted_price_change_is_bookable_with_its_consent_evidence()
     {
         var offer = SelectedOfferStateTests.NewSelection();
-        offer.Revalidate(SelectedOfferStateTests.Current(310.5m), SelectedOfferStateTests.Now);
+        offer.Revalidate(SelectedOfferStateTests.Current(310.5m), SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now);
         var quote = offer.PriceQuoteId!.Value;
         offer.AcceptPrice(quote, SelectedOfferStateTests.Now.AddMinutes(1));
 
@@ -40,7 +40,7 @@ public sealed class FlightSelectionsTests
     public async Task F02_a_confirmed_selection_past_its_offer_expiry_is_expired()
     {
         var offer = SelectedOfferStateTests.NewSelection();
-        offer.Revalidate(SelectedOfferStateTests.Current(270m), SelectedOfferStateTests.Now);
+        offer.Revalidate(SelectedOfferStateTests.Current(270m), SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now);
         _clock.Advance(TimeSpan.FromMinutes(30));
 
         var result = await Selections(offer).GetBookableAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
@@ -53,7 +53,7 @@ public sealed class FlightSelectionsTests
     {
         var selected = SelectedOfferStateTests.NewSelection();
         var changed = SelectedOfferStateTests.NewSelection();
-        changed.Revalidate(SelectedOfferStateTests.Current(310.5m), SelectedOfferStateTests.Now);
+        changed.Revalidate(SelectedOfferStateTests.Current(310.5m), SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now);
 
         (await Selections(selected).GetBookableAsync(selected.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken)).Error.ShouldBe(FlightSelectionUnavailable.NeedsPriceCheck);
         (await Selections(changed).GetBookableAsync(changed.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken)).Error.ShouldBe(FlightSelectionUnavailable.NeedsPriceCheck);
@@ -77,7 +77,7 @@ public sealed class FlightSelectionsTests
 
     // GetBookableAsync reads the store only: the revalidation handler is never called here.
     private FlightSelections Selections(SelectedOffer offer) =>
-        new(new SingleOfferStore(offer), new RevalidateSelectedOfferHandler(new SingleOfferStore(offer), new FlightProviders([]), _clock), new FlightProviders([]), _clock);
+        new(new SingleOfferStore(offer), new RevalidateSelectedOfferHandler(new SingleOfferStore(offer), new FlightProviders([]), new FakeCustomerPricing(), _clock), new FlightProviders([]), _clock);
 
     private sealed class SingleOfferStore(SelectedOffer offer) : ISelectedOfferStore
     {

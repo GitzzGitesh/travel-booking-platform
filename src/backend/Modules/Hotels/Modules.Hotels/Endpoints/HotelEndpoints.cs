@@ -80,7 +80,7 @@ internal static class HotelEndpoints
         var result = await handler.HandleAsync(request.ToCriteria(), cancellationToken);
         if (result.IsSuccess)
         {
-            return TypedResults.Ok(HotelSearchResponse.From(result.Value));
+            return TypedResults.Ok(HotelSearchResponse.From(result.Value.Search, result.Value.Charges));
         }
 
         return result.Error switch
@@ -152,8 +152,11 @@ internal static class HotelEndpoints
             extensions: new Dictionary<string, object?>
             {
                 ["selectedOfferId"] = changed.Selection.Id,
-                ["previousTotalPrice"] = HotelAmountResponse.From(changed.Selection.AgreedPrice),
-                ["newTotalPrice"] = HotelAmountResponse.From(changed.Selection.QuotedPrice!.Value),
+                // Customer totals and service fees only: never the supplier's net price or our markup (ADR 0038).
+                ["previousTotalPrice"] = HotelAmountResponse.From(changed.Selection.CustomerAgreedTotal),
+                ["newTotalPrice"] = HotelAmountResponse.From(changed.Selection.CustomerQuotedTotal!.Value),
+                ["previousServiceFee"] = HotelAmountResponse.From(changed.Selection.Charges.ServiceFee),
+                ["newServiceFee"] = HotelAmountResponse.From(changed.Selection.QuotedCharges!.ServiceFee),
                 ["priceQuoteId"] = changed.Selection.PriceQuoteId,
                 ["offerExpiresAt"] = changed.Selection.OfferExpiresAt,
                 ["requiresConfirmation"] = true,
@@ -197,52 +200,57 @@ internal sealed record HotelCancellationResponse(bool Refundable, DateTimeOffset
         new(policy.Refundable, policy.FreeCancellationUntil, policy.PenaltyAfterDeadline is { } p ? HotelAmountResponse.From(p) : null);
 }
 
-/// <param name="TotalPrice">The total for the stay, payable now (taxes and fees we collect included).</param>
+/// <param name="TotalPrice">The total for the stay, payable now (taxes and fees we collect, our markup and <paramref name="ServiceFee"/> included, ADR 0038).</param>
 /// <param name="FeesAtProperty">Fees the property collects itself (for example local taxes): information only, never charged by us.</param>
+/// <param name="ServiceFee">Our service fee, included in <paramref name="TotalPrice"/>; zero when none applies.</param>
 internal sealed record HotelOfferResponse(
     Guid OfferId, HotelPropertyResponse Property, string Room, BoardBasis Board, HotelAmountResponse TotalPrice, HotelAmountResponse? FeesAtProperty,
-    HotelCancellationResponse Cancellation, DateTimeOffset ExpiresAt);
+    HotelCancellationResponse Cancellation, DateTimeOffset ExpiresAt, HotelAmountResponse ServiceFee);
 
 internal sealed record HotelSearchResponse(Guid SearchId, int Nights, IReadOnlyList<HotelOfferResponse> Offers)
 {
-    public static HotelSearchResponse From(CachedHotelSearch search) => new(
+    /// <param name="charges">Our charges on each offer, in the same order.</param>
+    public static HotelSearchResponse From(CachedHotelSearch search, IReadOnlyList<SelectionCharges> charges) => new(
         search.SearchId,
         search.Criteria.Nights,
-        [.. search.Offers.Select(o => new HotelOfferResponse(
+        [.. search.Offers.Select((o, i) => new HotelOfferResponse(
             o.OfferId,
             new HotelPropertyResponse(o.Offer.Property.Name, o.Offer.Property.AddressLine, o.Offer.Property.CityCode, o.Offer.Property.CountryCode,
                 o.Offer.Property.StarRating, o.Offer.Property.TimeZone),
             o.Offer.RoomDescription,
             o.Offer.Board,
-            HotelAmountResponse.From(o.Offer.TotalPrice),
+            HotelAmountResponse.From(charges[i].AddedTo(o.Offer.TotalPrice)),
             o.Offer.FeesAtProperty is { } fees ? HotelAmountResponse.From(fees) : null,
             HotelCancellationResponse.From(o.Offer.Cancellation),
-            o.Offer.ExpiresAt))]);
+            o.Offer.ExpiresAt,
+            HotelAmountResponse.From(charges[i].ServiceFee)))]);
 }
 
 /// <summary>The stored selection: what the customer chose, at the price selected (it is checked again before booking).</summary>
+/// <param name="TotalPrice">The customer's agreed total (our markup and <paramref name="ServiceFee"/> included, ADR 0038).</param>
 internal sealed record SelectedHotelOfferResponse(
     Guid SelectedOfferId, Guid SearchId, Guid OfferId, HotelPropertyResponse Property, string Room, BoardBasis Board, DateOnly CheckIn, DateOnly CheckOut,
-    int Nights, HotelAmountResponse TotalPrice, HotelCancellationResponse Cancellation, DateTimeOffset OfferExpiresAt)
+    int Nights, HotelAmountResponse TotalPrice, HotelCancellationResponse Cancellation, DateTimeOffset OfferExpiresAt, HotelAmountResponse ServiceFee)
 {
     public static SelectedHotelOfferResponse From(HotelSelection s) => new(
         s.Id, s.SearchId, s.OfferId,
         new HotelPropertyResponse(s.PropertyName, s.AddressLine, s.CityCode, s.CountryCode, s.StarRating, s.TimeZone),
-        s.RoomDescription, s.Board, s.CheckIn, s.CheckOut, s.Nights, HotelAmountResponse.From(s.AgreedPrice), HotelCancellationResponse.From(s.Cancellation),
-        s.OfferExpiresAt);
+        s.RoomDescription, s.Board, s.CheckIn, s.CheckOut, s.Nights, HotelAmountResponse.From(s.CustomerAgreedTotal), HotelCancellationResponse.From(s.Cancellation),
+        s.OfferExpiresAt, HotelAmountResponse.From(s.Charges.ServiceFee));
 }
 
 /// <summary>The selection once the supplier confirmed the price and the customer agreed to it: ready for booking (H2).</summary>
 /// <param name="Room">The room confirmed (and, after a quote, accepted): what the customer books.</param>
 /// <param name="Board">The board confirmed (and, after a quote, accepted).</param>
+/// <param name="TotalPrice">The customer's agreed total; <paramref name="SelectedTotalPrice"/> the one selected. Both include our markup and <paramref name="ServiceFee"/> (ADR 0038).</param>
 internal sealed record ConfirmedHotelOfferResponse(
     Guid SelectedOfferId, HotelAmountResponse TotalPrice, HotelAmountResponse SelectedTotalPrice, HotelCancellationResponse Cancellation,
-    DateTimeOffset OfferExpiresAt, DateTimeOffset RevalidatedAt, string Room, BoardBasis Board)
+    DateTimeOffset OfferExpiresAt, DateTimeOffset RevalidatedAt, string Room, BoardBasis Board, HotelAmountResponse ServiceFee)
 {
     public static ConfirmedHotelOfferResponse From(HotelSelection s) => new(
-        s.Id, HotelAmountResponse.From(s.AgreedPrice), HotelAmountResponse.From(s.TotalPrice), HotelCancellationResponse.From(s.Cancellation),
+        s.Id, HotelAmountResponse.From(s.CustomerAgreedTotal), HotelAmountResponse.From(s.CustomerSelectedTotal), HotelCancellationResponse.From(s.Cancellation),
         s.OfferExpiresAt, s.RevalidatedAt ?? throw new InvalidOperationException("A confirmed selection has been revalidated."),
-        s.RoomDescription, s.Board);
+        s.RoomDescription, s.Board, HotelAmountResponse.From(s.Charges.ServiceFee));
 }
 
 /// <summary>
@@ -264,6 +272,12 @@ internal sealed class HotelSelectionProblemResponse
     public HotelAmountResponse? PreviousTotalPrice { get; init; }
 
     public HotelAmountResponse? NewTotalPrice { get; init; }
+
+    /// <summary>The service fee in the previous total (price-changed only).</summary>
+    public HotelAmountResponse? PreviousServiceFee { get; init; }
+
+    /// <summary>The service fee in the new total (price-changed only).</summary>
+    public HotelAmountResponse? NewServiceFee { get; init; }
 
     public Guid? PriceQuoteId { get; init; }
 

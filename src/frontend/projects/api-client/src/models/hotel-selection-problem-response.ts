@@ -7,8 +7,10 @@ import { HotelCancellationResponse } from '../models/hotel-cancellation-response
 export interface HotelSelectionProblemResponse {
   board?: (null | BoardBasis);
   cancellation?: (null | HotelCancellationResponse);
+  newServiceFee?: (null | HotelAmountResponse);
   newTotalPrice?: (null | HotelAmountResponse);
   offerExpiresAt?: (string | null);
+  previousServiceFee?: (null | HotelAmountResponse);
   previousTotalPrice?: (null | HotelAmountResponse);
   priceQuoteId?: (string | null);
   requiresConfirmation?: (boolean | null);

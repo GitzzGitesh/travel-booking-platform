@@ -69,7 +69,10 @@ internal static class SelectedOfferProblems
         _ => throw new InvalidOperationException($"Unhandled selected-offer failure {failure}."),
     };
 
-    /// <summary>F-01: the previous (agreed) and new totals, and the quote to accept. Nothing is charged or changed silently.</summary>
+    /// <summary>
+    /// F-01 and F-05: the previous (agreed) and new customer totals and service fees, and the quote to accept. Nothing is
+    /// charged or changed silently. Never the supplier's net price or our markup (ADR 0038).
+    /// </summary>
     private static ProblemHttpResult PriceChanged(SelectedOffer offer) => TypedResults.Problem(
         statusCode: StatusCodes.Status422UnprocessableEntity,
         type: "price-changed",
@@ -77,8 +80,10 @@ internal static class SelectedOfferProblems
         extensions: new Dictionary<string, object?>
         {
             ["selectedOfferId"] = offer.Id,
-            ["previousTotalPrice"] = MoneyResponse.From(offer.AgreedPrice),
-            ["newTotalPrice"] = MoneyResponse.From(offer.QuotedPrice!.Value),
+            ["previousTotalPrice"] = MoneyResponse.From(offer.CustomerAgreedTotal),
+            ["newTotalPrice"] = MoneyResponse.From(offer.CustomerQuotedTotal!.Value),
+            ["previousServiceFee"] = MoneyResponse.From(offer.Charges.ServiceFee),
+            ["newServiceFee"] = MoneyResponse.From(offer.QuotedCharges!.ServiceFee),
             ["priceQuoteId"] = offer.PriceQuoteId,
             ["offerExpiresAt"] = offer.OfferExpiresAt,
             ["requiresConfirmation"] = true,
@@ -90,21 +95,24 @@ internal static class SelectedOfferProblems
 
 /// <summary>
 /// The selection once the supplier has confirmed the price and the customer has agreed to it: ready for a later
-/// booking step. <see cref="SelectedTotalPrice"/> is what was originally selected, kept for comparison.
+/// booking step. <see cref="SelectedTotalPrice"/> is what was originally selected, kept for comparison. Both are customer
+/// totals (our markup and <see cref="ServiceFee"/> included, ADR 0038).
 /// </summary>
 internal sealed record ConfirmedFlightOfferResponse(
     Guid SelectedOfferId,
     MoneyResponse TotalPrice,
     MoneyResponse SelectedTotalPrice,
     DateTimeOffset OfferExpiresAt,
-    DateTimeOffset RevalidatedAt)
+    DateTimeOffset RevalidatedAt,
+    MoneyResponse ServiceFee)
 {
     public static ConfirmedFlightOfferResponse From(SelectedOffer offer) => new(
         offer.Id,
-        MoneyResponse.From(offer.AgreedPrice),
-        MoneyResponse.From(offer.TotalPrice),
+        MoneyResponse.From(offer.CustomerAgreedTotal),
+        MoneyResponse.From(offer.CustomerSelectedTotal),
         offer.OfferExpiresAt,
-        offer.RevalidatedAt ?? throw new InvalidOperationException("A confirmed offer has been revalidated."));
+        offer.RevalidatedAt ?? throw new InvalidOperationException("A confirmed offer has been revalidated."),
+        MoneyResponse.From(offer.Charges.ServiceFee));
 }
 
 /// <summary>
@@ -128,6 +136,12 @@ internal sealed class SelectedOfferProblemResponse
     public MoneyResponse? PreviousTotalPrice { get; init; }
 
     public MoneyResponse? NewTotalPrice { get; init; }
+
+    /// <summary>The service fee in the previous total (price-changed only).</summary>
+    public MoneyResponse? PreviousServiceFee { get; init; }
+
+    /// <summary>The service fee in the new total (price-changed only).</summary>
+    public MoneyResponse? NewServiceFee { get; init; }
 
     public Guid? PriceQuoteId { get; init; }
 

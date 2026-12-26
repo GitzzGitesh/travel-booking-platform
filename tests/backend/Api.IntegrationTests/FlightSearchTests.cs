@@ -16,13 +16,16 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
 {
     private const string _url = "/api/v1/flights/searches";
 
+    // No database here: pricing finds no rules, so offers carry zero charges (ADR 0038). Pricing itself is tested with SQL.
+    private readonly WebApplicationFactory<Program> _api = factory.WithNoPricingRules();
+
     private static readonly string _inThirtyDays = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd");
     private static readonly string _inThirtySevenDays = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(37).ToString("yyyy-MM-dd");
 
     [Fact]
     public async Task One_way_search_returns_priced_offers_with_local_times()
     {
-        using var client = factory.CreateClient();
+        using var client = _api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
 
@@ -46,7 +49,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     [Fact]
     public async Task Offers_carry_fare_facts_airports_and_time_zones()
     {
-        using var client = factory.CreateClient();
+        using var client = _api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
 
@@ -74,7 +77,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     [Fact]
     public async Task An_airport_outside_the_reference_data_is_shown_by_code_only()
     {
-        using var client = factory.CreateClient();
+        using var client = _api.CreateClient();
 
         using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "ZPC", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
 
@@ -91,7 +94,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     [Fact]
     public async Task Round_trip_search_in_business_returns_outbound_and_return_slices()
     {
-        using var client = factory.CreateClient();
+        using var client = _api.CreateClient();
         var search = new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays, returnDate = _inThirtySevenDays, adults = 2, children = 1, infants = 1, cabin = "Business" };
 
         using var response = await client.PostAsJsonAsync(_url, search, TestContext.Current.CancellationToken);
@@ -115,7 +118,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     [InlineData("""{ "origin": "LHR", "destination": "JFK", "departureDate": "9999-12-31" }""", "DepartureDate")]
     public async Task Invalid_searches_are_rejected_with_a_validation_problem(string json, string field)
     {
-        using var client = factory.CreateClient();
+        using var client = _api.CreateClient();
         using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
         using var response = await client.PostAsync(_url, content, TestContext.Current.CancellationToken);
@@ -134,7 +137,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     [InlineData("\"2\"")]
     public async Task Cabins_outside_the_documented_names_are_rejected(string cabinJson)
     {
-        using var client = factory.CreateClient();
+        using var client = _api.CreateClient();
         using var content = new StringContent($$"""{ "origin": "LHR", "destination": "JFK", "departureDate": "{{_inThirtyDays}}", "cabin": {{cabinJson}} }""", System.Text.Encoding.UTF8, "application/json");
 
         using var response = await client.PostAsync(_url, content, TestContext.Current.CancellationToken);
@@ -170,12 +173,26 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
         (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldNotContain("scenario", Case.Insensitive);
     }
 
+    [Fact]
+    public async Task F06_search_fails_closed_with_a_try_again_problem_when_the_pricing_rules_cannot_be_read()
+    {
+        // No Pricing database is configured: never offers priced without our charges (fail closed).
+        using var client = factory.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);
+        problem!.Type.ShouldBe("try-again");
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldNotContain("Pricing", Case.Insensitive);
+    }
+
     [Theory]
     [InlineData("Staging")]
     [InlineData("Production")]
     public async Task Flight_search_is_not_exposed_outside_development(string environment)
     {
-        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment));
+        using var host = _api.WithWebHostBuilder(b => b.UseEnvironment(environment));
         using var client = host.CreateClient();
 
         using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
@@ -184,7 +201,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     }
 
     private WebApplicationFactory<Program> WithScenario(string scenario) =>
-        factory.WithWebHostBuilder(b => b.UseSetting("Integrations:Flights:Mock:Scenario", scenario));
+        _api.WithWebHostBuilder(b => b.UseSetting("Integrations:Flights:Mock:Scenario", scenario));
 
     private static async Task<JsonNode> ReadJson(HttpResponseMessage response) =>
         JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;

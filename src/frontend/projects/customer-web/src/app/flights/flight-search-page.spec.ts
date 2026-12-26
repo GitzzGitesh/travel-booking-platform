@@ -31,6 +31,7 @@ function offer(flightNumber: string, amount: string): FlightOfferResponse {
     offerId: `offer-${flightNumber}`,
     totalPrice: { amount, currency: 'XTS' },
     expiresAt: '2027-01-15T09:30:00+00:00',
+    serviceFee: { amount: '0', currency: 'XTS' },
     fare: {
       priceBreakdown: null,
       validatingCarrier: null,
@@ -49,6 +50,7 @@ function connectingOffer(): FlightOfferResponse {
     offerId: 'offer-connecting',
     totalPrice: { amount: '199', currency: 'XTS' },
     expiresAt: '2027-01-15T09:30:00+00:00',
+    serviceFee: { amount: '0', currency: 'XTS' },
     fare: {
       priceBreakdown: null,
       validatingCarrier: null,
@@ -470,6 +472,8 @@ describe('FlightSearchPage', () => {
         totalPrice: { amount: '270', currency: 'XTS' },
         offerExpiresAt: '2099-01-15T09:30:00+00:00',
         slices: offer('ZZ108', '270').slices,
+        fare: offer('ZZ108', '270').fare,
+        serviceFee: { amount: '0', currency: 'XTS' },
       };
     }
 
@@ -582,10 +586,11 @@ describe('FlightSearchPage', () => {
         await settle();
       }
 
-      function confirmed(amount: string) {
+      function confirmed(amount: string, fee = '0') {
         return {
           selectedOfferId: 'selected-1',
           totalPrice: { amount, currency: 'XTS' },
+          serviceFee: { amount: fee, currency: 'XTS' },
           selectedTotalPrice: { amount: '270', currency: 'XTS' },
           offerExpiresAt: '2099-01-15T10:00:00+00:00',
           revalidatedAt: '2099-01-15T09:30:00+00:00',
@@ -649,6 +654,36 @@ describe('FlightSearchPage', () => {
 
         expect(bar().textContent).toContain('Price confirmed with the airline');
         expect($('.sel-price').textContent).toContain('310.5');
+      });
+
+      it('F-05 shows a service fee change with the same airline price, applied only after acceptance', async () => {
+        await saveSelection();
+        await click(button('Confirm price', bar()));
+
+        http.expectOne(revalidateUrl).flush(
+          ...problem(422, 'price-changed', {
+            previousTotalPrice: { amount: '270', currency: 'XTS' },
+            newTotalPrice: { amount: '277', currency: 'XTS' },
+            previousServiceFee: { amount: '0', currency: 'XTS' },
+            newServiceFee: { amount: '7', currency: 'XTS' },
+            priceQuoteId: 'quote-2',
+          }),
+        );
+        await settle();
+
+        const alert = $('.price-change');
+        const text = (alert.textContent ?? '').replace(/\s+/g, ' ');
+        expect(text).toMatch(/Was XTS\s*270\.00, now XTS\s*277\.00 in total/);
+        expect(text).toMatch(/Service fee was XTS\s*0\.00, now XTS\s*7\.00/);
+        expect($('.sel-breakdown').textContent).not.toContain('Service fee'); // not applied yet
+
+        await click(button('Accept new price', alert));
+        http.expectOne(acceptUrl).flush(confirmed('277', '7'));
+        await settle();
+
+        const breakdown = ($('.sel-breakdown').textContent ?? '').replace(/\s+/g, ' ');
+        expect(breakdown).toMatch(/Service fee\s*XTS\s*7/);
+        expect(breakdown).toMatch(/Total\s*XTS\s*277/);
       });
 
       it('asks to check again when the accepted quote is stale', async () => {

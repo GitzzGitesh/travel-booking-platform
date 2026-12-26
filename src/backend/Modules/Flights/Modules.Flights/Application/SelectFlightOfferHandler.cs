@@ -1,5 +1,6 @@
 using TravelBooking.BuildingBlocks;
 using TravelBooking.Modules.Flights.Domain;
+using TravelBooking.Modules.Pricing.Contracts;
 
 namespace TravelBooking.Modules.Flights.Application;
 
@@ -34,9 +35,10 @@ internal enum SelectFlightOfferFailure
 
 /// <summary>
 /// Persists a snapshot of the one offer the customer selected, taken from the cached search (Option 2).
-/// Idempotent: selecting the same offer of the same search again returns the stored snapshot.
+/// Idempotent: selecting the same offer of the same search again returns the stored snapshot. Our charges are priced now,
+/// with the current rules (ADR 0038), and fail closed: no selection is stored without them.
 /// </summary>
-internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, ISelectedOfferStore store, TimeProvider timeProvider)
+internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, ISelectedOfferStore store, ICustomerPricing pricing, TimeProvider timeProvider)
 {
     /// <param name="customerId">The signed-in customer (from a validated token only), or null: the selection's owner.</param>
     public async Task<Result<SelectedOfferResult, SelectFlightOfferFailure>> HandleAsync(Guid searchId, Guid offerId, string? customerId, CancellationToken cancellationToken)
@@ -56,7 +58,10 @@ internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, IS
             return Result<SelectedOfferResult, SelectFlightOfferFailure>.Failure(SelectFlightOfferFailure.OfferExpired);
         }
 
-        var selected = SelectedOffer.Select(searchId, offerId, search.Criteria, cached.Offer, now, customerId);
+        var passengers = search.Criteria.Passengers;
+        var charges = await FlightPricing.PriceAsync(
+            pricing, cached.Offer, passengers.Adults + passengers.Children + passengers.Infants, search.Criteria.Cabin, cancellationToken);
+        var selected = SelectedOffer.Select(searchId, offerId, search.Criteria, cached.Offer, charges, now, customerId);
         if (await store.TryAddAsync(selected, cancellationToken))
         {
             return Result<SelectedOfferResult, SelectFlightOfferFailure>.Success(new SelectedOfferResult(selected, Created: true));

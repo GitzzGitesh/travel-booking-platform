@@ -140,11 +140,11 @@ internal sealed class CreateOrderHandler(OrderItemSelections selections, IOrderS
         var context = new TransitionContext(timeProvider.GetUtcNow(), Actor(command.CustomerId), command.CorrelationId);
         var order = command.Product is OrderProduct.Hotel
             ? Order.CreateForHotel(
-                command.CustomerId, command.IdempotencyKey, bookable.SelectedOfferId, bookable.AgreedTotalPrice, bookable.OfferExpiresAt, bookable.Consent, context,
+                command.CustomerId, command.IdempotencyKey, bookable.SelectedOfferId, bookable.Price, bookable.OfferExpiresAt, bookable.Consent, context,
                 bookable.Needs ?? throw new InvalidOperationException("A hotel selection always states its guests."),
                 bookable.Terms ?? throw new InvalidOperationException("A hotel selection always states its cancellation terms."))
             : Order.CreateForFlight(
-                command.CustomerId, command.IdempotencyKey, bookable.SelectedOfferId, bookable.AgreedTotalPrice, bookable.OfferExpiresAt, bookable.Consent, context, bookable.Needs);
+                command.CustomerId, command.IdempotencyKey, bookable.SelectedOfferId, bookable.Price, bookable.OfferExpiresAt, bookable.Consent, context, bookable.Needs);
 
         if (await store.TryAddAsync(order, cancellationToken))
         {

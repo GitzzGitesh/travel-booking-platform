@@ -19,7 +19,7 @@ namespace TravelBooking.Modules.Hotels.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("hotels")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -158,6 +158,10 @@ namespace TravelBooking.Modules.Hotels.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("SelectedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal>("SelectedCustomerTotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<decimal?>("StarRating")
                         .HasPrecision(2, 1)
                         .HasColumnType("decimal(2,1)");
@@ -166,6 +170,14 @@ namespace TravelBooking.Modules.Hotels.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StoredCharges")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("ChargesJson");
+
+                    b.Property<string>("StoredQuotedCharges")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("QuotedChargesJson");
 
                     b.Property<bool>("TermsChanged")
                         .HasColumnType("bit");

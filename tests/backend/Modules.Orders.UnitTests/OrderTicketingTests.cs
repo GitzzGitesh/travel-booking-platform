@@ -126,7 +126,7 @@ public sealed class OrderTicketingTests
     [Fact]
     public void A_hotel_has_no_ticketing_and_is_charged_on_confirmation()
     {
-        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null,
+        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null,
             new TransitionContext(OrderTests.Now, "customer"), OrderTests.OneAdult, CancellationTerms.NonRefundable);
         var item = order.Items[0].Id;
         order.StartBooking(_paymentId.ToString(), _system);

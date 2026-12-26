@@ -42,7 +42,7 @@ public sealed class FlightFareModelTests
         var breakdown = new FlightPriceBreakdown([new PassengerFare(PassengerType.Adult, 1, Xts(100m), Xts(15m))]);
         var offer = SelectedOfferStateTests.Current(270m) with { Fare = new FlightFare { PriceBreakdown = breakdown } };
 
-        var selection = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), SelectedOfferStateTests.Criteria(), offer, SelectedOfferStateTests.Now);
+        var selection = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), SelectedOfferStateTests.Criteria(), offer, SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now);
 
         selection.Fare.PriceBreakdown.ShouldBeNull();
     }
@@ -246,7 +246,7 @@ public sealed class FlightProvidersTests
         var offer = SelectedOfferStateTests.NewSelection(); // offered by "stub"
         var stub = new IdProvider("stub") { Offer = SelectedOfferStateTests.Current(270m, _now.AddMinutes(40)) };
         var other = new IdProvider("other");
-        var handler = new RevalidateSelectedOfferHandler(new OneOfferStore(offer), new FlightProviders([other, stub]), new FakeTimeProvider(_now));
+        var handler = new RevalidateSelectedOfferHandler(new OneOfferStore(offer), new FlightProviders([other, stub]), new FakeCustomerPricing(), new FakeTimeProvider(_now));
 
         (await handler.HandleAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
 
@@ -270,11 +270,11 @@ public sealed class FlightProvidersTests
     public void A_selection_keeps_the_fare_facts_and_revalidation_refreshes_them()
     {
         var fare = new FlightFare { ValidatingCarrier = "ZZ", Baggage = new BaggageAllowance(1, 1, 23), TicketingDeadline = _now.AddDays(1) };
-        var offer = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), SelectedOfferStateTests.Criteria(), SelectedOfferStateTests.Current(270m) with { Fare = fare }, _now);
+        var offer = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), SelectedOfferStateTests.Criteria(), SelectedOfferStateTests.Current(270m) with { Fare = fare }, SelectedOfferStateTests.NoCharges, _now);
         offer.Fare.ShouldBe(fare);
 
         var later = fare with { TicketingDeadline = _now.AddHours(20) };
-        offer.Revalidate(SelectedOfferStateTests.Current(270m) with { Fare = later }, _now.AddMinutes(1));
+        offer.Revalidate(SelectedOfferStateTests.Current(270m) with { Fare = later }, SelectedOfferStateTests.NoCharges, _now.AddMinutes(1));
 
         offer.Fare.TicketingDeadline.ShouldBe(_now.AddHours(20));
     }

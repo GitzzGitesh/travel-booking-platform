@@ -19,7 +19,7 @@ namespace TravelBooking.Modules.Flights.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("flights")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -103,6 +103,10 @@ namespace TravelBooking.Modules.Flights.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("SelectedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal>("SelectedCustomerTotalAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<string>("Slices")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)")
@@ -113,9 +117,17 @@ namespace TravelBooking.Modules.Flights.Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<string>("StoredCharges")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("ChargesJson");
+
                     b.Property<string>("StoredFare")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("FareJson");
+
+                    b.Property<string>("StoredQuotedCharges")
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("QuotedChargesJson");
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "TotalPrice", "TravelBooking.Modules.Flights.Domain.SelectedOffer.TotalPrice#Money", b1 =>
                         {

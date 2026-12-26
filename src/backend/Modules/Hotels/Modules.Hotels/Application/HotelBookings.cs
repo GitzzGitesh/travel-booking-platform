@@ -73,7 +73,7 @@ internal sealed class HotelSelections(IHotelSelectionStore store, RevalidateHote
         var (adults, children, infants) = Guests(selection!);
         return Result<BookableHotelSelection, HotelSelectionUnavailable>.Success(new BookableHotelSelection(
             selection!.Id,
-            selection.AgreedPrice,
+            selection.CustomerAgreedTotal,
             selection.OfferExpiresAt,
             selection.AcceptedPriceQuoteId,
             selection.PriceAcceptedAt,
@@ -82,7 +82,14 @@ internal sealed class HotelSelections(IHotelSelectionStore store, RevalidateHote
             infants,
             selection.CheckIn,
             selection.CheckOut,
-            new HotelCancellationTerms(selection.Refundable, selection.FreeCancellationUntil, selection.PenaltyAfterDeadline)));
+            new HotelCancellationTerms(selection.Refundable, selection.FreeCancellationUntil, selection.PenaltyAfterDeadline))
+        {
+            SupplierPrice = selection.AgreedPrice,
+            Markup = selection.Charges.Markup,
+            ServiceFee = selection.Charges.ServiceFee,
+            PricingRuleId = selection.Charges.RuleId,
+            PricingRuleVersion = selection.Charges.RuleVersion,
+        });
     }
 
     private static Result<BookableHotelSelection, HotelSelectionUnavailable> Failure(HotelSelectionUnavailable reason) =>

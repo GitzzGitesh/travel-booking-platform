@@ -3,7 +3,8 @@ import { requireDatabase, routeApiToBackend } from '../../support/api';
 import { fillSearch, results } from '../../support/flight-search';
 import { collectPageErrors, expectNoAccessibilityViolations } from '../../support/page-checks';
 
-// The customer flight search journey against the production build, the real Api, and the deterministic mock.
+// The customer flight search journey against the production build, the real Api, and the deterministic mock. A real
+// search reads the pricing rules (ADR 0038), so those journeys need the database too (requireDatabase).
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const overflow = await page.evaluate(
@@ -14,6 +15,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 
 test.describe('customer flight search', () => {
   test('searches and shows priced offers', async ({ page }) => {
+    requireDatabase();
     const errors = collectPageErrors(page);
     await routeApiToBackend(page);
     await page.goto('/');
@@ -97,6 +99,7 @@ test.describe('customer flight search', () => {
   });
 
   test('an expired offer asks the customer to search again', async ({ page }) => {
+    requireDatabase();
     await routeApiToBackend(page);
     await page.route('**/api/v1/flights/selected-offers', (route) =>
       route.fulfill({
@@ -124,6 +127,7 @@ test.describe('customer flight search', () => {
   });
 
   test('round trip in business shows outbound and return legs', async ({ page }) => {
+    requireDatabase();
     await routeApiToBackend(page);
     await page.goto('/');
 
@@ -139,6 +143,7 @@ test.describe('customer flight search', () => {
   });
 
   test('sorts and filters the returned flights', async ({ page }) => {
+    requireDatabase();
     await routeApiToBackend(page);
     await page.goto('/');
     await fillSearch(page);
@@ -164,6 +169,7 @@ test.describe('customer flight search', () => {
     test(`works at ${width}px: no horizontal scrolling, filter sheet, selection`, async ({
       page,
     }) => {
+      requireDatabase();
       await page.setViewportSize({ width, height: 800 });
       await routeApiToBackend(page);
       await page.route('**/api/v1/flights/selected-offers', (route) =>
@@ -194,6 +200,7 @@ test.describe('customer flight search', () => {
   }
 
   test('tablet layout keeps the search usable and opens the menu', async ({ page }) => {
+    requireDatabase();
     await page.setViewportSize({ width: 768, height: 1024 });
     await routeApiToBackend(page);
     await page.goto('/');

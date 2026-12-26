@@ -103,8 +103,9 @@ public sealed class SearchFlightsHandlerTests
     public void The_mapping_covers_the_whole_taxonomy() =>
         Enum.GetValues<ProviderErrorKind>().ShouldAllBe(kind => ProviderProblems.For(kind).StatusCode >= 422);
 
-    private static SearchFlightsHandler Handler(IFlightProvider provider) =>
-        new(new FlightProviders([provider]), new FlightSearchCache(NewCache(), NullLogger<FlightSearchCache>.Instance), _clock, NullLogger<SearchFlightsHandler>.Instance);
+    private static SearchFlightsHandler Handler(IFlightProvider provider, FakeCustomerPricing? pricing = null) =>
+        new(new FlightProviders([provider]), new FlightSearchCache(NewCache(), NullLogger<FlightSearchCache>.Instance), pricing ?? new FakeCustomerPricing(), _clock,
+            NullLogger<SearchFlightsHandler>.Instance);
 
     internal static HybridCache NewCache() =>
         new ServiceCollection().AddHybridCache().Services.BuildServiceProvider().GetRequiredService<HybridCache>();

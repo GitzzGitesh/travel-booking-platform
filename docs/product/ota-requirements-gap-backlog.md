@@ -51,7 +51,7 @@ Each table below has two parts, matched by ID:
 |---|---|---|---|---|---|
 | BIZ-01 | Legal operating basis | Business | Licensed travel agency (cat. A/B); ministry notified before the site launches; ONTT guarantee | Nothing in the repository | Legal |
 | BIZ-02 | Pilot product scope | Business | Flights only for the pilot; hotels in phase 2 | Both built on mocks (progress rows 5, 21–25) | Business decision |
-| BIZ-03 | Revenue model: markup and service fee | Finance | Server-side configurable markup and fee per product, route or cabin; shown in the price breakdown; snapshot on the order | Price = supplier price; no fee model | Not implemented |
+| BIZ-03 | Revenue model: markup and service fee | Finance | Server-side configurable markup and fee per product, route or cabin; shown in the price breakdown; snapshot on the order | Pricing module (ADR 0038): one rule per product, currency, route and cabin; customer total = net supplier price + markup + service fee, priced at search, selection and revalidation (fail closed), snapshotted on the order item (DB CHECK); suppliers get the net price; refunds include the markup share and the fee (`Refunds:RefundServiceFee`); F-05 to F-09 Done. Rates themselves: Q18 | Implemented (rates open, Q18) |
 | BIZ-04 | Cancellation, refund and change policy | Customer, Ops | Policy per fare rules plus an agency fee; legally required withdrawal handling | ADR 0027 (configurable fee, none by default); hotel terms snapshotted | Legal |
 | BIZ-05 | Financial reconciliation, basic | Finance | Daily export matching captures and refunds to gateway settlement | Booking and payment state reconciliation only (`Payments/Application/PaymentAttemptReconciliation.cs`) | Not implemented |
 | BIZ-06 | Financial reconciliation, full | Finance | Gateway payouts, supplier and BSP statements against bookings; variance queue | none | Not implemented |
@@ -90,7 +90,7 @@ Each table below has two parts, matched by ID:
 | CUS-03 | Airport and city autocomplete | Type a city or airport name, in FR/AR | Raw IATA code entry | Not implemented |
 | CUS-04 | Results: sort and filters | Price, duration, stops, time, airline name, refundable, baggage | Sort ×3; filters for stops, time, carrier codes (`cw/flights/flight-filtering.ts`) | Partial |
 | CUS-05 | Fare details: baggage, rules | Bags, cabin bag, refund and change rules, fare family | Short summary (`flight-format.ts`); full rules absent | Partial |
-| CUS-06 | Price breakdown | Base, taxes, fees per passenger type, agency fee | API returns `fare.priceBreakdown`; not rendered | Partial |
+| CUS-06 | Price breakdown | Base, taxes, fees per passenger type, agency fee | customer-web renders the server breakdown (per passenger type fare and taxes, service fee, total) at selection and at payment, and the price-changed panels show the fee change; results say "incl. service fee"; orders return `priceBreakdown` (fare, fee, total), never the markup or net price (ADR 0038) | Implemented |
 | CUS-07 | Price change, expiry, sold out | Explicit acceptance; never charge more silently | F-01/02/03; unit and E2E tests | Verified |
 | CUS-08 | Hotel search and results | Destination name, multi-room, photos, filters | One room, IATA city code, no media (`cw/hotels`) | Partial (mock) |
 | CUS-09 | Traveller entry | Validated names (Latin), date of birth for passenger type, contact | `cw/booking/booking-page.ts`; Customers endpoints; `OrderTravellerEndpointTests` | Verified |
@@ -169,7 +169,7 @@ Each table below has two parts, matched by ID:
 | ADM-10 | Payments list and settlement view | Per-attempt detail only | Partial |
 | ADM-11 | Global audit view and export | `AuditEntries` per schema (`BuildingBlocks/Audit/AuditLog.cs`); no screen | Partial |
 | ADM-12 | Reports and CSV exports | none | Not implemented |
-| ADM-13 | Configuration with maker-checker | none | Not implemented |
+| ADM-13 | Configuration with maker-checker | admin-web "Pricing rules" (`/pricing`): rules table, propose (create, change, retire) with a ticket reference, pending changes before/after, approve or reject by a different person, withdraw by the proposer; audited (ADR 0038, F-67). Supplier enablement flags: not yet | Partial (pricing done; supplier flags open) |
 | ADM-14 | Customer lookup and support notes | Customer id only | Not implemented |
 | ADM-15 | Supplier and gateway health | none | Not implemented |
 | ADM-16 | Ticketing operations | Ticket numbers, deadline and the ticketing states in the order detail; four alerts with a runbook (ADR 0036). No staff action to record or reissue tickets yet | Partly implemented |

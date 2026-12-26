@@ -33,6 +33,7 @@ internal sealed partial class FlightCancellations(
     ICancellationRequestStore requests,
     IFlightBookings flights,
     IOptions<TicketingOptions> ticketing,
+    IOptions<RefundOptions> refundOptions,
     ILogger<FlightCancellations> logger)
 {
     public const string Actor = "system:supplier-cancel";
@@ -199,7 +200,7 @@ internal sealed partial class FlightCancellations(
         }
 
         // The fee in force when the case was opened (stored on it), as when staff record a statement: never today's.
-        var basis = RefundBasis(item, refundCase, new Money(refundCase.FeeValue, item.AgreedPrice.Currency));
+        var basis = RefundBasis(item, refundCase, new Money(refundCase.FeeValue, item.AgreedPrice.Currency), refundOptions.Value.RefundServiceFee);
         if (basis.Amount is { } amount && refundCase.Ready(amount, basis.SupplierRefund, SupplierReference(item), context.At))
         {
             order.NoteRefund([itemId], $"Refund case {refundCase.Id:N} {refundCase.Status}: {amount.Amount} {amount.Currency.Value} ({basis.Explanation})", context, null);
@@ -218,10 +219,11 @@ internal sealed partial class FlightCancellations(
 
     /// <summary>
     /// The refund for a cancelled flight (ADR 0037): nothing when nothing was charged (the hold is zero); otherwise what
-    /// the supplier refunds (all of it when it only cancelled an unticketed booking, which it never charged us for), never
-    /// more than was paid, less our fee, never more than the case holds. Null when the supplier stated no refund.
+    /// the supplier refunds (all of its price when it only cancelled an unticketed booking, which it never charged us for),
+    /// with our markup in proportion and our service fee when it is refunded (ADR 0038), less our fee, never more than was
+    /// paid or than the case holds. Null when the supplier stated no refund.
     /// </summary>
-    internal static (Money? Amount, Money? SupplierRefund, string Explanation) RefundBasis(OrderItem item, RefundCase refundCase, Money fee)
+    internal static (Money? Amount, Money? SupplierRefund, string Explanation) RefundBasis(OrderItem item, RefundCase refundCase, Money fee, bool refundServiceFee)
     {
         var currency = item.AgreedPrice.Currency;
         if (refundCase.AmountValue == 0)
@@ -229,13 +231,13 @@ internal sealed partial class FlightCancellations(
             return (new Money(0, currency), null, "nothing was charged for this flight: nothing to refund");
         }
 
-        decimal? supplierRefund = item.SupplierCancellationKind == "BookingCancelled" ? item.AgreedPrice.Amount : item.SupplierRefundAmount;
+        decimal? supplierRefund = item.SupplierCancellationKind == "BookingCancelled" ? item.SupplierPrice.Amount : item.SupplierRefundAmount;
         if (supplierRefund is not { } stated)
         {
             return (null, null, "the supplier did not state its refund");
         }
 
-        var amount = Math.Min(Math.Max(0, Math.Min(stated, item.AgreedPrice.Amount) - fee.Amount), refundCase.AmountValue);
+        var amount = Math.Min(item.CustomerRefundFor(stated, fee, refundServiceFee), refundCase.AmountValue);
         var why = item.SupplierCancellationKind == "BookingCancelled"
             ? "the supplier charged nothing for the unticketed booking"
             : $"supplier refund {stated} {currency.Value}";
@@ -277,7 +279,7 @@ internal sealed partial class FlightCancellations(
     {
         try
         {
-            return await flights.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.AgreedPrice, cancellationToken);
+            return await flights.ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.SupplierPrice, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

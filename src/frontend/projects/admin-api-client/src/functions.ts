@@ -63,3 +63,13 @@ export type { SignInStaff$Params as SignInStaff$Params } from './fn/staff-sessio
 export { signInStaff as signInStaff } from './fn/staff-session/sign-in-staff';
 export type { SignOutStaff$Params as SignOutStaff$Params } from './fn/staff-session/sign-out-staff';
 export { signOutStaff as signOutStaff } from './fn/staff-session/sign-out-staff';
+export type { ListPricingRules$Params as ListPricingRules$Params } from './fn/pricing-staff/list-pricing-rules';
+export { listPricingRules as listPricingRules } from './fn/pricing-staff/list-pricing-rules';
+export type { ListPricingChanges$Params as ListPricingChanges$Params } from './fn/pricing-staff/list-pricing-changes';
+export { listPricingChanges as listPricingChanges } from './fn/pricing-staff/list-pricing-changes';
+export type { ProposePricingChange$Params as ProposePricingChange$Params } from './fn/pricing-staff/propose-pricing-change';
+export { proposePricingChange as proposePricingChange } from './fn/pricing-staff/propose-pricing-change';
+export type { DecidePricingChange$Params as DecidePricingChange$Params } from './fn/pricing-staff/decide-pricing-change';
+export { decidePricingChange as decidePricingChange } from './fn/pricing-staff/decide-pricing-change';
+export type { WithdrawPricingChange$Params as WithdrawPricingChange$Params } from './fn/pricing-staff/withdraw-pricing-change';
+export { withdrawPricingChange as withdrawPricingChange } from './fn/pricing-staff/withdraw-pricing-change';

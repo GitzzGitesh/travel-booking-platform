@@ -30,7 +30,7 @@ public sealed class ProviderCapabilityTests
         var offer = SelectedOfferStateTests.NewSelection(); // offered by "stub"
         var owner = new StubProvider("stub", _searchOnly);
         var other = new StubProvider("other", FlightProviderCapabilities.NotDeclared);
-        var handler = new RevalidateSelectedOfferHandler(new OneOfferStore(offer), new FlightProviders([owner, other], "stub"), new FakeTimeProvider(_now));
+        var handler = new RevalidateSelectedOfferHandler(new OneOfferStore(offer), new FlightProviders([owner, other], "stub"), new FakeCustomerPricing(), new FakeTimeProvider(_now));
 
         var result = await handler.HandleAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
@@ -58,7 +58,7 @@ public sealed class ProviderCapabilityTests
         var searchOnly = new StubProvider("stub", _searchOnly);
         var providers = new FlightProviders([searchOnly], "stub");
         var store = new OneOfferStore(offer);
-        var selections = new FlightSelections(store, new RevalidateSelectedOfferHandler(store, providers, new FakeTimeProvider(_now)), providers, new FakeTimeProvider(_now));
+        var selections = new FlightSelections(store, new RevalidateSelectedOfferHandler(store, providers, new FakeCustomerPricing(), new FakeTimeProvider(_now)), providers, new FakeTimeProvider(_now));
 
         var result = await selections.RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
@@ -75,7 +75,7 @@ public sealed class ProviderCapabilityTests
             [ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking], new Dictionary<FlightCapability, CapabilityDeclaration>()));
         var providers = new FlightProviders([bookOnly], "stub");
         var store = new OneOfferStore(offer);
-        var selections = new FlightSelections(store, new RevalidateSelectedOfferHandler(store, providers, new FakeTimeProvider(_now)), providers, new FakeTimeProvider(_now));
+        var selections = new FlightSelections(store, new RevalidateSelectedOfferHandler(store, providers, new FakeCustomerPricing(), new FakeTimeProvider(_now)), providers, new FakeTimeProvider(_now));
 
         var result = await selections.RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 

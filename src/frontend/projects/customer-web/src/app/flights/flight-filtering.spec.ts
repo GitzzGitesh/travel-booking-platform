@@ -23,6 +23,7 @@ function offer(
     offerId: id,
     totalPrice: { amount, currency: 'XTS' },
     expiresAt: '2027-01-15T09:30:00+00:00',
+    serviceFee: { amount: '0', currency: 'XTS' },
     fare: {
       priceBreakdown: null,
       validatingCarrier: null,

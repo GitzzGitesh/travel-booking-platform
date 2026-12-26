@@ -14,6 +14,9 @@ public sealed class SelectedOfferStateTests
     internal static readonly DateTimeOffset Now = new(2027, 1, 15, 9, 0, 0, TimeSpan.Zero);
     internal static readonly Money Selected = Xts(270m);
 
+    /// <summary>No pricing rule applies (ADR 0038): tests that are not about our charges.</summary>
+    internal static OfferCharges NoCharges => OfferCharges.None(new CurrencyCode("XTS"));
+
     [Fact]
     public void A_new_selection_is_Selected_at_its_searched_price()
     {
@@ -30,7 +33,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = NewSelection();
 
-        offer.Revalidate(Current(270.00m, expires: Now.AddMinutes(45)), Now);
+        offer.Revalidate(Current(270.00m, expires: Now.AddMinutes(45)), NoCharges, Now);
 
         offer.Status.ShouldBe(SelectedOfferStatus.Confirmed);
         offer.ConfirmedPrice.ShouldBe(Selected);
@@ -45,7 +48,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = NewSelection();
 
-        offer.Revalidate(Current(amount), Now);
+        offer.Revalidate(Current(amount), NoCharges, Now);
 
         offer.Status.ShouldBe(SelectedOfferStatus.PriceChanged);
         offer.QuotedPrice.ShouldBe(Xts(amount));
@@ -60,7 +63,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = NewSelection();
 
-        offer.Revalidate(Current(270m) with { TotalPrice = new Money(270m, new CurrencyCode("EUR")) }, Now);
+        offer.Revalidate(Current(270m) with { TotalPrice = new Money(270m, new CurrencyCode("EUR")) }, OfferCharges.None(new CurrencyCode("EUR")), Now);
 
         offer.Status.ShouldBe(SelectedOfferStatus.PriceChanged);
     }
@@ -106,7 +109,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = PriceChangedTo(310.5m, out var quote);
 
-        offer.Revalidate(Current(310.5m), Now);
+        offer.Revalidate(Current(310.5m), NoCharges, Now);
 
         offer.PriceQuoteId.ShouldBe(quote);
         offer.AcceptPrice(quote, Now).IsSuccess.ShouldBeTrue();
@@ -117,7 +120,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = NewSelection();
 
-        offer.Revalidate(Current(270m) with { Reference = new ProviderOfferRef("stub", "stub-token-2") }, Now);
+        offer.Revalidate(Current(270m) with { Reference = new ProviderOfferRef("stub", "stub-token-2") }, NoCharges, Now);
 
         offer.ProviderOfferToken.ShouldBe("stub-token-2");
     }
@@ -125,7 +128,7 @@ public sealed class SelectedOfferStateTests
     [Fact]
     public void An_offer_from_another_provider_cannot_revalidate_this_selection() =>
         Should.Throw<InvalidOperationException>(() =>
-            NewSelection().Revalidate(Current(270m) with { Reference = new ProviderOfferRef("other", "x") }, Now));
+            NewSelection().Revalidate(Current(270m) with { Reference = new ProviderOfferRef("other", "x") }, NoCharges, Now));
 
     [Theory]
     [InlineData(SelectedOfferStatus.Selected)]
@@ -149,7 +152,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = PriceChangedTo(310.5m, out var first);
 
-        offer.Revalidate(Current(320m), Now);
+        offer.Revalidate(Current(320m), NoCharges, Now);
 
         offer.AcceptPrice(first, Now).Error.ShouldBe(AcceptPriceFailure.StaleQuote);
         offer.QuotedPrice.ShouldBe(Xts(320m));
@@ -160,7 +163,7 @@ public sealed class SelectedOfferStateTests
     {
         var offer = PriceChangedTo(310.5m, out var quote);
 
-        offer.Revalidate(Current(270m), Now);
+        offer.Revalidate(Current(270m), NoCharges, Now);
 
         offer.Status.ShouldBe(SelectedOfferStatus.Confirmed);
         offer.QuotedPrice.ShouldBeNull();
@@ -173,10 +176,10 @@ public sealed class SelectedOfferStateTests
         var offer = PriceChangedTo(310.5m, out var quote);
         offer.AcceptPrice(quote, Now);
 
-        offer.Revalidate(Current(310.5m), Now);
+        offer.Revalidate(Current(310.5m), NoCharges, Now);
         offer.Status.ShouldBe(SelectedOfferStatus.Confirmed);
 
-        offer.Revalidate(Current(330m), Now);
+        offer.Revalidate(Current(330m), NoCharges, Now);
         offer.Status.ShouldBe(SelectedOfferStatus.PriceChanged);
         offer.AgreedPrice.ShouldBe(Xts(310.5m));
     }
@@ -203,7 +206,7 @@ public sealed class SelectedOfferStateTests
 
         offer.Status.ShouldBe(reason);
         offer.QuotedPrice.ShouldBeNull();
-        Should.Throw<InvalidOperationException>(() => offer.Revalidate(Current(270m), Now));
+        Should.Throw<InvalidOperationException>(() => offer.Revalidate(Current(270m), NoCharges, Now));
         offer.AcceptPrice(quote, Now).Error.ShouldBe(failure);
     }
 
@@ -225,7 +228,7 @@ public sealed class SelectedOfferStateTests
                 new FlightSegment("ZZ", "ZZ2", new AirportCode("AKL"), new AirportCode("HNL"), new DateTime(2027, 10, 11, 8, 0, 0), new DateTime(2027, 10, 10, 22, 0, 0))])],
         };
 
-        var selection = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), Criteria(), offer, Now.AddMinutes(-5), Customer);
+        var selection = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), Criteria(), offer, NoCharges, Now.AddMinutes(-5), Customer);
 
         selection.LastTravelDate.ShouldBe(new DateOnly(2027, 10, 10));
     }
@@ -236,7 +239,7 @@ public sealed class SelectedOfferStateTests
     internal const string Customer = "customer-1";
 
     internal static SelectedOffer NewSelection() =>
-        SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), Criteria(), Current(270m), Now.AddMinutes(-5), Customer);
+        SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), Criteria(), Current(270m), NoCharges, Now.AddMinutes(-5), Customer);
 
     internal static FlightOffer Current(decimal amount, DateTimeOffset? expires = null) => new(
         new ProviderOfferRef("stub", "stub-token-1"),
@@ -250,14 +253,14 @@ public sealed class SelectedOfferStateTests
     private static SelectedOffer Confirmed()
     {
         var offer = NewSelection();
-        offer.Revalidate(Current(270m), Now);
+        offer.Revalidate(Current(270m), NoCharges, Now);
         return offer;
     }
 
     private static SelectedOffer PriceChangedTo(decimal amount, out Guid quote)
     {
         var offer = NewSelection();
-        offer.Revalidate(Current(amount), Now);
+        offer.Revalidate(Current(amount), NoCharges, Now);
         quote = offer.PriceQuoteId!.Value;
         return offer;
     }
@@ -342,7 +345,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
     [Fact]
     public async Task An_offer_whose_provider_is_not_configured_fails_without_becoming_terminal()
     {
-        var offer = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), Criteria(), SelectedOfferStateTests.Current(270m) with { Reference = new ProviderOfferRef("retired", "t") }, SelectedOfferStateTests.Now.AddMinutes(-5));
+        var offer = SelectedOffer.Select(Guid.NewGuid(), Guid.NewGuid(), Criteria(), SelectedOfferStateTests.Current(270m) with { Reference = new ProviderOfferRef("retired", "t") }, SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now.AddMinutes(-5));
         var (store, _) = StoreWith(offer);
         var provider = new StubProvider(Success(270m));
 
@@ -443,7 +446,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
         }
         else
         {
-            result.Value.ShouldBe(new BookableFlightSelection(offer.Id, SelectedOfferStateTests.Selected, SelectedOfferStateTests.Now.AddMinutes(40), null, null, offer.Adults, offer.Children, offer.Infants, offer.DocumentsRequired, offer.LastTravelDate));
+            result.Value.ShouldBe(new BookableFlightSelection(offer.Id, SelectedOfferStateTests.Selected, SelectedOfferStateTests.Now.AddMinutes(40), null, null, offer.Adults, offer.Children, offer.Infants, offer.DocumentsRequired, offer.LastTravelDate) { SupplierPrice = SelectedOfferStateTests.Selected, Markup = new(0m, SelectedOfferStateTests.Selected.Currency), ServiceFee = new(0m, SelectedOfferStateTests.Selected.Currency) });
         }
     }
 
@@ -475,7 +478,8 @@ public sealed class RevalidateSelectedOfferHandlerTests
     private static FlightSearchCriteria Criteria() =>
         new(new AirportCode("LHR"), new AirportCode("JFK"), new DateOnly(2027, 2, 14), null, new PassengerMix(1), CabinClass.Economy);
 
-    private RevalidateSelectedOfferHandler Handler(ISelectedOfferStore store, IFlightProvider provider) => new(store, new FlightProviders([provider]), _clock);
+    private RevalidateSelectedOfferHandler Handler(ISelectedOfferStore store, IFlightProvider provider, FakeCustomerPricing? pricing = null) =>
+        new(store, new FlightProviders([provider]), pricing ?? new FakeCustomerPricing(), _clock);
 
     private static (FakeStore Store, SelectedOffer Offer) StoreWith(SelectedOffer offer) => (new FakeStore(offer), offer);
 

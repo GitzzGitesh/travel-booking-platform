@@ -1,7 +1,12 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using TravelBooking.BuildingBlocks;
+using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Orders.Domain;
+using TravelBooking.Modules.Payments.Contracts;
 
 namespace TravelBooking.Modules.Orders.UnitTests;
 
@@ -83,6 +88,33 @@ public sealed class RefundCaseTests
         Order.Derive([OrderItemStatus.Cancelled]).ShouldBe(OrderStatus.Cancelled);
     }
 
+    [Theory]
+    [InlineData(true, 270)] // 240 supplier + 18 markup + 12 fee: everything paid
+    [InlineData(false, 258)] // the fee kept when it is not refunded
+    public async Task A_hotel_refunded_in_full_by_its_supplier_refunds_the_markup_too(bool refundServiceFee, int expected)
+    {
+        // A non-refundable rate (nothing by its terms), but the supplier returns its whole net price as a courtesy.
+        var order = Confirmed(ItemPrice.Of(Money(240m), Money(18m), Money(12m), Guid.NewGuid(), 1));
+        var store = new FakeStore();
+        store.Orders.Add(order);
+        var cases = new FakeRefundCaseStore();
+        var requests = new FakeCancellationRequestStore();
+        var refunds = new RefundOptions { RefundServiceFee = refundServiceFee };
+        var payments = new FakePayments { Balance = new OrderPaymentBalance(Guid.NewGuid(), Money(270m), Money(0m)) };
+        var handler = new RefundCaseHandler(store, cases, requests, payments, Options.Create(refunds), Options.Create(new TicketingOptions()),
+            new FlightCancellations(store, cases, requests, new StubBookings(), Options.Create(new TicketingOptions()), Options.Create(refunds),
+                NullLogger<FlightCancellations>.Instance),
+            new FakeTimeProvider(_now.AddMinutes(1)), NullLogger<RefundCaseHandler>.Instance);
+
+        var (outcome, refundCase) = await handler.OpenAsync(
+            new OpenRefundCase(order.Id, RefundCaseKind.Cancellation, [order.Items[0].Id], "DESK-CXL-1", 240m, null, "TICKET-1", "key-1",
+                new RefundActor("staff-1", "account-a"), new AuditSource("trace-r", null, null)),
+            CancellationToken.None);
+
+        outcome.ShouldBe(RefundCaseOutcome.Done);
+        refundCase!.AmountValue.ShouldBe(expected);
+    }
+
     private static Money Money(decimal amount) => new(amount, new CurrencyCode("XTS"));
 
     private static RefundCase Case() =>
@@ -91,9 +123,9 @@ public sealed class RefundCaseTests
 
     // A confirmed hotel stay: its cancellation is recorded from the supplier desk (ADR 0027; a flight goes through its
     // supplier, ADR 0037).
-    private Order Confirmed()
+    private Order Confirmed(ItemPrice? price = null)
     {
-        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null,
+        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), price ?? ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null,
             new TransitionContext(OrderTests.Now, "customer"), OrderTests.OneAdult, CancellationTerms.NonRefundable);
         order.StartBooking("auth-1", _staff).IsSuccess.ShouldBeTrue();
         order.Confirm(order.Items[0].Id, "mock-hotels", "LOC1", _staff, ticketing: null).IsSuccess.ShouldBeTrue();

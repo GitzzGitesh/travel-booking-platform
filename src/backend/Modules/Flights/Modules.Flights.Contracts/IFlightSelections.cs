@@ -29,6 +29,8 @@ public interface IFlightSelections
 /// <summary>
 /// A confirmed selection: the price the customer agreed to, until the supplier's offer expires. When that price was an
 /// accepted change (F-01), the accepted quote and its time are the consent evidence; both are null otherwise.
+/// <paramref name="AgreedTotalPrice"/> is the customer's total: <see cref="SupplierPrice"/> + <see cref="Markup"/> +
+/// <see cref="ServiceFee"/> (ADR 0038).
 /// </summary>
 /// <param name="Adults">The passenger mix travellers must be given for (with <paramref name="Children"/> and <paramref name="Infants"/>).</param>
 /// <param name="DocumentsRequired">The supplier requires travel documents for this offer (Q9: only then are they collected).</param>
@@ -43,7 +45,22 @@ public sealed record BookableFlightSelection(
     int Children = 0,
     int Infants = 0,
     bool DocumentsRequired = false,
-    DateOnly? LastTravelDate = null);
+    DateOnly? LastTravelDate = null)
+{
+    /// <summary>The supplier's (net) price the customer agreed to: what the supplier is sent and checked against, never the total. Internal data.</summary>
+    public required Money SupplierPrice { get; init; }
+
+    /// <summary>Our markup on <see cref="SupplierPrice"/>. Internal data: never shown to customers on its own.</summary>
+    public required Money Markup { get; init; }
+
+    /// <summary>Our service fee, shown to customers as its own line.</summary>
+    public required Money ServiceFee { get; init; }
+
+    /// <summary>The pricing rule that set the markup and fee, with its version; null when no rule applied (both zero).</summary>
+    public Guid? PricingRuleId { get; init; }
+
+    public int? PricingRuleVersion { get; init; }
+}
 
 public enum FlightSelectionUnavailable
 {

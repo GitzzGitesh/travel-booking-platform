@@ -27,6 +27,8 @@ public interface IHotelSelections
 /// A confirmed hotel selection: the price and cancellation terms the customer agreed to, until the supplier's offer expires, with the consent
 /// evidence when that price (or its terms) was an accepted change. The guests are counted as travellers are counted (by
 /// age at check-out: under 2 an infant, 2 to 11 a child, otherwise an adult), so that each guest can be named.
+/// <paramref name="AgreedTotalPrice"/> is the customer's total: <see cref="SupplierPrice"/> + <see cref="Markup"/> +
+/// <see cref="ServiceFee"/> (ADR 0038).
 /// </summary>
 public sealed record BookableHotelSelection(
     Guid SelectedOfferId,
@@ -39,7 +41,22 @@ public sealed record BookableHotelSelection(
     int Infants,
     DateOnly CheckIn,
     DateOnly CheckOut,
-    HotelCancellationTerms Cancellation);
+    HotelCancellationTerms Cancellation)
+{
+    /// <summary>The supplier's (net) prepaid price the customer agreed to: what the supplier is sent and checked against, never the total. Internal data.</summary>
+    public required Money SupplierPrice { get; init; }
+
+    /// <summary>Our markup on <see cref="SupplierPrice"/>. Internal data: never shown to customers on its own.</summary>
+    public required Money Markup { get; init; }
+
+    /// <summary>Our service fee, shown to customers as its own line.</summary>
+    public required Money ServiceFee { get; init; }
+
+    /// <summary>The pricing rule that set the markup and fee, with its version; null when no rule applied (both zero).</summary>
+    public Guid? PricingRuleId { get; init; }
+
+    public int? PricingRuleVersion { get; init; }
+}
 
 /// <summary>
 /// The rate's cancellation terms the customer agreed to (ADR 0030 §7): non-refundable, or free until a deadline (an

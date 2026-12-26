@@ -51,6 +51,7 @@ import { displayLocale } from '../display-locale';
 import { formatMoney, instantDate, localDate, localTime } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
 import { orderStatusLabel } from './order-status';
+import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
 
 /** Mirrors the API's rules (OrderTravellerSet, TravelDocument); the server remains the authority. */
@@ -95,7 +96,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown],
   selector: 'app-booking-page',
   styleUrl: './booking-page.css',
   templateUrl: './booking-page.html',
@@ -109,6 +110,7 @@ export class BookingPage {
   protected readonly formatMoney = formatMoney;
   protected readonly instantDate = instantDate;
   protected readonly statusLabel = orderStatusLabel;
+  protected readonly chargesServiceFee = chargesServiceFee;
 
   protected readonly orderId = inject(ActivatedRoute).snapshot.paramMap.get('orderId') ?? '';
   protected readonly state = signal<PageState>({ kind: 'loading' });
@@ -211,18 +213,36 @@ export class BookingPage {
   protected readonly documentsRequired = computed(
     () => this.item()?.travellers?.documentsRequired ?? false,
   );
-  /** A price change found at payment: shown, and paid only once the customer accepts it (F-01). */
+  /**
+   * A price change found at payment, whether the supplier's price or our service fee changed (F-01, F-05): shown with
+   * the previous and new totals and fees, and paid only once the customer accepts it.
+   */
   protected readonly priceChange = signal<{
     quoteId: string;
     previous: MoneyResponse | null;
     next: MoneyResponse;
+    previousFee: MoneyResponse | null;
+    nextFee: MoneyResponse | null;
   } | null>(null);
   /** The price the airline confirmed (or the customer accepted) since the order was made, if it differs. */
   private readonly confirmedPrice = signal<MoneyResponse | null>(null);
+  /** The service fee in that confirmed price (ADR 0038). */
+  private readonly confirmedFee = signal<MoneyResponse | null>(null);
   /** What the customer pays: the server's price, never computed here. */
   protected readonly price = computed(
     () => this.confirmedPrice() ?? this.item()?.agreedPrice ?? null,
   );
+  /**
+   * The price line by line, as the server states it: the order's own breakdown, or, once a new price is confirmed or
+   * accepted, that price's service fee and total (its fare line would need arithmetic here, so it is left out).
+   */
+  protected readonly breakdown = computed(() => {
+    const confirmed = this.confirmedPrice();
+    if (confirmed) {
+      return { fare: null, serviceFee: this.confirmedFee(), total: confirmed };
+    }
+    return this.item()?.priceBreakdown ?? null;
+  });
   /** The flight cannot be paid for any more (expired, sold out): a new search is needed. */
   protected readonly searchAgain = signal(false);
   protected readonly payable = computed(() => {
@@ -493,6 +513,7 @@ export class BookingPage {
         body: { priceQuoteId: change.quoteId },
       });
       this.confirmedPrice.set(confirmed.totalPrice);
+      this.confirmedFee.set(confirmed.serviceFee);
       this.priceChange.set(null);
       this.elements?.update({
         amount: minorUnits(confirmed.totalPrice.amount),
@@ -716,6 +737,7 @@ export class BookingPage {
         selectedOfferId: item.selectedOfferId,
       });
       this.confirmedPrice.set(confirmed.totalPrice);
+      this.confirmedFee.set(confirmed.serviceFee);
       return `The price is now ${formatMoney(confirmed.totalPrice)}. Your card has not been charged; you can pay the new price.`;
     } catch (error) {
       const problem =
@@ -727,6 +749,8 @@ export class BookingPage {
           quoteId: problem.priceQuoteId,
           previous: problem.previousTotalPrice ?? null,
           next: problem.newTotalPrice,
+          previousFee: problem.previousServiceFee ?? null,
+          nextFee: problem.newServiceFee ?? null,
         });
         return 'The price has changed. Your card has not been charged.';
       }

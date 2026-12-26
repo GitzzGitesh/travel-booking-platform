@@ -16,9 +16,12 @@ internal enum ItemUnavailable
     SupplierCannotBook,
 }
 
-/// <summary>A confirmed selection, whatever the product: the agreed price, its consent evidence, and the travellers it needs.</summary>
+/// <summary>
+/// A confirmed selection, whatever the product: the agreed price and its make-up (ADR 0038), its consent evidence, and the
+/// travellers it needs.
+/// </summary>
 internal sealed record BookableItem(
-    Guid SelectedOfferId, Money AgreedTotalPrice, DateTimeOffset OfferExpiresAt, PriceConsent? Consent, TravellerNeeds? Needs, bool DocumentsRequired,
+    Guid SelectedOfferId, ItemPrice Price, DateTimeOffset OfferExpiresAt, PriceConsent? Consent, TravellerNeeds? Needs, bool DocumentsRequired,
     CancellationTerms? Terms = null);
 
 /// <summary>
@@ -55,7 +58,7 @@ internal sealed class OrderItemSelections(IFlightSelections flights, IHotelSelec
         var s = result.Value;
         return Result<BookableItem, ItemUnavailable>.Success(new BookableItem(
             s.SelectedOfferId,
-            s.AgreedTotalPrice,
+            Price(s.AgreedTotalPrice, s.SupplierPrice, s.Markup, s.ServiceFee, s.PricingRuleId, s.PricingRuleVersion),
             s.OfferExpiresAt,
             Consent(s.AcceptedPriceQuoteId, s.PriceAcceptedAt),
             s.LastTravelDate is { } lastTravelDate ? new TravellerNeeds(s.Adults, s.Children, s.Infants, s.DocumentsRequired, lastTravelDate) : null,
@@ -81,12 +84,19 @@ internal sealed class OrderItemSelections(IFlightSelections flights, IHotelSelec
         // Guests are named, never documented: a hotel needs no travel documents (ADR 0030). Their data is kept until check-out.
         return Result<BookableItem, ItemUnavailable>.Success(new BookableItem(
             s.SelectedOfferId,
-            s.AgreedTotalPrice,
+            Price(s.AgreedTotalPrice, s.SupplierPrice, s.Markup, s.ServiceFee, s.PricingRuleId, s.PricingRuleVersion),
             s.OfferExpiresAt,
             Consent(s.AcceptedPriceQuoteId, s.PriceAcceptedAt),
             new TravellerNeeds(s.Adults, s.Children, s.Infants, DocumentsRequired: false, s.CheckOut),
             DocumentsRequired: false,
             new CancellationTerms(s.Cancellation.Refundable, s.Cancellation.FreeCancellationUntil, s.Cancellation.PenaltyAfterDeadline?.Amount)));
+    }
+
+    // The selection's total must be exactly its parts (ADR 0038): a selection that does not add up is never ordered or paid.
+    private static ItemPrice Price(Money total, Money supplier, Money markup, Money serviceFee, Guid? ruleId, int? ruleVersion)
+    {
+        var price = ItemPrice.Of(supplier, markup, serviceFee, ruleId, ruleVersion);
+        return price.Total == total ? price : throw new InvalidOperationException("A selection's total is not its supplier price plus its charges.");
     }
 
     private static PriceConsent? Consent(Guid? quote, DateTimeOffset? acceptedAt) =>

@@ -25,8 +25,8 @@ public sealed class HotelBookingsTests
 
     public HotelBookingsTests()
     {
-        _selection = HotelSelection.Select(Guid.NewGuid(), Guid.NewGuid(), _stay, Offer(300m), _now, "cust-1");
-        _selection.Revalidate(Offer(300m), _now.AddMinutes(1));
+        _selection = HotelSelection.Select(Guid.NewGuid(), Guid.NewGuid(), _stay, Offer(300m), HotelSelectionTests.NoCharges, _now, "cust-1");
+        _selection.Revalidate(Offer(300m), HotelSelectionTests.NoCharges, _now.AddMinutes(1));
         _bookings = new HotelBookings(new Store(_selection), new HotelProviders([_provider]), NullLogger<HotelBookings>.Instance);
     }
 

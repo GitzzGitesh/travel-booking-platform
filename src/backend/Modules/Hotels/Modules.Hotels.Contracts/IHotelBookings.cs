@@ -45,7 +45,7 @@ public sealed record HotelBookingResult(HotelBookingStatus Status, string? Provi
 
 /// <summary>A booking request. Personal data: never printed.</summary>
 /// <param name="ClientReference">Our reference for this booking: the order item id.</param>
-/// <param name="AgreedPrice">The price the customer agreed to and is authorized for: a different supplier price is not booked.</param>
+/// <param name="AgreedPrice">The supplier's net price the customer agreed to (ADR 0038: never our total, which adds our markup and fee): a different supplier price is not booked.</param>
 /// <param name="Guests">Every guest, the lead guest (an adult) first: the searched adults and children (by age).</param>
 public sealed record HotelBookingRequest(
     Guid SelectedOfferId,

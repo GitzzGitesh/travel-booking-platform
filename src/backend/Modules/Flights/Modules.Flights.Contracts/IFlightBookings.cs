@@ -59,7 +59,7 @@ public enum FlightCancellationQuoteOutcome
 public sealed record FlightCancellationQuoteResult(FlightCancellationQuoteOutcome Outcome, string? Kind = null, Money? SupplierRefund = null);
 
 /// <param name="Locator">The supplier's booking locator from the booking result.</param>
-/// <param name="AgreedPrice">What the customer agreed to pay: tickets are never issued above it (ADR 0036).</param>
+/// <param name="AgreedPrice">The supplier's net price the customer agreed to (ADR 0038: never our total): tickets are never issued above it (ADR 0036).</param>
 public sealed record IssueFlightTicketsRequest(
     Guid SelectedOfferId, string CustomerId, string ClientReference, string ProviderId, string Locator, Money AgreedPrice, string? CorrelationId = null);
 
@@ -163,7 +163,7 @@ public enum FlightTravelDocumentKind
 
 /// <summary>A booking request. Personal data: never printed (<see cref="PrintMembers"/>).</summary>
 /// <param name="ClientReference">Our reference for this booking: the order item id.</param>
-/// <param name="AgreedPrice">The price the customer agreed to and is authorized for: a different supplier price is not booked.</param>
+/// <param name="AgreedPrice">The supplier's net price the customer agreed to (ADR 0038: never our total, which adds our markup and fee): a different supplier price is not booked.</param>
 public sealed record FlightBookingRequest(
     Guid SelectedOfferId,
     string CustomerId,

@@ -50,6 +50,10 @@
     <Project Path="src/backend/Modules/Payments/Modules.Payments.Contracts/Modules.Payments.Contracts.csproj" />
     <Project Path="src/backend/Modules/Payments/Modules.Payments/Modules.Payments.csproj" />
   </Folder>
+  <Folder Name="/src/backend/Modules/Pricing/">
+    <Project Path="src/backend/Modules/Pricing/Modules.Pricing/Modules.Pricing.csproj" />
+    <Project Path="src/backend/Modules/Pricing/Modules.Pricing.Contracts/Modules.Pricing.Contracts.csproj" />
+  </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/backend/">
     <Project Path="tests/backend/Api.IntegrationTests/Api.IntegrationTests.csproj" />
@@ -61,6 +65,7 @@
     <Project Path="tests/backend/Modules.Customers.UnitTests/Modules.Customers.UnitTests.csproj" />
     <Project Path="tests/backend/Modules.Orders.UnitTests/Modules.Orders.UnitTests.csproj" />
     <Project Path="tests/backend/Modules.Payments.UnitTests/Modules.Payments.UnitTests.csproj" />
+    <Project Path="tests/backend/Modules.Pricing.UnitTests/Modules.Pricing.UnitTests.csproj" />
     <Project Path="tests/backend/ProviderContracts/ProviderContracts.csproj" />
   </Folder>
 </Solution>

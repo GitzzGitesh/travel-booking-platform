@@ -58,5 +58,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./cancellations/cancellation-requests').then((m) => m.CancellationRequests),
   },
+  {
+    path: 'pricing',
+    title: 'Pricing rules · Travel booking operations',
+    canActivate: [staffWith('pricing.read')],
+    loadComponent: () => import('./pricing/pricing-rules').then((m) => m.PricingRules),
+  },
   { path: '**', redirectTo: '' },
 ];

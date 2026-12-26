@@ -127,6 +127,24 @@ public sealed class ModuleBoundaryTests
             .Because("the booker's contact leaves the Customers module only for customer notices")
             .Check(_architecture);
 
+    // Customer prices (ADR 0038) are asked for by Flights and Hotels only, where offers are priced; the hosts merely register
+    // the module. Orders keeps the price breakdown it is handed and never reprices.
+    [Fact]
+    public void Only_flights_and_hotels_use_the_pricing_contracts()
+    {
+        var violations = _moduleAssemblies
+            .Where(module => module.GetName().Name is not ("Modules.Flights" or "Modules.Hotels" or "Modules.Pricing" or "Modules.Pricing.Contracts"))
+            .Where(module => module.GetReferencedAssemblies().Any(reference => reference.Name == "Modules.Pricing.Contracts"))
+            .Select(module => module.GetName().Name)
+            .ToList();
+
+        violations.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void The_pricing_module_is_checked() =>
+        _moduleInternalAssemblies.Select(a => a.GetName().Name).ShouldContain("Modules.Pricing");
+
     // BuildingBlocks carries EF Core and ASP.NET Core for the outbox, inbox and leases (ADR 0007): keep them out of the
     // supplier adapters and the module Contracts that reference it (architecture review, background batch).
     // One exception (ADR 0032): the mock payment provider keeps its own state in SQL, in its Persistence namespace only.

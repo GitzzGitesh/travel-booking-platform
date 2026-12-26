@@ -53,6 +53,13 @@ When the supplier write outcome is unknown (timeout or ambiguous 5xx), the API r
 
    Chargeable items are `Fulfilled` flights and `Confirmed` hotels. A flight confirmed already ticketed before ADR 0036 also counts. The customer sees `PendingConfirmation` while tickets are awaited, `Confirmed` once issued, and `Failed` if not. `POST /api/v1/orders/{id}/checkout` (Idempotency-Key, the provider's payment token) answers 200 (Booked, BookingFailed, Declined, ActionRequired) or 202 (BookingPending, PaymentPending: poll `GET /orders/{id}`). A repeat of the same key returns where the booking stands, never a second hold or booking.
 
+## Pricing points and net versus customer price (ADR 0038)
+- **Where prices are set:** search, selection and every revalidation (including checkout's) price the supplier's offer with the current pricing rules (`ICustomerPricing`, Pricing module): one rule per offer, never stacked; no rule in the offer's currency means zero charges, never an FX conversion (F-07). If the rules cannot be read, these steps fail closed with 503 `try-again`, never with zero charges (F-06).
+- **What is stored:** the selection keeps its charges (markup, service fee, per-passenger markups, rule id and version). The order item keeps `SupplierPrice` (net), `Markup`, `ServiceFee` and the rule reference, and `AgreedPrice` = supplier + markup + fee is the customer total (domain invariant plus the `CK_FlightOrderItems_PriceBreakdown` CHECK). Creation and repricing timeline entries record the composition (staff only).
+- **A change mid-journey:** a revalidation is `Confirmed` only when the supplier price and the markup and fee amounts are all unchanged. A rule approved between selection and payment gives `PriceChanged` at checkout with previous/new totals and fees, nothing is authorized, and the customer accepts and retries (F-05). An authorized order is never repriced.
+- **Suppliers see the net price only:** booking, ticketing (`MaximumTotalPrice`), cancellation lookups and every reconciliation send and check `SupplierPrice`, never `AgreedPrice` (F-08). Payment, capture and refunds use the customer total (see the payment lifecycle).
+- **Refunds:** `OrderItem.CustomerRefundFor`: the supplier refund (capped at the net price), plus the same share of the markup, plus the service fee when `Refunds:RefundServiceFee` is true (the default), less the cancellation fee; floor 0, cap the agreed price (F-09). With zero charges this equals the ADR 0027 formula.
+
 ## Order item (booking) state machine
 
 ```mermaid

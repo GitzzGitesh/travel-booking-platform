@@ -131,6 +131,7 @@ public sealed class CrossProcessPaymentTests(SqlApiFactory api) : IClassFixture<
             ["ConnectionStrings:Payments"] = api.ConnectionString,
             ["ConnectionStrings:Customers"] = api.ConnectionString,
             ["ConnectionStrings:Notifications"] = api.ConnectionString,
+            ["ConnectionStrings:Pricing"] = api.ConnectionString,
             // A document key made for this run only (ADR 0020); the jobs run here never read a document.
             ["Customers:DocumentEncryption:ActiveKeyId"] = "test-1",
             ["Customers:DocumentEncryption:Keys:test-1"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),

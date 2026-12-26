@@ -220,7 +220,7 @@ public sealed class FlightBookingsTests
     private static SelectedOffer Confirmed()
     {
         var offer = SelectedOfferStateTests.NewSelection();
-        offer.Revalidate(SelectedOfferStateTests.Current(270m), SelectedOfferStateTests.Now);
+        offer.Revalidate(SelectedOfferStateTests.Current(270m), SelectedOfferStateTests.NoCharges, SelectedOfferStateTests.Now);
         return offer;
     }
 

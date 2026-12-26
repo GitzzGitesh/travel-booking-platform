@@ -241,6 +241,50 @@ public sealed class BookingOrchestratorTests
     }
 
     [Fact]
+    public async Task F08_a_flight_with_markup_is_booked_at_the_supplier_net_price_and_charged_the_customer_total()
+    {
+        var order = OrderTests.NewOrder(price: OrderTests.MarkedUp);
+        order.StartBooking(_paymentId.ToString(), new TransitionContext(_clock.GetUtcNow(), "customer:cust-1"));
+        _store.Orders.Add(order);
+
+        await Orchestrator(new Travellers()).BookAsync(order, new TransitionContext(_clock.GetUtcNow(), "customer:cust-1"), TestContext.Current.CancellationToken);
+
+        _bookings.Booked.ShouldHaveSingleItem().AgreedPrice.ShouldBe(OrderTests.MarkedUp.Supplier); // 240, never the 270 total
+        order.Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled);
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem().Amount.ShouldBe(OrderTests.MarkedUp.Total);
+    }
+
+    [Fact]
+    public async Task F08_a_pending_flight_with_markup_is_looked_up_against_the_supplier_net_price()
+    {
+        var order = OrderTests.NewOrder(price: OrderTests.MarkedUp);
+        order.StartBooking(_paymentId.ToString(), new TransitionContext(_clock.GetUtcNow(), "customer:cust-1"));
+        order.AwaitConfirmation(order.Items[0].Id, "unknown", new TransitionContext(_clock.GetUtcNow(), "test")).IsSuccess.ShouldBeTrue();
+        _store.Orders.Add(order);
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LOC123", FlightTicketingStatus.Issued, TicketNumbers: ["9990000000001"]);
+
+        await Orchestrator(new NoTravellers()).ReconcileAsync(order.Id, TestContext.Current.CancellationToken);
+
+        _bookings.LookupPrices.ShouldBe([OrderTests.MarkedUp.Supplier]);
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem().Amount.ShouldBe(OrderTests.MarkedUp.Total);
+    }
+
+    [Fact]
+    public async Task F08_a_hotel_with_markup_is_booked_and_looked_up_at_the_supplier_net_price_and_charged_the_customer_total()
+    {
+        var order = HotelOrder(OrderTests.MarkedUp);
+        _hotelBookings.Next = new HotelBookingResult(HotelBookingStatus.Unknown, "mockhotels");
+
+        await Orchestrator(new Guests()).BookAsync(order, new TransitionContext(_clock.GetUtcNow(), "customer:cust-1"), TestContext.Current.CancellationToken);
+        _hotelBookings.NextLookup = new HotelBookingResult(HotelBookingStatus.Booked, "mockhotels", "MH123");
+        await Orchestrator(new NoTravellers()).ReconcileAsync(order.Id, TestContext.Current.CancellationToken);
+
+        _hotelBookings.Booked.ShouldHaveSingleItem().AgreedPrice.ShouldBe(OrderTests.MarkedUp.Supplier);
+        _hotelBookings.LookupPrices.ShouldBe([OrderTests.MarkedUp.Supplier]);
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem().Amount.ShouldBe(OrderTests.MarkedUp.Total);
+    }
+
+    [Fact]
     public async Task A_hotel_item_is_booked_through_hotels_with_the_lead_adult_first_and_no_tickets()
     {
         var order = HotelOrder();
@@ -323,12 +367,12 @@ public sealed class BookingOrchestratorTests
         outcome.Tags.ShouldBe(new Dictionary<string, object?> { ["product"] = "Hotel", ["outcome"] = "Confirmed" });
     }
 
-    private Order HotelOrder()
+    private Order HotelOrder(ItemPrice? price = null)
     {
-        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), OrderTests.Price, OrderTests.Now.AddMinutes(30), null,
+        var order = Order.CreateForHotel("cust-1", "key-h", Guid.NewGuid(), price ?? ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null,
             new TransitionContext(OrderTests.Now, "customer", "trace-h"), new TravellerNeeds(3, 1, 0, false, new DateOnly(2027, 4, 13)), CancellationTerms.NonRefundable);
         order.Items[0].Product.ShouldBe(OrderProduct.Hotel);
-        order.Timeline[0].Reason.ShouldBe("Order created from a confirmed hotel selection");
+        order.Timeline[0].Reason.ShouldStartWith("Order created from a confirmed hotel selection. Priced: ");
         order.StartBooking(_paymentId.ToString(), new TransitionContext(_clock.GetUtcNow(), "customer:cust-1"));
         _store.Orders.Add(order);
         return order;

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Hotels.Contracts;
@@ -179,7 +180,7 @@ internal sealed record AdminOrderSummary(Guid OrderId, string Status, DateTimeOf
 internal sealed record AdminOrderItem(
     Guid ItemId, Guid SelectedOfferId, string Status, OrderAmountResponse AgreedPrice, string? ProviderId, string? BookingReference, string? Ticketing, DateTimeOffset? BookingStartedAt,
     string Product = "Flight", IReadOnlyList<string>? TicketNumbers = null, DateTimeOffset? TicketingDeadline = null,
-    bool SupplierCancellationRefused = false, string? CancellationKind = null)
+    bool SupplierCancellationRefused = false, string? CancellationKind = null, AdminItemPriceResponse? Price = null)
 {
     public static AdminOrderItem From(OrderItem item) => new(
         item.Id,
@@ -194,7 +195,23 @@ internal sealed record AdminOrderItem(
         item.TicketNumbers is { } numbers ? numbers.Split(',') : [],
         item.TicketingDeadline,
         item.SupplierRefusedCancellation,
-        item.SupplierCancellationKind);
+        item.SupplierCancellationKind,
+        AdminItemPriceResponse.From(item.Price));
+}
+
+/// <summary>
+/// The agreed price's make-up for operations (ADR 0038, staff only: the net price and the markup are Internal data): the
+/// supplier's price, our markup and service fee, the customer's total, and the pricing rule that set the charges.
+/// </summary>
+internal sealed record AdminItemPriceResponse(
+    OrderAmountResponse SupplierPrice, OrderAmountResponse Markup, OrderAmountResponse ServiceFee, OrderAmountResponse Total, Guid? PricingRuleId, int? PricingRuleVersion)
+{
+    public static AdminItemPriceResponse From(ItemPrice price) => new(
+        Amount(price.Supplier), Amount(price.Markup), Amount(price.ServiceFee), Amount(price.Total), price.RuleId, price.RuleVersion);
+
+    // At the stored scale (decimal(19,4)): the same text when first answered as when read back later (a replay), even for a
+    // charge that was computed as a plain 0.
+    private static OrderAmountResponse Amount(Money money) => new((money.Amount + 0.0000m).ToString(CultureInfo.InvariantCulture), money.Currency.Value);
 }
 
 /// <summary>

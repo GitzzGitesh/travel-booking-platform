@@ -16,6 +16,7 @@ using TravelBooking.Modules.Flights;
 using TravelBooking.Modules.Hotels;
 using TravelBooking.Modules.Orders;
 using TravelBooking.Modules.Payments;
+using TravelBooking.Modules.Pricing;
 
 // With a single authentication scheme, ASP.NET makes it the default and authenticates every request. Customer tokens are
 // validated only where a customer policy asks for them (ADR 0008).
@@ -60,6 +61,7 @@ builder.Services.AddFlightsModule(builder.Configuration);
 builder.Services.AddHotelsModule(builder.Configuration); // ADR 0030
 builder.Services.AddOrdersModule(builder.Configuration);
 builder.Services.AddPaymentsModule(builder.Configuration);
+builder.Services.AddPricingModule(builder.Configuration); // ADR 0038: customer prices for Flights and Hotels
 
 // Customer identity (ADR 0008): customer bearer tokens (Entra External ID) mapped to our internal customer id. Tenant
 // values come from configuration (Authentication:Customers); until they are set, every customer token is refused.
@@ -175,6 +177,7 @@ if (app.Environment.IsDevelopment())
     admin.MapPaymentsAdminEndpoints();
     admin.MapCustomersAdminEndpoints();
     admin.MapAccessAdminEndpoints();
+    admin.MapPricingAdminEndpoints();
 }
 
 app.Run();

@@ -5,6 +5,7 @@ using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Providers;
 using TravelBooking.Modules.Hotels.Domain;
 using TravelBooking.Modules.Hotels.Ports;
+using TravelBooking.Modules.Pricing.Contracts;
 
 namespace TravelBooking.Modules.Hotels.Application;
 
@@ -65,6 +66,38 @@ internal sealed partial class HotelSearchCache(HybridCache cache, ILogger<HotelS
     private static partial void LogNotCached(ILogger logger, Guid searchId, int offerCount, long payloadBytes);
 }
 
+/// <summary>
+/// Our charges on hotel offers, from the Pricing module (ADR 0038): on the prepaid total only (fees payable at the
+/// property are never marked up), one call per search, selection or revalidation, with the current approved rules. Fails
+/// closed: a <see cref="PricingUnavailableException"/> is never caught here (the Api answers 503 try-again).
+/// </summary>
+internal static class HotelPricing
+{
+    public static async Task<IReadOnlyList<SelectionCharges>> PriceAsync(ICustomerPricing pricing, IReadOnlyList<HotelOffer> offers, CancellationToken cancellationToken)
+    {
+        if (offers.Count == 0)
+        {
+            return [];
+        }
+
+        var priced = await pricing.PriceAsync([.. offers.Select(o => PriceRequest.ForHotel(o.TotalPrice))], cancellationToken);
+        if (priced.Count != offers.Count)
+        {
+            throw new InvalidOperationException("Pricing returned charges for a different number of offers.");
+        }
+
+        return [.. offers.Zip(priced, (offer, charges) => charges.SupplierTotal == offer.TotalPrice
+            ? new SelectionCharges(charges.Markup, charges.ServiceFee, charges.RuleId, charges.RuleVersion)
+            : throw new InvalidOperationException("Pricing returned charges for another price."))];
+    }
+
+    public static async Task<SelectionCharges> PriceAsync(ICustomerPricing pricing, HotelOffer offer, CancellationToken cancellationToken) =>
+        (await PriceAsync(pricing, [offer], cancellationToken))[0];
+}
+
+/// <summary>A search as shown to the customer: its cached supplier offers and our charges on each, in the same order (ADR 0038).</summary>
+internal sealed record PricedHotelSearch(CachedHotelSearch Search, IReadOnlyList<SelectionCharges> Charges);
+
 internal abstract record SearchHotelsFailure
 {
     private SearchHotelsFailure()
@@ -76,13 +109,17 @@ internal abstract record SearchHotelsFailure
     internal sealed record ProviderFailed(ProviderError Error) : SearchHotelsFailure;
 }
 
-/// <summary>Runs a hotel search and holds its offers under a new random search id, for selection (ADR 0030).</summary>
-internal sealed partial class SearchHotelsHandler(HotelProviders providers, HotelSearchCache cache, TimeProvider timeProvider, ILogger<SearchHotelsHandler> logger)
+/// <summary>
+/// Runs a hotel search and holds its offers under a new random search id, for selection (ADR 0030). The cache keeps the
+/// supplier's offers only; our charges are priced on every read with the current rules (ADR 0038).
+/// </summary>
+internal sealed partial class SearchHotelsHandler(
+    HotelProviders providers, HotelSearchCache cache, ICustomerPricing pricing, TimeProvider timeProvider, ILogger<SearchHotelsHandler> logger)
 {
     /// <summary>How far ahead stays can be searched (a supplier constraint, to revisit per supplier, Q6).</summary>
     internal const int SalesHorizonDays = 365;
 
-    public async Task<Result<CachedHotelSearch, SearchHotelsFailure>> HandleAsync(HotelSearchCriteria criteria, CancellationToken cancellationToken)
+    public async Task<Result<PricedHotelSearch, SearchHotelsFailure>> HandleAsync(HotelSearchCriteria criteria, CancellationToken cancellationToken)
     {
         // Local dates at the property, whose time zone is not known before the search: "yesterday in UTC" is the
         // strictest lower bound that never refuses a valid local check-in date (as for flights).
@@ -128,11 +165,14 @@ internal sealed partial class SearchHotelsHandler(HotelProviders providers, Hote
 
         var search = new CachedHotelSearch(Guid.NewGuid(), criteria, offers);
         await cache.StoreAsync(search, offers.Count == 0 ? TimeSpan.Zero : offers.Min(o => o.Offer.ExpiresAt) - now, cancellationToken);
-        return Result<CachedHotelSearch, SearchHotelsFailure>.Success(search);
+
+        // One pricing read for the whole result; it fails closed (PricingUnavailableException: 503 try-again).
+        var charges = await HotelPricing.PriceAsync(pricing, [.. offers.Select(o => o.Offer)], cancellationToken);
+        return Result<PricedHotelSearch, SearchHotelsFailure>.Success(new PricedHotelSearch(search, charges));
     }
 
-    private static Result<CachedHotelSearch, SearchHotelsFailure> Failure(SearchHotelsFailure failure) =>
-        Result<CachedHotelSearch, SearchHotelsFailure>.Failure(failure);
+    private static Result<PricedHotelSearch, SearchHotelsFailure> Failure(SearchHotelsFailure failure) =>
+        Result<PricedHotelSearch, SearchHotelsFailure>.Failure(failure);
 
     // Provider id and error category only: never the search criteria, which describe a person's travel.
     [LoggerMessage(Level = LogLevel.Warning, Message = "Hotel search failed at provider {ProviderId}: {ErrorKind}")]
@@ -163,9 +203,10 @@ internal sealed record HotelSelectionResult(HotelSelection Selection, bool Creat
 
 /// <summary>
 /// Persists a snapshot of the one offer the customer selected, from the cached search. Idempotent per caller: selecting
-/// the same offer again returns the stored snapshot, even after the search cache expired.
+/// the same offer again returns the stored snapshot, even after the search cache expired. Our charges are priced now, with
+/// the current rules (ADR 0038), and fail closed: no selection is stored without them.
 /// </summary>
-internal sealed class SelectHotelOfferHandler(HotelSearchCache cache, IHotelSelectionStore store, TimeProvider timeProvider)
+internal sealed class SelectHotelOfferHandler(HotelSearchCache cache, IHotelSelectionStore store, ICustomerPricing pricing, TimeProvider timeProvider)
 {
     public async Task<HotelSelectionResult?> HandleAsync(Guid searchId, Guid offerId, string? customerId, CancellationToken cancellationToken)
     {
@@ -182,7 +223,8 @@ internal sealed class SelectHotelOfferHandler(HotelSearchCache cache, IHotelSele
             return null; // F-02: search again
         }
 
-        var selection = HotelSelection.Select(searchId, offerId, search.Criteria, cached.Offer, now, customerId);
+        var charges = await HotelPricing.PriceAsync(pricing, cached.Offer, cancellationToken);
+        var selection = HotelSelection.Select(searchId, offerId, search.Criteria, cached.Offer, charges, now, customerId);
         if (await store.TryAddAsync(selection, cancellationToken))
         {
             return new HotelSelectionResult(selection, Created: true);
@@ -222,9 +264,11 @@ internal abstract record HotelSelectionFailure
 
 /// <summary>
 /// Revalidates the selection with its own provider before any booking step: Confirmed at the agreed price, or a quote
-/// the customer must accept (F-01), or expired (F-02, also decided locally past its expiry) or sold out (F-03).
+/// the customer must accept (F-01), or expired (F-02, also decided locally past its expiry) or sold out (F-03). Our
+/// charges are priced again with the current rules (ADR 0038): changed charges are a quote too (F-05). Pricing fails
+/// closed: nothing is saved.
 /// </summary>
-internal sealed class RevalidateHotelSelectionHandler(IHotelSelectionStore store, HotelProviders providers, TimeProvider timeProvider)
+internal sealed class RevalidateHotelSelectionHandler(IHotelSelectionStore store, HotelProviders providers, ICustomerPricing pricing, TimeProvider timeProvider)
 {
     public async Task<Result<HotelSelection, HotelSelectionFailure>> HandleAsync(Guid selectionId, string? customerId, CancellationToken cancellationToken)
     {
@@ -278,7 +322,8 @@ internal sealed class RevalidateHotelSelectionHandler(IHotelSelectionStore store
             return await MarkUnavailable(selection, HotelSelectionStatus.SoldOut, cancellationToken);
         }
 
-        selection.Revalidate(current.Value, now);
+        var charges = await HotelPricing.PriceAsync(pricing, current.Value, cancellationToken);
+        selection.Revalidate(current.Value, charges, now);
         if (!await store.TrySaveAsync(cancellationToken))
         {
             return Failure(new HotelSelectionFailure.Conflict());

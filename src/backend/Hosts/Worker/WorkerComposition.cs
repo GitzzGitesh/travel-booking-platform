@@ -14,6 +14,7 @@ using TravelBooking.Modules.Hotels;
 using TravelBooking.Modules.Notifications;
 using TravelBooking.Modules.Orders;
 using TravelBooking.Modules.Payments;
+using TravelBooking.Modules.Pricing;
 
 namespace TravelBooking.Worker;
 
@@ -32,6 +33,7 @@ public static class WorkerComposition
         builder.Services.AddHotelsModule(builder.Configuration); // ADR 0030: hotel bookings are reconciled here
         builder.Services.AddOrdersModule(builder.Configuration);
         builder.Services.AddPaymentsModule(builder.Configuration);
+        builder.Services.AddPricingModule(builder.Configuration); // ADR 0038: Flights and Hotels price through it
         builder.Services.AddCustomersModule(builder.Configuration);
 
         // Customer notices (ADR 0024): the Worker only. Without an email provider they wait, safely, until one is configured.

@@ -33,7 +33,7 @@ Tokens: the Api validates JWTs from both issuers with separate authentication sc
 | Class | Examples | Controls |
 |---|---|---|
 | Public | Airports, marketing content | None |
-| Internal | Markups, supplier config, metrics | Staff auth |
+| Internal | Markups and the net supplier price (ADR 0038: staff responses only, `orders.read`/`pricing.read`; customers see the fare, the service fee and the total, never the markup or the net price), pricing rules, supplier config, metrics | Staff auth |
 | PII | Traveller names, date of birth and gender, booker email and phone (Q9: nothing else in the MVP, no special-category data), kept only in the Customers personal-data store (ADR 0020) and anonymised 25 months after the last flight, or 30 days after an order is abandoned unbooked (its documents at once), unless on legal hold; address only if a supplier or tax rule requires it; the customer's identity-provider issuer and user object id (`oid`, pseudonymous), kept **only** in `customers.Customers`, where they map to our internal customer id | Access by permission, never logged, retention rules. Orders, payment attempts and timelines store the **internal** customer id, never the subject, so erasing a customer means deleting one mapping row (retention: Q9) |
 | Sensitive PII | Passport/ID numbers, nationality + document expiry | Collected only when the supplier requires it. **Encrypted per document** (AES-256-GCM envelope, key-encryption key from user-secrets / Key Vault; ADR 0020), never returned by the API or logged, every store/read/shred audited in `customers.DocumentAccessLog`, crypto-shredded 30 days after the last flight |
 | Payment | PaymentIntent IDs, last4, brand | No PAN/CVV ever. Tokens only |

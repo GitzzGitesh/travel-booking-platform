@@ -263,3 +263,9 @@ h1 {
     padding: var(--space-4);
   }
 }
+
+/* The price line by line (ADR 0038), above the pay button. */
+.price-breakdown {
+  display: block;
+  margin-block: var(--space-3);
+}

@@ -1,5 +1,9 @@
+using TravelBooking.BuildingBlocks;
+using TravelBooking.BuildingBlocks.Audit;
+using TravelBooking.BuildingBlocks.Background;
 using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Domain;
+using TravelBooking.Modules.Payments.Contracts;
 
 namespace TravelBooking.Modules.Orders.UnitTests;
 
@@ -51,4 +55,80 @@ internal sealed class FakeCancellationRequestStore : ICancellationRequestStore
         Task.FromResult(Requests.Where(r => r.OrderId == orderId).OrderByDescending(r => r.RequestedAt).FirstOrDefault());
 
     public Task<IReadOnlyList<CancellationRequest>> FindOpenAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+}
+
+/// <summary>Payments as Orders sees them (ADR 0027): the balance and live payment a test sets.</summary>
+internal sealed class FakePayments : IOrderPayments
+{
+    public OrderPaymentBalance? Balance { get; set; }
+
+    public LiveOrderPayment? Live { get; set; }
+
+    public Task<OrderPaymentBalance?> FindRefundableAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Balance);
+
+    public Task<LiveOrderPayment?> FindLiveAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Live);
+
+    public Task<Result<OrderPaymentResult, OrderPaymentFailure>> AuthorizeAsync(OrderPaymentRequest request, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<OrderPaymentResult?> ResumeAsync(Guid orderId, string customerId, string idempotencyKey, string? correlationId, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Orders in memory: the same instances are returned; events are published only by a successful save.</summary>
+internal sealed class FakeStore : IOrderStore
+{
+    private readonly List<IIntegrationEvent> _pending = [];
+
+    public List<Order> Orders { get; } = [];
+
+    public List<IIntegrationEvent> Published { get; } = [];
+
+    public int FailNextSaves { get; set; }
+
+    public Task<Order?> FindAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Orders.SingleOrDefault(o => o.Id == orderId));
+
+    public Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        if (FailNextSaves > 0)
+        {
+            FailNextSaves--;
+            _pending.Clear();
+            return Task.FromResult(false);
+        }
+
+        Published.AddRange(_pending);
+        _pending.Clear();
+        return Task.FromResult(true);
+    }
+
+    public void Publish<TEvent>(TEvent integrationEvent, string? correlationId)
+        where TEvent : IIntegrationEvent => _pending.Add(integrationEvent);
+
+    public Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<Order?> FindOwnedAsync(Guid orderId, string customerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<Order?> FindByIdempotencyKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<Guid?> FindOrderIdBySelectedOfferAsync(Guid selectedOfferId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<bool> TryAddAsync(Order order, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<bool> IsReleaseRequestPendingAsync(Guid paymentId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<Guid>> FindWithExpiredUnpaidItemsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<Guid>> FindBookingsToReconcileAsync(DateTimeOffset startedBefore, DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<Order>> SearchAsync(string? bookingReference, Guid? orderId, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlyList<Order>> FindWithItemStatusAsync(OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public void Audit(AuditEntry entry)
+    {
+    }
 }

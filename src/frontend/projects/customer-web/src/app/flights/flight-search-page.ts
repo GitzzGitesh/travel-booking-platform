@@ -45,6 +45,7 @@ import { suggestedRoutes } from '../home/popular-routes';
 import { SearchHero } from '../ui/search-hero';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from './flight-format';
+import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
 import { FlightResults } from './flight-results';
 import { dayMonth, shortLabel } from '../ui/calendar';
 import { DateRangePicker } from '../ui/date-range-picker';
@@ -102,6 +103,9 @@ type PriceCheckState =
       readonly kind: 'changed' | 'accepting';
       readonly previous: MoneyResponse;
       readonly next: MoneyResponse;
+      /** Our service fee before and after (ADR 0038): a fee change alone is a price change too (F-05). */
+      readonly previousFee: MoneyResponse | null;
+      readonly nextFee: MoneyResponse | null;
       readonly quoteId: string;
     }
   | { readonly kind: 'stale' }
@@ -145,6 +149,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     TravellerPicker,
     SearchHero,
     HomeSections,
+    PriceBreakdown,
   ],
   templateUrl: './flight-search-page.html',
   styleUrl: './flight-search-page.css',
@@ -517,6 +522,26 @@ export class FlightSearchPage {
     return check.kind === 'confirmed' ? check.confirmed.totalPrice : selection.totalPrice;
   }
 
+  /** The service fee in the agreed price (ADR 0038), as the server states it. */
+  protected agreedFee(selection: SelectedFlightOfferResponse): MoneyResponse {
+    const check = this.priceCheck();
+    return check.kind === 'confirmed' ? check.confirmed.serviceFee : selection.serviceFee;
+  }
+
+  /**
+   * The fare per passenger type, while it still describes the agreed price: once a different price is confirmed or
+   * accepted, the selection's breakdown is out of date, and only the fee and the total are shown.
+   */
+  protected agreedPassengers(selection: SelectedFlightOfferResponse) {
+    const agreed = this.agreedPrice(selection);
+    const same =
+      agreed.amount === selection.totalPrice.amount &&
+      agreed.currency === selection.totalPrice.currency;
+    return same ? (selection.fare.priceBreakdown?.passengers ?? null) : null;
+  }
+
+  protected readonly chargesServiceFee = chargesServiceFee;
+
   protected expiresAt(selection: SelectedFlightOfferResponse): string {
     const check = this.priceCheck();
     return check.kind === 'confirmed' ? check.confirmed.offerExpiresAt : selection.offerExpiresAt;
@@ -537,6 +562,8 @@ export class FlightSearchPage {
         kind: 'changed',
         previous: problem.previousTotalPrice,
         next: problem.newTotalPrice,
+        previousFee: problem.previousServiceFee ?? null,
+        nextFee: problem.newServiceFee ?? null,
         quoteId: problem.priceQuoteId,
       });
     } else if (isProblem(error, 422, 'offer-expired') || isProblem(error, 422, 'sold-out')) {

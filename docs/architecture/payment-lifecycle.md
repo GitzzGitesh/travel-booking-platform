@@ -46,7 +46,7 @@
 
 ## Principles
 - Card data never touches our servers: Stripe Elements collects it; we hold PaymentIntent IDs only.
-- Amounts come from the server-side order price snapshot.
+- Amounts come from the server-side order price snapshot: the order total is the sum of each item's customer total (net supplier price + markup + service fee, ADR 0038), and authorization, capture and the `payment.Amount == order.Total` guard use it. Refunds follow `OrderItem.CustomerRefundFor` (booking lifecycle, F-09). Suppliers never see this total, only the net price.
 - **Manual capture**: authorize at checkout, capture after the supplier confirms, void if booking fails.
 - Every Stripe write sends an idempotency key derived from our IDs (`{paymentId}:authorize`, `{paymentId}:capture`, `{paymentId}:void`, `{refundId}:refund`; one capture per payment).
 - Webhooks are an input, not the only source of truth. The API/Worker can also retrieve the PaymentIntent state directly for reconciliation.

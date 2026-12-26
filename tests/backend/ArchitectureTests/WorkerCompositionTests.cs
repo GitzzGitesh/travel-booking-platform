@@ -27,6 +27,16 @@ public sealed class WorkerCompositionTests
         host.Services.GetService<IAuthorizationPolicyProvider>().ShouldBeNull();
     }
 
+    // ADR 0038: Flights and Hotels price offers through Pricing, and both are composed in the Worker too.
+    [Fact]
+    public void The_worker_composes_customer_pricing()
+    {
+        using var host = Worker(Environments.Development);
+        using var scope = host.Services.CreateScope();
+
+        scope.ServiceProvider.GetService<TravelBooking.Modules.Pricing.Contracts.ICustomerPricing>().ShouldNotBeNull();
+    }
+
     // ADR 0032: in Production the Worker composes neither the mock payment provider nor its state, and never falls back to
     // it: with no production-ready provider configured, it has no payment provider at all (payment work fails at first use).
     [Fact]
@@ -51,6 +61,7 @@ public sealed class WorkerCompositionTests
             ["ConnectionStrings:Payments"] = "Server=unused;Database=unused",
             ["ConnectionStrings:Customers"] = "Server=unused;Database=unused",
             ["ConnectionStrings:Notifications"] = "Server=unused;Database=unused",
+            ["ConnectionStrings:Pricing"] = "Server=unused;Database=unused",
         });
         builder.AddWorkerServices();
         return builder.Build();

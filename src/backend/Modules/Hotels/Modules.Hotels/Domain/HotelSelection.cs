@@ -138,7 +138,30 @@ internal sealed class HotelSelection
 
     public DateTimeOffset? PriceAcceptedAt { get; private set; }
 
+    /// <summary>The supplier's (net) prepaid price the customer has agreed to so far. Never shown to customers on its own (ADR 0038).</summary>
     public Money AgreedPrice => ConfirmedPrice ?? TotalPrice;
+
+    /// <summary>
+    /// Our markup and service fee on <see cref="AgreedPrice"/> (ADR 0038): priced at selection, then adopted with an
+    /// accepted quote. Selections stored before charges were kept read as none.
+    /// </summary>
+    public SelectionCharges Charges
+    {
+        get => StoredCharges ?? SelectionCharges.None(AgreedPrice.Currency);
+        private set => StoredCharges = value;
+    }
+
+    /// <summary>The charges on <see cref="QuotedPrice"/>, awaiting the customer's decision with it; null without a quote.</summary>
+    public SelectionCharges? QuotedCharges => QuotedPrice is { } quoted ? StoredQuotedCharges ?? SelectionCharges.None(quoted.Currency) : null;
+
+    /// <summary>What the customer agreed to pay us: <see cref="AgreedPrice"/> plus <see cref="Charges"/>. The only total customers see.</summary>
+    public Money CustomerAgreedTotal => Charges.AddedTo(AgreedPrice);
+
+    /// <summary>What the customer is asked to accept: <see cref="QuotedPrice"/> plus <see cref="QuotedCharges"/>.</summary>
+    public Money? CustomerQuotedTotal => QuotedPrice is { } quoted ? QuotedCharges!.AddedTo(quoted) : null;
+
+    /// <summary>The customer total when the stay was selected, kept for comparison (<see cref="TotalPrice"/> as selected, plus its charges).</summary>
+    public Money CustomerSelectedTotal => new(SelectedCustomerTotalAmount, TotalPrice.Currency);
 
     public int Nights => CheckOut.DayNumber - CheckIn.DayNumber;
 
@@ -163,13 +186,25 @@ internal sealed class HotelSelection
 
     private CurrencyCode? QuotedCurrency { get; set; }
 
-    /// <summary>Takes the snapshot. The offer must still be valid at <paramref name="now"/>.</summary>
-    public static HotelSelection Select(Guid searchId, Guid offerId, HotelSearchCriteria criteria, HotelOffer offer, DateTimeOffset now, string? customerId)
+    // Null for rows stored before charges were kept (ADR 0038): they read as none.
+    private SelectionCharges? StoredCharges { get; set; }
+
+    private SelectionCharges? StoredQuotedCharges { get; set; }
+
+    // In TotalPrice's currency; the migration gives earlier rows their TotalAmount (no charges).
+    private decimal SelectedCustomerTotalAmount { get; set; }
+
+    /// <summary>Takes the snapshot, with our charges on the offer's price. The offer must still be valid at <paramref name="now"/>.</summary>
+    /// <param name="charges">Our markup and service fee on the offer's prepaid price, priced now with the current rules (ADR 0038).</param>
+    public static HotelSelection Select(
+        Guid searchId, Guid offerId, HotelSearchCriteria criteria, HotelOffer offer, SelectionCharges charges, DateTimeOffset now, string? customerId)
     {
         if (offer.ExpiresAt <= now)
         {
             throw new InvalidOperationException("An expired offer cannot be selected.");
         }
+
+        EnsureChargesFor(offer.TotalPrice, charges);
 
         if (customerId is not null && (customerId.Length is 0 or > MaxCustomerIdLength || string.IsNullOrWhiteSpace(customerId)))
         {
@@ -191,6 +226,8 @@ internal sealed class HotelSelection
             Status = HotelSelectionStatus.Selected,
         };
         selection.Apply(offer);
+        selection.Charges = charges;
+        selection.SelectedCustomerTotalAmount = charges.AddedTo(offer.TotalPrice).Amount;
         return selection;
     }
 
@@ -201,11 +238,13 @@ internal sealed class HotelSelection
     public bool IsOwnedBy(string? customerId) => CustomerId is not null && string.Equals(CustomerId, customerId, StringComparison.Ordinal);
 
     /// <summary>
-    /// Applies the supplier's current offer. The same price AND the same room, board and cancellation terms confirm it;
-    /// any other price, or changed terms at the same price, become a quote the customer must accept (F-01): nothing the
+    /// Applies the supplier's current offer and our current charges on it (ADR 0038). The same price, the same markup and
+    /// service fee, AND the same room, board and cancellation terms confirm it; any other price, other charges (a pricing
+    /// rule changed, F-05), or changed terms at the same price, become a quote the customer must accept (F-01): nothing the
     /// customer agreed to changes silently. The caller ensures it is the same property.
     /// </summary>
-    public void Revalidate(HotelOffer current, DateTimeOffset now)
+    /// <param name="charges">Our charges on <paramref name="current"/>'s price, priced now (never zero instead of a failure).</param>
+    public void Revalidate(HotelOffer current, SelectionCharges charges, DateTimeOffset now)
     {
         if (!IsAvailable)
         {
@@ -217,30 +256,33 @@ internal sealed class HotelSelection
             throw new InvalidOperationException("A revalidated offer must come from the provider that offered it.");
         }
 
+        EnsureChargesFor(current.TotalPrice, charges);
         var agreed = AgreedPrice;
         // Changed against the terms last seen; a pending terms quote stays one until the customer accepts it.
         var termsChanged = RoomDescription != Bounded(current.RoomDescription) || Board != current.Board || Cancellation != current.Cancellation;
         var termsUnaccepted = termsChanged || (Status is HotelSelectionStatus.PriceChanged && TermsChanged);
         Apply(current, keepPrice: true);
         RevalidatedAt = now;
-        if (current.TotalPrice == agreed && !termsUnaccepted)
+        if (current.TotalPrice == agreed && charges.SameAmountsAs(Charges) && !termsUnaccepted)
         {
+            // The agreed charges stay as agreed (with the rule that set them).
             Status = HotelSelectionStatus.Confirmed;
             ConfirmedPrice = agreed;
-            QuotedPrice = null;
-            PriceQuoteId = null;
+            ClearQuote();
             TermsChanged = false;
             return;
         }
 
-        // The same quote (price and terms) keeps its id, so a customer accepting it in another tab is not sent round a loop.
-        if (Status is not HotelSelectionStatus.PriceChanged || QuotedPrice != current.TotalPrice || termsChanged)
+        // The same quote (price, charges and terms) keeps its id, so a customer accepting it in another tab is not sent
+        // round a loop.
+        if (Status is not HotelSelectionStatus.PriceChanged || QuotedPrice != current.TotalPrice || !QuotedCharges!.SameAmountsAs(charges) || termsChanged)
         {
             PriceQuoteId = Guid.NewGuid();
         }
 
         Status = HotelSelectionStatus.PriceChanged;
         QuotedPrice = current.TotalPrice;
+        StoredQuotedCharges = charges;
         TermsChanged = termsUnaccepted;
     }
 
@@ -278,12 +320,13 @@ internal sealed class HotelSelection
             return Result<HotelSelection, HotelPriceAcceptanceFailure>.Failure(HotelPriceAcceptanceFailure.OfferExpired);
         }
 
+        // The quote's price and its charges are agreed together.
         Status = HotelSelectionStatus.Confirmed;
+        Charges = QuotedCharges!;
         ConfirmedPrice = QuotedPrice;
         AcceptedPriceQuoteId = priceQuoteId;
         PriceAcceptedAt = now;
-        QuotedPrice = null;
-        PriceQuoteId = null;
+        ClearQuote();
         TermsChanged = false;
         return Result<HotelSelection, HotelPriceAcceptanceFailure>.Success(this);
     }
@@ -329,8 +372,23 @@ internal sealed class HotelSelection
         }
 
         Status = reason;
+        ClearQuote();
+    }
+
+    private void ClearQuote()
+    {
         QuotedPrice = null;
+        StoredQuotedCharges = null;
         PriceQuoteId = null;
+    }
+
+    private static void EnsureChargesFor(Money supplierPrice, SelectionCharges charges)
+    {
+        ArgumentNullException.ThrowIfNull(charges);
+        if (charges.Currency != supplierPrice.Currency)
+        {
+            throw new ArgumentException("Charges are in the currency of the price they are on (no FX).", nameof(charges));
+        }
     }
 
     private void Apply(HotelOffer offer, bool keepPrice = false)

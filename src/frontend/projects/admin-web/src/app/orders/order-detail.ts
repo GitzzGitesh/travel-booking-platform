@@ -11,6 +11,7 @@ import {
 } from '@travel-booking/admin-api-client';
 import type {
   AdminOrderDetail,
+  AdminOrderItem,
   BookingReviewOutcomeRequest,
 } from '@travel-booking/admin-api-client';
 import { describeProblem, problemExtension, problemType } from '../shared/problems';
@@ -126,6 +127,46 @@ import { StatusBadge } from '../shared/status';
           </tbody>
         </table>
       </div>
+
+      @if (pricedItems(detail.order.items).length) {
+        <h2>Price make-up</h2>
+        <p>
+          Staff only (ADR 0038): the customer sees the fare, the service fee and the total, never
+          the markup or the supplier's net price.
+        </p>
+        <div class="table-scroll">
+          <table aria-label="Price make-up per item">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Supplier net price</th>
+                <th scope="col">Markup</th>
+                <th scope="col">Service fee</th>
+                <th scope="col">Customer total</th>
+                <th scope="col">Pricing rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (item of pricedItems(detail.order.items); track item.itemId) {
+                <tr>
+                  <td class="mono">{{ item.itemId }}</td>
+                  <td>{{ item.price!.supplierPrice | money }}</td>
+                  <td>{{ item.price!.markup | money }}</td>
+                  <td>{{ item.price!.serviceFee | money }}</td>
+                  <td>{{ item.price!.total | money }}</td>
+                  <td class="mono">
+                    @if (item.price!.pricingRuleId) {
+                      {{ item.price!.pricingRuleId }} v{{ item.price!.pricingRuleVersion }}
+                    } @else {
+                      None (no charges)
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
 
       @for (stay of detail.stays; track stay.itemId) {
         <section class="stay" [attr.aria-labelledby]="'stay-' + stay.itemId">
@@ -266,6 +307,11 @@ export class OrderDetail {
 
   /** From the route (component input binding). */
   readonly orderId = input.required<string>();
+
+  /** Items whose price make-up the server returned (staff only; orders made before ADR 0038 still carry one, with no charges). */
+  protected pricedItems(items: AdminOrderItem[]): AdminOrderItem[] {
+    return items.filter((item) => item.price);
+  }
 
   protected readonly detail = signal<AdminOrderDetail | null>(null);
   protected readonly state = signal<'loading' | 'loaded' | 'not-found' | 'error'>('loading');

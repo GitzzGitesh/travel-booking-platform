@@ -173,7 +173,11 @@
               <span class="amount tabular" [id]="'offer-' + offerIndex + '-price'">{{
                 formatMoney(offer.totalPrice)
               }}</span>
-              <span class="price-note">Total for all travellers</span>
+              <span class="price-note"
+                >Total for all travellers{{
+                  chargesServiceFee(offer.serviceFee) ? ', incl. service fee' : ''
+                }}</span
+              >
               @let includes = fareSummary(offer);
               @if (includes.length) {
                 <ul class="meta-list price-note" aria-label="Fare includes">

@@ -102,6 +102,10 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
             table.HasCheckConstraint(
                 "CK_FlightOrderItems_Product",
                 $"[Product] IN ({string.Join(", ", Enum.GetNames<OrderProduct>().Select(name => $"'{name}'"))})");
+            // ADR 0038: the customer's total is exactly the supplier's price plus our markup and fee, never negative charges.
+            table.HasCheckConstraint(
+                "CK_FlightOrderItems_PriceBreakdown",
+                "[AgreedAmount] = [SupplierPriceAmount] + [MarkupAmount] + [ServiceFeeAmount] AND [MarkupAmount] >= 0 AND [ServiceFeeAmount] >= 0");
         });
         item.HasKey(i => i.Id);
         item.Property(i => i.Id).ValueGeneratedNever();
@@ -113,6 +117,14 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
             money.Property(m => m.Currency).HasColumnName("AgreedCurrency").HasColumnType("char(3)")
                 .HasConversion(code => code.Value, value => new CurrencyCode(value));
         });
+        // The agreed price's make-up (ADR 0038), in the agreed price's currency.
+        item.Property<decimal>("SupplierPriceAmount").HasPrecision(19, 4);
+        item.Property<decimal>("MarkupAmount").HasPrecision(19, 4);
+        item.Property<decimal>("ServiceFeeAmount").HasPrecision(19, 4);
+        item.Ignore(i => i.SupplierPrice);
+        item.Ignore(i => i.Markup);
+        item.Ignore(i => i.ServiceFee);
+        item.Ignore(i => i.Price);
         item.Property(i => i.Status).HasConversion<string>().HasMaxLength(30);
         item.Property(i => i.Product).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
         item.Property(i => i.ProviderId).HasMaxLength(50);

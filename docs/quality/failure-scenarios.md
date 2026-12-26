@@ -6,17 +6,17 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **56 scenarios in 8 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-62) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **63 scenarios in 8 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-71) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
-| `F-0x` | Pricing and offers | F-01–F-04 (4) |
+| `F-0x` | Pricing and offers | F-01–F-09 (9) |
 | `F-1x` | Supplier booking | F-10–F-19 (10) |
 | `F-2x` | Payments | F-20–F-27 (8) |
-| `F-3x` | Duplicates, ordering, and concurrency | F-30–F-38 (9) |
+| `F-3x` | Duplicates, ordering, and concurrency | F-30–F-39 (10) |
 | `F-4x` | Cancellation and refunds | F-40–F-49 (10) |
 | `F-5x` | Supplier-initiated changes | F-50–F-55 (6) |
-| `F-6x` | Security and personal data | F-60–F-66 (7) |
+| `F-6x` | Security and personal data | F-60–F-67 (8) |
 | `F-7x` | Customer notices | F-70–F-71 (2) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
@@ -28,6 +28,11 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-02 | Offer expired before checkout | 422 `offer-expired`; item `Expired`; prompt re-search | U, A, E | Done for selection and revalidation (chunks 4–5). The selected offer becomes `Expired` (terminal) and the customer is asked to search again. The order-item state comes with orders Checkout step done (Phase 3 chunk 3): an expired offer, or one with under two minutes left, is never paid for (U). Background expiry done (row 4): an unpaid order whose offer expired is abandoned only once no payment attempt may hold funds; an unused hold is released first (U, I). **Order endpoint (row 4c):** an expired or unknown selection is 422 `offer-expired`, and a sold-out one 422 `sold-out` (A). |
 | F-03 | Sold out at revalidation or booking | Revalidation: 422 `sold-out`. Booking: `Failed`, authorization voided | U, P, E | Revalidation done (chunk 5: 422 `sold-out`, selection `SoldOut`, search again; U, P, A, E). Booking: the supplier outcome `NotBooked(SoldOut)` is done (chunk 6); `Failed` and the void come with Phase 3 Checkout step done (Phase 3 chunk 3): a sold-out offer is never paid for (U). |
 | F-04 | Client submits a tampered price | Ignored; server price used; audit/security event | A | Planned |
+| F-05 | A pricing rule approved between selection and payment | Checkout revalidation is 422 `price-changed` with previous/new totals and service fees; nothing authorized; the customer accepts the quote and pays the new total; an authorized order is never repriced | U, A | Done (ADR 0038; U: OfferPricingTests F05_*, HotelPricingTests F05_*, ItemPriceTests F05_*, AuthorizeCheckoutHandlerTests F05_*; A: PricingTests.F05_a_rule_approved_between_selection_and_payment_is_a_price_change_accepted_before_anything_is_authorized; frontend unit: booking-page and flight-search-page F-05 specs) |
+| F-06 | Pricing rules cannot be read | Search, selection, revalidation and checkout fail closed with 503 `try-again`; never zero charges; nothing stored or authorized | U, A | Done (ADR 0038; U: OfferPricingTests F06_*, HotelPricingTests.F06_search_selection_and_revalidation_fail_closed_when_the_pricing_rules_cannot_be_read; A: FlightSearchTests.F06_search_fails_closed_with_a_try_again_problem_when_the_pricing_rules_cannot_be_read, PricingTests.F06_flight_selection_fails_closed_and_stores_nothing_when_the_pricing_rules_cannot_be_read, PricingTests.F06_flight_revalidation_fails_closed_and_changes_nothing_when_the_pricing_rules_cannot_be_read, PricingTests.F06_checkout_fails_closed_and_authorizes_nothing_when_the_pricing_rules_cannot_be_read, PricingTests.F06_hotel_search_and_selection_fail_closed_and_store_nothing_when_the_pricing_rules_cannot_be_read) |
+| F-07 | No rule in the offer's currency | Zero markup and fee; never FX-converted | U | Done (ADR 0038; U: PriceCalculatorTests.Without_a_rule_there_is_no_markup_and_no_fee, A_rule_in_another_currency_never_applies; OfferPricingTests.Charges_in_another_currency_than_the_price_are_refused_never_converted) |
+| F-08 | Booking, ticketing and reconciliation of a marked-up item | The supplier is sent, and checked against, the net supplier price; the payment is authorized and captured at the customer total | U, I | Done (ADR 0038; U: BookingOrchestratorTests F08_*, FlightTicketingTests F08_*, FlightCancellationsTests F08_*, AuthorizeCheckoutHandlerTests F08_*; I/A: PricingTests.F08_a_marked_up_flight_is_booked_at_the_supplier_net_price_and_charged_the_customer_total) |
+| F-09 | Refund of an item with markup and a service fee | Supplier refund (capped at the net price) + the same share of the markup + the fee when `Refunds:RefundServiceFee` (default true) − our cancellation fee; floor 0, cap the agreed price; with zero charges, the ADR 0027 result | U | Done (ADR 0038; U: ItemPriceTests F09_*, FlightCancellationsTests F09_*). Hotel refund case with markup: RefundCaseTests.A_hotel_refunded_in_full_by_its_supplier_refunds_the_markup_too |
 
 ## Supplier booking
 | ID | Scenario | Expected behaviour | Levels | Status |
@@ -65,8 +70,9 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-34 | Out-of-order webhooks | Stale transitions ignored; final state correct | U, I | Done for payments: a notification only prompts a lookup; a late event leaves a settled attempt unchanged (I). Mapping of each provider state: U (StripePaymentProviderTests) |
 | F-35 | Invalid webhook signature | 400; not persisted; security event | A | Done for payments: missing, forged, tampered, downgraded (non-v1) or stale signatures are refused before anything is stored, with a security event (U: Stripe verification; I: 400 and nothing stored) |
 | F-36 | **Duplicate refund request** | Existing refund returned; total refunded ≤ captured | A, C | Provider level done (Phase 3 chunk 2): the same refund key never refunds twice, the total refunded never exceeds the amount captured, and a key reused for another operation is an idempotency conflict (P). Refund records and the API come with the refund story |
-| F-37 | Concurrent admin edits (e.g. markups) | ETag / `rowversion`: 412/409, no lost update | A, C | Planned |
+| F-37 | Concurrent admin edits (e.g. markups) | ETag / `rowversion`: 412/409, no lost update | A, C | Done for pricing rules (ADR 0038): a change carries the rule version it was based on; a stale one is 409 `stale-proposal`, and both tables use `rowversion` (U: PricingChangeTests.An_update_from_a_stale_version_is_refused_and_changes_nothing; A: PricingTests.F37_an_update_from_a_stale_version_is_refused; C: PricingTests F39). Other admin edits: planned |
 | F-38 | Webhook and reconciliation poll race on the same payment | Single transition; the other is a no-op | C | Done for payments: the notification job and two reconciliations racing on one challenged payment make exactly one Authorized transition (C: PaymentNotificationTests) |
+| F-39 | Two proposals for one pricing scope, or parallel approvals of one change | One pending change per scope (unique filtered index); exactly one approval applies, the others get 409 | C, A | Done (ADR 0038; C/A: PricingTests.F39_parallel_proposals_for_one_scope_leave_one_pending_and_parallel_approvals_apply_it_once) |
 
 ## Cancellation and refunds
 | ID | Scenario | Expected behaviour | Levels | Status |
@@ -102,6 +108,7 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-64 | Document encryption key missing, wrong or ciphertext tampered with | Nothing stored without a key (503 `documents-unavailable`); a moved or altered ciphertext never decrypts; a read releases data only after its audit row is saved | U | Done (row 4f; U: PersonalDataTests) |
 | F-65 | Personal data due for purge, of an abandoned order, or under legal hold | Documents shredded after last flight + 30 days, travellers and contact anonymised after + 25 months, idempotently. An abandoned order (never booked, no payment unsettled) has its documents shredded at once and its personal data anonymised 30 days later, from an `OrderAbandoned` event consumed once. A held set is neither purged nor changed until released | U, I | Done (row 4f; U: PersonalDataTests, ExpireUnpaidOrderHandlerTests; I/A: OrderTravellerEndpointTests, including abandonment end to end) |
 | F-66 | Card testing: repeated payment attempts | Attempt limits refuse with a generic message, and the order stays AwaitingPayment. Refusals are recorded once per key, and the refusal stands even if recording fails. Reaching the threshold raises `PaymentAttemptLimitRepeated` once and lists the customer for review, with no automatic block. Per-customer write limit and per-address limit before authentication (429) | U, A | Done (row 4f; U: AuthorizeOrderPaymentHandlerTests; A: OrderTravellerEndpointTests rate limits). The checkout endpoint limit applies when checkout is exposed |
+| F-67 | A staff member approves (or rejects) their own pricing change | 403 `self-approval-not-allowed`, compared by staff id and by workforce account; a security event; nothing applied, the change stays pending | U, A | Done (ADR 0038; U: PricingChangeTests.The_requester_cannot_approve_their_own_change_by_staff_id, The_requester_cannot_approve_their_own_change_from_another_staff_id_on_the_same_account, PricingHandlerTests.Self_approval_is_refused_as_a_security_event_and_nothing_is_applied; A: PricingTests.F67_nobody_approves_their_own_change_and_nothing_is_applied; admin-web hides approve and reject on one's own proposal: pricing-rules spec) |
 
 ## Customer notices
 | ID | Scenario | Expected behaviour | Levels | Status |

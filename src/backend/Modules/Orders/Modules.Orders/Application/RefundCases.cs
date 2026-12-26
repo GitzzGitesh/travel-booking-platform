@@ -51,6 +51,12 @@ internal sealed class RefundOptions
 
     public int ExecutionTargetDays { get; set; } = 7;
 
+    /// <summary>
+    /// Whether a cancellation refunds our service fee too (ADR 0038, Q18): yes by default. When false, the fee is kept, for
+    /// flights and hotels alike.
+    /// </summary>
+    public bool RefundServiceFee { get; set; } = true;
+
     public bool IsValid() => CancellationFee.Values.All(v => v >= 0) && ExecutionTargetDays > 0;
 
     public Money FeeFor(CurrencyCode currency) => new(CancellationFee.GetValueOrDefault(currency.Value), currency);
@@ -209,7 +215,7 @@ internal sealed partial class RefundCaseHandler(
                 return (RefundCaseOutcome.ItemNotCancellable, null);
             }
 
-            var paidForItems = items.Sum(i => i!.AgreedPrice.Amount);
+            var refundServiceFee = options.Value.RefundServiceFee;
             supplierRefund = new Money(command.SupplierRefund!.Value, currency);
             decimal computed;
             if (items.Any(i => i!.Product is OrderProduct.Hotel))
@@ -225,24 +231,28 @@ internal sealed partial class RefundCaseHandler(
 
                 var request = await requests.FindLatestForOrderAsync(order.Id, cancellationToken);
                 var askedAt = request is { Status: CancellationRequestStatus.Open } ? request.RequestedAt : now;
-                var byTerms = items.Sum(i => i!.CancellationTerms?.RefundOf(i.AgreedPrice.Amount, askedAt) ?? 0);
-                var bySupplier = Math.Min(command.SupplierRefund.Value, paidForItems);
+                // ADR 0038: the terms apply to what was paid, less our service fee when it is not refunded.
+                var refundable = items.Sum(i => i!.TermsRefundBase(refundServiceFee));
+                var byTerms = items.Sum(i => i!.CancellationTerms?.RefundOf(i.TermsRefundBase(refundServiceFee), askedAt) ?? 0);
+                // The supplier's (net) refund as the customer's amount, as for flights: our markup in proportion, the fee when refunded.
+                var bySupplier = Math.Min(
+                    ItemPrice.Sum([.. items.Select(i => i!.Price)]).CustomerRefund(command.SupplierRefund.Value, new Money(0, currency), refundServiceFee), refundable);
                 computed = Math.Max(byTerms, bySupplier);
                 basis = items.All(i => i!.CancellationTerms is not null)
                     ? $"; by the rate's terms ({string.Join("; ", items.Select(i => i!.CancellationTerms!.Describe(currency.Value)))}), asked {askedAt:O}"
                       + (bySupplier > byTerms ? $", raised to the supplier's refund {bySupplier}" : string.Empty)
                     : "; terms not recorded for this booking: by the supplier's refund";
-                if (command.SupplierRefund.Value < computed)
+                if (bySupplier < computed)
                 {
                     // We refund more than the supplier returns (a late desk cancellation): visible, never taken from the customer.
-                    basis += $"; shortfall {computed - command.SupplierRefund.Value} {currency.Value} against the supplier's refund";
-                    LogHotelCancellationShortfall(logger, order.Id, computed - command.SupplierRefund.Value);
+                    basis += $"; shortfall {computed - bySupplier} {currency.Value} against the supplier's refund";
+                    LogHotelCancellationShortfall(logger, order.Id, computed - bySupplier);
                 }
             }
             else
             {
                 fee = options.Value.FeeFor(currency);
-                computed = Math.Max(0, Math.Min(command.SupplierRefund.Value, paidForItems) - fee.Amount);
+                computed = ItemPrice.Sum([.. items.Select(i => i!.Price)]).CustomerRefund(command.SupplierRefund.Value, fee, refundServiceFee);
             }
 
             if (computed > available)
@@ -337,7 +347,7 @@ internal sealed partial class RefundCaseHandler(
                 .Sum(c => c.AmountValue);
             var available = Math.Max(0, balance.Refundable.Amount - open);
             fee = options.Value.FeeFor(currency);
-            hold = new Money(Math.Max(0, item.AgreedPrice.Amount - fee.Amount), currency);
+            hold = new Money(item.CustomerRefundFor(item.SupplierPrice.Amount, fee, options.Value.RefundServiceFee), currency); // the most it may refund
             if (hold.Amount > available)
             {
                 return (RefundCaseOutcome.ExceedsRefundable, null); // before anything is sent: settle the other refunds first
@@ -416,13 +426,13 @@ internal sealed partial class RefundCaseHandler(
         var item = refundCase.CancelledItemIds.Count == 1 ? order.Items.SingleOrDefault(i => i.Id == refundCase.CancelledItemIds[0]) : null;
         var fee = new Money(refundCase.FeeValue, refundCase.Amount.Currency);
         if (refundCase.Status is not RefundCaseStatus.AwaitingSupplier || item is not { Status: OrderItemStatus.Cancelled, Product: OrderProduct.Flight }
-            || FlightCancellations.RefundBasis(item, refundCase, fee).Amount is not null)
+            || FlightCancellations.RefundBasis(item, refundCase, fee, options.Value.RefundServiceFee).Amount is not null)
         {
             return (RefundCaseOutcome.NotAwaitingStatement, refundCase);
         }
 
         var now = timeProvider.GetUtcNow();
-        var amount = new Money(Math.Min(Math.Max(0, Math.Min(supplierRefund, item.AgreedPrice.Amount) - fee.Amount), refundCase.AmountValue), refundCase.Amount.Currency);
+        var amount = new Money(Math.Min(item.CustomerRefundFor(supplierRefund, fee, options.Value.RefundServiceFee), refundCase.AmountValue), refundCase.Amount.Currency);
         if (!refundCase.Ready(amount, new Money(supplierRefund, amount.Currency), supplierReference, now,
                 new RefundStatement(actor.StaffId, actor.Account, idempotencyKey, fingerprint)))
         {

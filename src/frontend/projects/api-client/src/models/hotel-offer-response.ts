@@ -13,5 +13,6 @@ export interface HotelOfferResponse {
   offerId: string;
   property: HotelPropertyResponse;
   room: string;
+  serviceFee: HotelAmountResponse;
   totalPrice: HotelAmountResponse;
 }

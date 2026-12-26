@@ -5,6 +5,7 @@ import { CancellationTermsResponse } from '../models/cancellation-terms-response
 import { FlightItineraryResponse } from '../models/flight-itinerary-response';
 import { HotelStayResponse } from '../models/hotel-stay-response';
 import { OrderAmountResponse } from '../models/order-amount-response';
+import { OrderPriceBreakdownResponse } from '../models/order-price-breakdown-response';
 import { TravellersNeededResponse } from '../models/travellers-needed-response';
 export interface OrderItemResponse {
   agreedPrice: OrderAmountResponse;
@@ -14,6 +15,7 @@ export interface OrderItemResponse {
   hotel?: (null | HotelStayResponse);
   itemId: string;
   offerExpiresAt: string;
+  priceBreakdown: OrderPriceBreakdownResponse;
   priceChangeAccepted: boolean;
   product: string;
   selectedOfferId: string;
