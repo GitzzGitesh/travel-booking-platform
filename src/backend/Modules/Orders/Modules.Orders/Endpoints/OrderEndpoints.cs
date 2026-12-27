@@ -121,8 +121,22 @@ internal static class OrderEndpoints
     public static async Task<Results<Ok<OrderResponse>, NotFound>> Get(
         Guid orderId, ClaimsPrincipal user, CustomerOrderDetailsQuery query, CancellationToken cancellationToken) =>
         await query.GetOwnedAsync(orderId, user.CustomerId()!, cancellationToken) is { } details
-            ? TypedResults.Ok(OrderResponse.From(details.Order, details.Cancellation, details.Booked))
+            ? TypedResults.Ok(OrderResponse.From(details.Order, details.Cancellation, details.Booked) with { Refunds = RefundSummaryResponse.For(details.Refunds) })
             : TypedResults.NotFound();
+
+    // CUS-18: an indicative estimate before asking to cancel (staff still cancel, ADR 0029). A flight is a paid supplier read.
+    public static async Task<Results<Ok<CancellationQuoteResponse>, ProblemHttpResult>> Quote(
+        Guid orderId, ClaimsPrincipal user, CustomerCancellationQuoteQuery query, CancellationToken cancellationToken)
+    {
+        var (outcome, quote) = await query.QuoteOwnedAsync(orderId, user.CustomerId()!, cancellationToken);
+        return outcome switch
+        {
+            CustomerQuoteOutcome.Quoted => TypedResults.Ok(CancellationQuoteResponse.From(quote!)),
+            CustomerQuoteOutcome.NotFound => Problem(StatusCodes.Status404NotFound, "order-not-found", "This order was not found."),
+            CustomerQuoteOutcome.NotCancellable => Problem(StatusCodes.Status409Conflict, "not-cancellable", "This booking cannot be cancelled now."),
+            _ => Problem(StatusCodes.Status503ServiceUnavailable, "try-again", "We cannot estimate your refund right now. You can still ask to cancel."),
+        };
+    }
 
     private static ProblemHttpResult CheckoutProblem(CheckoutFailure failure) => failure switch
     {
@@ -175,6 +189,9 @@ internal static class OrderEndpoints
 internal sealed record OrderResponse(
     Guid OrderId, string Status, DateTimeOffset CreatedAt, IReadOnlyList<OrderItemResponse> Items, CancellationRequestResponse? CancellationRequest)
 {
+    /// <summary>The order's refunds as the customer may see them (CUS-19), on the order's own page; null in lists.</summary>
+    public IReadOnlyList<RefundSummaryResponse>? Refunds { get; init; }
+
     // The customer's vocabulary is unchanged by ticketing (ADR 0036): a flight is confirmed to them once ticketed, still
     // pending while its tickets are awaited, and failed when they were not issued (it is not charged).
     internal static string CustomerStatus(OrderItem item) => item switch
@@ -218,6 +235,7 @@ internal sealed record OrderResponse(
             booked?.GetValueOrDefault(item.Id)?.Hotel is { } stay ? HotelStayResponse.From(stay) : null)
         {
             PriceBreakdown = OrderPriceBreakdownResponse.From(item.Price),
+            TicketNumbers = item.IssuedTicketNumbers,
         }).ToList(),
         cancellation is null ? null : CancellationRequestResponse.From(cancellation));
 }
@@ -235,7 +253,71 @@ internal sealed record OrderItemResponse(
 {
     /// <summary>The agreed price as the customer sees it (ADR 0038): the fare and our service fee, which add up to the total.</summary>
     public required OrderPriceBreakdownResponse PriceBreakdown { get; init; }
+
+    /// <summary>A ticketed flight's e-ticket numbers (CUS-16); empty until ticketed, once cancelled or failed, and for a hotel.</summary>
+    public IReadOnlyList<string> TicketNumbers { get; init; } = [];
 }
+
+/// <summary>
+/// One refund of the customer's order (CUS-19, F-68), in the customer's words: Processing, Refunded, Delayed (a person
+/// follows it up) or NoRefund. The amount only once approved (ADR 0027: nothing is promised before), at the stored scale.
+/// Never the staff reason, who opened or decided it, our fee or the supplier's refund; a rejected case is not shown, nor a
+/// failed refund once it is paid again under a later case (F-43).
+/// </summary>
+/// <param name="ItemIds">The cancelled items; empty for a goodwill refund.</param>
+internal sealed record RefundSummaryResponse(
+    Guid RefundId, string Status, OrderAmountResponse? Amount, DateTimeOffset OpenedAt, DateTimeOffset? RefundedAt, IReadOnlyList<Guid> ItemIds)
+{
+    public static IReadOnlyList<RefundSummaryResponse> For(IReadOnlyList<RefundCase> cases) =>
+        [.. cases.Where(c => c.Status is not RefundCaseStatus.Rejected && !Replaced(c, cases)).OrderBy(c => c.RequestedAt).Select(From)];
+
+    // F-43: a failed refund paid again under a later case (a goodwill one, as its items are already cancelled, or one for
+    // the same items) of the same amount is not shown as still delayed next to it.
+    private static bool Replaced(RefundCase failed, IReadOnlyList<RefundCase> cases) =>
+        failed.Status is RefundCaseStatus.RefundFailed
+        && cases.Any(c => c.RequestedAt > failed.RequestedAt && c.Status is RefundCaseStatus.Approved or RefundCaseStatus.Refunded
+            && c.CurrencyCode == failed.CurrencyCode && c.AmountValue == failed.AmountValue
+            && (c.CancelledItemIds.Count == 0 || c.CancelledItemIds.Order().SequenceEqual(failed.CancelledItemIds.Order())));
+
+    private static RefundSummaryResponse From(RefundCase c)
+    {
+        var status = c.Status switch
+        {
+            RefundCaseStatus.Refunded => "Refunded",
+            RefundCaseStatus.RefundFailed => "Delayed",
+            RefundCaseStatus.NoRefund => "NoRefund",
+            _ => "Processing", // AwaitingSupplier, PendingApproval, Approved
+        };
+        var amount = c.Status is RefundCaseStatus.Approved or RefundCaseStatus.Refunded or RefundCaseStatus.RefundFailed
+            ? new OrderAmountResponse((c.AmountValue + 0.0000m).ToString(CultureInfo.InvariantCulture), c.CurrencyCode)
+            : c.Status is RefundCaseStatus.NoRefund ? new OrderAmountResponse(0.0000m.ToString(CultureInfo.InvariantCulture), c.CurrencyCode) : null;
+        return new RefundSummaryResponse(c.Id, status, amount, c.RequestedAt, c.Status is RefundCaseStatus.Refunded ? c.SettledAt : null, c.CancelledItemIds);
+    }
+}
+
+/// <summary>
+/// The customer's indicative cancellation quote (CUS-18): as of <paramref name="QuotedAt"/>, never stored or charged by;
+/// staff confirm the refund when the booking is cancelled. Never the supplier's refund to us or staff notes (F-68).
+/// </summary>
+/// <param name="TotalRefund">Only when every item's refund is known, in one currency.</param>
+internal sealed record CancellationQuoteResponse(Guid OrderId, DateTimeOffset QuotedAt, IReadOnlyList<CancellationQuoteItemResponse> Items, OrderAmountResponse? TotalRefund)
+{
+    public static CancellationQuoteResponse From(CustomerQuote quote) => new(
+        quote.OrderId,
+        quote.QuotedAt,
+        [.. quote.Items.Select(i => new CancellationQuoteItemResponse(i.ItemId, i.Product, i.Basis.ToString(), Amount(i.Paid),
+            i.Refund is { } refund ? Amount(refund) : null, i.Fee is { } fee ? Amount(fee) : null, i.AtLeast))],
+        quote.TotalRefund is { } total ? Amount(total) : null);
+
+    private static OrderAmountResponse Amount(Money money) => new((money.Amount + 0.0000m).ToString(CultureInfo.InvariantCulture), money.Currency.Value);
+}
+
+/// <param name="Basis">NothingCharged, HotelTerms, SupplierQuote, KnownAfterCancellation or Unavailable.</param>
+/// <param name="Refund">What the customer would get back; null when it is known only once cancelled, or cannot be estimated now.</param>
+/// <param name="Fee">Our cancellation fee, when one applies.</param>
+/// <param name="AtLeast">The refund is a minimum (a hotel's agreed terms).</param>
+internal sealed record CancellationQuoteItemResponse(
+    Guid ItemId, string Product, string Basis, OrderAmountResponse Paid, OrderAmountResponse? Refund, OrderAmountResponse? Fee, bool AtLeast);
 
 /// <summary>
 /// An item's agreed price for the customer (ADR 0038): the fare (with our markup folded in, never shown on its own), our

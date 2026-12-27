@@ -1,0 +1,30 @@
+import type { CancellationTermsResponse } from '@travel-booking/api-client';
+import { displayLocale } from '../display-locale';
+import { formatMoney } from '../flights/flight-format';
+
+/**
+ * A hotel stay's agreed cancellation terms, which its refund follows (ADR 0030 §7), as one sentence: the deadline in
+ * the customer's own zone, labelled. Null when the item has no such terms (a flight).
+ */
+export function cancellationTermsText(
+  terms: CancellationTermsResponse | null | undefined,
+): string | null {
+  if (!terms) {
+    return null;
+  }
+  if (!terms.refundable || !terms.freeCancellationUntil) {
+    return 'This rate is non-refundable: nothing is refunded if you cancel.';
+  }
+  const deadline = new Intl.DateTimeFormat(displayLocale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(new Date(terms.freeCancellationUntil));
+  const after = terms.penaltyAfterDeadline
+    ? `after that, ${formatMoney(terms.penaltyAfterDeadline)} is kept`
+    : 'after that, nothing is refunded';
+  return `Free cancellation if you ask before ${deadline}; ${after}.`;
+}

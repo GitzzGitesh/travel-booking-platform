@@ -21,4 +21,9 @@ export const routes: Routes = [
     title: 'Your booking | Ahlan Trips',
     loadComponent: () => import('./booking/booking-page').then((m) => m.BookingPage),
   },
+  {
+    path: 'booking/:orderId/itinerary',
+    title: 'Itinerary | Ahlan Trips',
+    loadComponent: () => import('./booking/itinerary-page').then((m) => m.ItineraryPage),
+  },
 ];

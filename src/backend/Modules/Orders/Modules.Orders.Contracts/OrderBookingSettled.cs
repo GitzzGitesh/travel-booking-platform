@@ -36,8 +36,10 @@ public sealed record OrderBookingSettled(
 /// A confirmed item of a settled order (ADR 0030): its product ("Flight" or "Hotel"), the selection it booked (to read
 /// the stay's non-personal facts through Hotels.Contracts) and the supplier's booking reference. For a hotel stay, the
 /// cancellation terms the customer agreed to, from the order (what a cancellation is refunded by); the penalty is in the
-/// item's currency (<paramref name="Currency"/>).
+/// item's currency (<paramref name="Currency"/>). For a ticketed flight, its ticket numbers (CUS-16): the confirmation is
+/// the e-ticket notice, since it is published only once the tickets are issued (ADR 0036). Null in events stored before.
 /// </summary>
 public sealed record BookedItem(
     string Product, Guid SelectedOfferId, string BookingReference,
-    bool? CancellationRefundable = null, DateTimeOffset? FreeCancellationUntil = null, decimal? CancellationPenalty = null, string? Currency = null);
+    bool? CancellationRefundable = null, DateTimeOffset? FreeCancellationUntil = null, decimal? CancellationPenalty = null, string? Currency = null,
+    IReadOnlyList<string>? TicketNumbers = null);

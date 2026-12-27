@@ -269,3 +269,68 @@ h1 {
   display: block;
   margin-block: var(--space-3);
 }
+
+/* E-ticket numbers (ADR 0036): kept like the booking reference, in the itinerary numerals. */
+.tickets {
+  font-family: var(--font-numeric);
+  font-stretch: var(--stretch-semi);
+  letter-spacing: 0.04em;
+}
+
+/* The indicative refund quote (CUS-18): line by line, then the total, above the request to cancel. */
+.quote-lines {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.quote-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.quote-line dt {
+  font-weight: 600;
+}
+
+.quote-line dd {
+  margin: 0;
+  text-align: end;
+}
+
+.quote-line.total {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-line);
+  font-weight: 700;
+}
+
+.quote:empty {
+  display: none;
+}
+
+/* Refunds (CUS-19): one row per refund, its status first. */
+.refund-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.refund {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
+.refund-status {
+  font-weight: 600;
+}
+
+.refund-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

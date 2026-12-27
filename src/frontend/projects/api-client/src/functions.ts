@@ -41,6 +41,8 @@ export type { CheckoutOrder$Params as CheckoutOrder$Params } from './fn/orders/c
 export { checkoutOrder as checkoutOrder } from './fn/orders/checkout-order';
 export type { GetOrder$Params as GetOrder$Params } from './fn/orders/get-order';
 export { getOrder as getOrder } from './fn/orders/get-order';
+export type { GetCancellationQuote$Params as GetCancellationQuote$Params } from './fn/orders/get-cancellation-quote';
+export { getCancellationQuote as getCancellationQuote } from './fn/orders/get-cancellation-quote';
 export type { RequestCancellation$Params as RequestCancellation$Params } from './fn/orders/request-cancellation';
 export { requestCancellation as requestCancellation } from './fn/orders/request-cancellation';
 export type { WithdrawCancellationRequest$Params as WithdrawCancellationRequest$Params } from './fn/orders/withdraw-cancellation-request';

@@ -12,8 +12,20 @@ internal sealed record StayNotice(
     string Hotel, string Address, DateOnly CheckIn, DateOnly CheckOut, int Nights, string Room, string Board, bool Refundable, DateTimeOffset? FreeUntil,
     string? PenaltyAmount, string? PenaltyCurrency, string TimeZone);
 
+/// <summary>
+/// A booked flight's non-personal facts, as stored on the notice (the e-ticket confirmation, CUS-16): its flights in local
+/// times at each airport, never converted, and its ticket numbers. No segments when its itinerary could not be read.
+/// </summary>
+internal sealed record FlightNotice(string? Cabin, IReadOnlyList<FlightSegmentNotice> Segments, IReadOnlyList<string> TicketNumbers);
+
+/// <param name="FlightNumber">As the supplier gives it, carrier code included (as on the booking page).</param>
+/// <param name="OriginZone">The origin airport's IANA zone, when known; the departure is shown as local time otherwise.</param>
+internal sealed record FlightSegmentNotice(
+    string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal, string? OriginZone, string? DestinationZone);
+
 internal sealed record BookingNoticeValues(
-    Guid OrderId, IReadOnlyList<string> BookingReferences, string? ChargedAmount, string? ChargedCurrency, IReadOnlyList<StayNotice>? Stays = null)
+    Guid OrderId, IReadOnlyList<string> BookingReferences, string? ChargedAmount, string? ChargedCurrency, IReadOnlyList<StayNotice>? Stays = null,
+    IReadOnlyList<FlightNotice>? Flights = null)
 {
     public string ToJson() => JsonSerializer.Serialize(this, JsonSerializerOptions.Web);
 
@@ -40,8 +52,11 @@ internal static class NoticeTemplates
     public const string CancellationRequested = "cancellation-requested";
     public const string CancellationDeclined = "cancellation-declined";
 
-    /// <summary>Bumped when a template's meaning changes; stored on each notification.</summary>
-    public const int Version = 1;
+    /// <summary>
+    /// Bumped when a template's meaning changes; stored on each notification. 2: confirmations list the flights and their
+    /// ticket numbers (CUS-16); a version 1 notice has none, and renders as before.
+    /// </summary>
+    public const int Version = 2;
 
     public const string DefaultCulture = "en";
 
@@ -72,9 +87,15 @@ internal static class NoticeTemplates
             lines.Add((texts.ReferencesLabel, string.Join(", ", values.BookingReferences)));
         }
 
-        // The voucher: each booked stay, as booked (confirmations only; a cancellation or refund notice repeats none).
+        // The e-ticket and the voucher: each booked flight and stay, as booked (confirmations only; a cancellation or refund
+        // notice repeats none).
         if (kind is BookingConfirmed or BookingPartiallyConfirmed)
         {
+            foreach (var flight in values.Flights ?? [])
+            {
+                lines.AddRange(FlightLines(flight, texts));
+            }
+
             foreach (var stay in values.Stays ?? [])
             {
                 lines.AddRange(StayLines(stay, texts));
@@ -115,6 +136,31 @@ internal static class NoticeTemplates
 
         text.AppendLine().Append(texts.Footer);
         return new RenderedNotice(subject, html.ToString(), text.ToString());
+    }
+
+    private static IEnumerable<(string Label, string Value)> FlightLines(FlightNotice flight, NoticeTexts texts)
+    {
+        var culture = CultureInfo.GetCultureInfo(texts.Language);
+        foreach (var segment in flight.Segments)
+        {
+            // Local times at each airport, never converted (ADR 0010), each labelled with its zone; the arrival's date only
+            // when it is another day.
+            var arrival = segment.ArrivalLocal.Date == segment.DepartureLocal.Date
+                ? segment.ArrivalLocal.ToString(texts.TimeFormat, culture)
+                : segment.ArrivalLocal.ToString(texts.FlightTimeFormat, culture);
+            yield return (texts.FlightLabel, string.Format(culture, texts.FlightFormat, segment.FlightNumber, segment.Origin, segment.Destination,
+                segment.DepartureLocal.ToString(texts.FlightTimeFormat, culture), segment.OriginZone ?? texts.LocalTime, arrival, segment.DestinationZone ?? texts.LocalTime));
+        }
+
+        if (flight.Segments.Count > 0 && flight.Cabin is { } cabin)
+        {
+            yield return (texts.CabinLabel, texts.Cabin(cabin));
+        }
+
+        if (flight.TicketNumbers.Count > 0)
+        {
+            yield return (texts.TicketsLabel, string.Join(", ", flight.TicketNumbers));
+        }
     }
 
     private static IEnumerable<(string Label, string Value)> StayLines(StayNotice stay, NoticeTexts texts)
@@ -183,8 +229,21 @@ internal sealed record NoticeTexts(
     string NonRefundable = "Non-refundable: nothing is refunded if you cancel.",
     string FreeUntil = "Free cancellation if you ask before {0}; {1}.",
     string PenaltyAfter = "after that, {0} is kept",
-    string NothingAfter = "after that, nothing is refunded")
+    string NothingAfter = "after that, nothing is refunded",
+    string FlightLabel = "Flight",
+    string FlightFormat = "{0} {1} to {2}, {3} ({4}), arrives {5} ({6})",
+    string FlightTimeFormat = "ddd d MMM yyyy HH:mm",
+    string TimeFormat = "HH:mm",
+    string LocalTime = "local time",
+    string CabinLabel = "Cabin",
+    string TicketsLabel = "E-ticket numbers")
 {
+    public string Cabin(string cabin) => cabin switch
+    {
+        "PremiumEconomy" => "Premium economy",
+        _ => cabin,
+    };
+
     public string Board(string board) => board switch
     {
         "RoomOnly" => "room only",

@@ -1,0 +1,100 @@
+<div class="page itinerary">
+  <p class="no-print">
+    <a [routerLink]="['/booking', orderId]">Back to your booking</a>
+  </p>
+  <h1>Itinerary</h1>
+
+  @switch (state().kind) {
+    @case ('loading') {
+      <p role="status">Loading your itinerary…</p>
+    }
+    @case ('signed-out') {
+      <p class="note">Sign in to see your itinerary.</p>
+      <button type="button" class="btn btn-primary" (click)="signIn()">Sign in</button>
+    }
+    @case ('not-found') {
+      <p class="alert alert-error" role="alert">We could not find this booking.</p>
+    }
+    @case ('error') {
+      <p class="alert alert-error" role="alert">
+        We could not load your itinerary. Please try again shortly.
+      </p>
+    }
+    @case ('ready') {
+      @if (items().length) {
+        <p class="note">
+          Flight times are each airport's local time. The airline's e-ticket record is the
+          authoritative record of your ticket.
+        </p>
+        @if (travellers().length) {
+          <section class="card part" aria-labelledby="itinerary-travellers">
+            <h2 id="itinerary-travellers">{{ travellersLabel() }}</h2>
+            <ul class="names">
+              @for (name of travellers(); track $index) {
+                <li>{{ name }}</li>
+              }
+            </ul>
+          </section>
+        }
+        @for (item of items(); track item.itemId; let i = $index) {
+          <section class="card part" [attr.aria-labelledby]="'itinerary-item-' + i">
+            <h2 [id]="'itinerary-item-' + i">{{ item.stay ? 'Hotel stay' : 'Flight' }}</h2>
+            <dl class="facts">
+              @if (item.reference) {
+                <dt>Booking reference</dt>
+                <dd class="reference">{{ item.reference }}</dd>
+              }
+              @for (segment of item.segments; track $index) {
+                <dt>Flight {{ segment.flight }}</dt>
+                <dd class="segment">
+                  <span class="segment-route">{{ segment.route }}</span>
+                  <span>Departs {{ segment.departs }}</span>
+                  <span>Arrives {{ segment.arrives }}</span>
+                </dd>
+              }
+              @if (item.cabin) {
+                <dt>Cabin</dt>
+                <dd>{{ item.cabin }}</dd>
+              }
+              @if (item.tickets.length) {
+                <dt>E-ticket numbers</dt>
+                <dd>
+                  <ul class="meta-list tickets">
+                    @for (ticket of item.tickets; track ticket) {
+                      <li class="ticket">{{ ticket }}</li>
+                    }
+                  </ul>
+                </dd>
+              }
+              @if (item.stay; as stay) {
+                <dt>Hotel</dt>
+                <dd>{{ stay.hotel }}, {{ stay.address }}</dd>
+                <dt>Dates</dt>
+                <dd>{{ stay.dates }}</dd>
+                <dt>Room</dt>
+                <dd>{{ stay.room }}</dd>
+                @if (stay.terms) {
+                  <dt>Cancellation</dt>
+                  <dd>{{ stay.terms }}</dd>
+                }
+              }
+            </dl>
+            <app-price-breakdown
+              class="price"
+              label="Price"
+              [fareLabel]="item.stay ? 'Stay' : 'Fare'"
+              [fareTotal]="item.breakdown.fare"
+              [serviceFee]="item.breakdown.serviceFee"
+              [total]="item.breakdown.total"
+            />
+          </section>
+        }
+        <p class="no-print">
+          <button type="button" class="btn btn-primary" (click)="print()">Print</button>
+        </p>
+      } @else {
+        <p class="note">Your itinerary is ready once your booking is confirmed.</p>
+      }
+    }
+  }
+</div>

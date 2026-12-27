@@ -983,6 +983,169 @@ describe('BookingPage', () => {
     expect(summary).toMatch(/Travellers\s*Ada Testperson, George Testperson/);
   });
 
+  // CUS-16, CUS-18, CUS-19: a confirmed booking's tickets, refunds and the indicative cancellation quote.
+  async function confirmedPage(changes: object) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ orderId }) } },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(BookingPage);
+    fixture.detectChanges();
+    await settle();
+    http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush({
+      ...order('Confirmed'),
+      cancellationRequest: null,
+      ...changes,
+    });
+    await settle();
+    http
+      .match(`/api/v1/orders/${orderId}/travellers`)
+      .forEach((r) => r.flush({ contact: {}, travellers: [] }));
+    await settle();
+    fixture.detectChanges();
+    const page = fixture.componentInstance as unknown as {
+      seeQuote(): Promise<void>;
+      requestCancellation(): Promise<void>;
+    };
+    return { fixture, page, element: fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows a ticketed flight its e-ticket numbers and the way to its printable itinerary', async () => {
+    const confirmed = order('Confirmed');
+    const { element } = await confirmedPage({
+      items: [
+        {
+          ...confirmed.items[0],
+          product: 'Flight',
+          ticketNumbers: ['0001234567890', '0001234567891'],
+        },
+      ],
+    });
+
+    expect(element.querySelector('.summary')!.textContent).toContain('E-ticket numbers');
+    expect([...element.querySelectorAll('.ticket')].map((t) => t.textContent?.trim())).toEqual([
+      '0001234567890',
+      '0001234567891',
+    ]);
+    expect(element.querySelector('.itinerary-link')?.getAttribute('href')).toBe(
+      `/booking/${orderId}/itinerary`,
+    );
+  });
+
+  it('shows no ticket block before tickets are issued', async () => {
+    const { element } = await confirmedPage({});
+
+    expect(element.textContent).not.toContain('E-ticket numbers');
+  });
+
+  it('F-68: shows each refund in its customer status, the amount only when the server sends one', async () => {
+    const refund = (
+      refundId: string,
+      status: string,
+      amount: string | null,
+      refundedAt: string | null,
+    ) => ({
+      refundId,
+      status,
+      amount: amount ? { amount, currency: 'XTS' } : null,
+      openedAt: '2026-10-05T08:00:00+00:00',
+      refundedAt,
+      itemIds: ['i1'],
+    });
+    const { element } = await confirmedPage({
+      status: 'Cancelled',
+      refunds: [
+        refund('r1', 'Processing', null, null),
+        refund('r2', 'Refunded', '100.00', '2026-10-07T08:00:00+00:00'),
+        refund('r3', 'Delayed', '50.00', null),
+        refund('r4', 'NoRefund', '0.0000', null),
+      ],
+    });
+
+    const rows = [...element.querySelectorAll('.refund')].map((r) =>
+      r.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(rows).toHaveLength(4);
+    expect(rows[0]).toContain('We are processing your refund');
+    expect(rows[0]).not.toContain('XTS');
+    expect(rows[1]).toMatch(/Refunded on 7 October 2026.*100\.00/);
+    expect(rows[2]).toMatch(/Your refund is delayed; our team will contact you.*50\.00/);
+    expect(rows[3]).toContain('Nothing to refund');
+    expect(rows[3]).not.toContain('XTS');
+  });
+
+  it('shows the server quote line by line with its total before asking to cancel', async () => {
+    const { page, fixture, element } = await confirmedPage({});
+
+    const quoting = page.seeQuote();
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}/cancellation-quote`).flush({
+      orderId,
+      quotedAt: '2026-10-05T08:00:00+00:00',
+      items: [
+        {
+          itemId: 'i1',
+          product: 'Flight',
+          basis: 'SupplierQuote',
+          paid: { amount: '122.00', currency: 'XTS' },
+          refund: { amount: '80.00', currency: 'XTS' },
+          fee: { amount: '10.00', currency: 'XTS' },
+          atLeast: false,
+        },
+      ],
+      totalRefund: { amount: '80.00', currency: 'XTS' },
+    });
+    await quoting;
+    fixture.detectChanges();
+
+    const quote = element.querySelector('.quote')!.textContent!.replace(/\s+/g, ' ');
+    expect(quote).toMatch(/Flight.*80\.00 back.*after our cancellation fee of .*10\.00/);
+    expect(quote).toMatch(/Estimated refund.*80\.00/);
+    expect(quote).toContain('This is an estimate as of');
+    expect(quote).toContain('Our team confirms the refund when the booking is cancelled.');
+  });
+
+  it('says when the quote is unavailable, and still lets the customer ask to cancel', async () => {
+    const { page, fixture, element } = await confirmedPage({});
+
+    const quoting = page.seeQuote();
+    await settle();
+    http
+      .expectOne(`/api/v1/orders/${orderId}/cancellation-quote`)
+      .flush({ type: 'try-again' }, { status: 503, statusText: 'Service Unavailable' });
+    await quoting;
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain(
+      'We cannot estimate it right now; you can still ask to cancel.',
+    );
+    const ask = [...element.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Ask to cancel this booking'),
+    )!;
+    expect(ask.disabled).toBe(false);
+
+    const asking = page.requestCancellation();
+    await settle();
+    http
+      .expectOne(`/api/v1/orders/${orderId}/cancellation-requests`)
+      .flush({}, { status: 202, statusText: 'Accepted' });
+    await settle();
+    http
+      .expectOne(`/api/v1/orders/${orderId}`)
+      .flush({ ...order('Confirmed'), cancellationRequest: null });
+    await asking;
+  });
+
   it('turns an amount into minor units by text, never by floating point', () => {
     expect([
       minorUnits('122.00', 2),

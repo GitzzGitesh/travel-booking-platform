@@ -52,7 +52,7 @@ public sealed class HotelVoucherNoticeTests
     {
         var store = new Notices();
         var stays = new Stays { Stay = HotelStay(new HotelCancellationTerms(false, null, null)) }; // the selection says non-refundable
-        var handler = new OrderBookingSettledHandler(store, stays, new FakeTimeProvider(_deadline), NullLogger<OrderBookingSettledHandler>.Instance);
+        var handler = new OrderBookingSettledHandler(store, stays, new StubItineraries(), new FakeTimeProvider(_deadline), NullLogger<OrderBookingSettledHandler>.Instance);
         var agreed = new BookedItem("Hotel", _selection, "MH1234", CancellationRefundable: true, FreeCancellationUntil: _deadline, CancellationPenalty: 120m, Currency: "XTS");
 
         await handler.HandleAsync(Settled([agreed]), TestContext.Current.CancellationToken);

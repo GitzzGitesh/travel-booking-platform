@@ -27,6 +27,7 @@ import {
   Api,
   acceptSelectedFlightOfferPrice,
   checkoutOrder,
+  getCancellationQuote,
   getOrder,
   getOrderTravellers,
   getPaymentEntry,
@@ -35,6 +36,8 @@ import {
   saveOrderTravellers,
   saveTravelDocument,
   revalidateSelectedFlightOffer,
+  type CancellationQuoteItemResponse,
+  type CancellationQuoteResponse,
   type CheckoutResponse,
   type MoneyResponse,
   type SelectedOfferProblemResponse,
@@ -42,6 +45,7 @@ import {
   type OrderTravellersResponse,
   type PaymentEntryResponse,
   type ProblemDetails,
+  type RefundSummaryResponse,
   type TravelDocumentKind,
   type TravellerGenderType,
   type TravellerType,
@@ -50,6 +54,7 @@ import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
 import { formatMoney, instantDate, localDate, localTime } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
+import { cancellationTermsText } from './cancellation-terms';
 import { orderStatusLabel } from './order-status';
 import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
@@ -154,27 +159,25 @@ export class BookingPage {
   /** What is booked: "flight" or "room". */
   protected readonly product = computed(() => (this.isHotel() ? 'room' : 'flight'));
   /** A hotel stay's agreed cancellation terms, which its refund follows (ADR 0030 §7); the deadline in the customer's own zone, labelled. */
-  protected readonly cancellationTerms = computed(() => {
-    const terms = this.item()?.cancellation;
-    if (!terms) {
-      return null;
-    }
-    if (!terms.refundable || !terms.freeCancellationUntil) {
-      return 'This rate is non-refundable: nothing is refunded if you cancel.';
-    }
-    const deadline = new Intl.DateTimeFormat(displayLocale, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    }).format(new Date(terms.freeCancellationUntil));
-    const after = terms.penaltyAfterDeadline
-      ? `after that, ${formatMoney(terms.penaltyAfterDeadline)} is kept`
-      : 'after that, nothing is refunded';
-    return `Free cancellation if you ask before ${deadline}; ${after}.`;
+  protected readonly cancellationTerms = computed(() =>
+    cancellationTermsText(this.item()?.cancellation),
+  );
+  /** The supplier's ticket numbers once the flight is ticketed (ADR 0036); none for a hotel, or a cancelled or failed flight. */
+  protected readonly ticketNumbers = computed(() => this.item()?.ticketNumbers ?? []);
+  /** A printable itinerary exists once something in the order is confirmed (CUS-16). */
+  protected readonly hasItinerary = computed(() => {
+    const state = this.state();
+    return state.kind === 'ready' && state.order.items.some((i) => i.status === 'Confirmed');
   });
+  /** The order's refunds as the server states them for the customer (CUS-19, F-68): status, amount once approved, dates. */
+  protected readonly refunds = computed(() => {
+    const state = this.state();
+    return state.kind === 'ready' ? (state.order.refunds ?? []) : [];
+  });
+  /** The indicative refund quote (CUS-18): shown, never sent back, and never a condition for asking to cancel. */
+  protected readonly quote = signal<CancellationQuoteResponse | null>(null);
+  protected readonly quoteUnavailable = signal(false);
+  protected readonly quoting = signal(false);
   /** The travellers' names once the booking is made (the customer's own order page); empty until read. */
   protected readonly bookedTravellers = signal<readonly string[]>([]);
 
@@ -277,6 +280,7 @@ export class BookingPage {
     this.bookedTravellers.set([]);
     this.message.set(null);
     this.entry.set(null);
+    this.quote.set(null);
     this.state.set({ kind: 'signed-out' });
   });
   protected readonly contact = new FormGroup({
@@ -409,6 +413,76 @@ export class BookingPage {
       }
       await this.reload();
     });
+  }
+
+  /**
+   * Asks the server what the customer would get back if the booking were cancelled now (CUS-18). Read-only and
+   * indicative: it uses its own busy flag, so it never holds back the request to cancel, and a failure only says so.
+   */
+  protected async seeQuote(): Promise<void> {
+    if (this.quoting()) {
+      return;
+    }
+    this.quoting.set(true);
+    this.quoteUnavailable.set(false);
+    try {
+      this.quote.set(await this.api.invoke(getCancellationQuote, { orderId: this.orderId }));
+    } catch (error) {
+      this.quote.set(null);
+      if (error instanceof HttpErrorResponse && error.status === 401) {
+        this.session.markSignedOut();
+        this.state.set({ kind: 'signed-out' });
+        return;
+      }
+      this.quoteUnavailable.set(true);
+    } finally {
+      this.quoting.set(false);
+    }
+  }
+
+  /** What one item's estimate says, from the server's basis and amounts (nothing computed here). */
+  protected quoteText(item: CancellationQuoteItemResponse): string {
+    const supplier = item.product === 'Hotel' ? 'hotel' : 'airline';
+    switch (item.basis) {
+      case 'NothingCharged':
+        return 'Nothing was charged, so there is nothing to refund.';
+      case 'HotelTerms':
+      case 'SupplierQuote':
+        if (item.refund) {
+          return `${item.atLeast ? 'At least ' : ''}${formatMoney(item.refund)} back`;
+        }
+        return `We will know the refund once the ${supplier} has cancelled.`;
+      case 'KnownAfterCancellation':
+        return `We will know the refund once the ${supplier} has cancelled.`;
+      default:
+        return 'We cannot estimate this right now.';
+    }
+  }
+
+  /** "27 December, 14:05": when the quote was made, in the customer's own time zone. */
+  protected quotedAt(instant: string): string {
+    return new Intl.DateTimeFormat(displayLocale, {
+      day: 'numeric',
+      month: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(instant));
+  }
+
+  /** A refund's customer status (F-68): never the staff reason, the people or the supplier's figures. */
+  protected refundStatus(refund: RefundSummaryResponse): string {
+    switch (refund.status) {
+      case 'Processing':
+        return 'We are processing your refund';
+      case 'Refunded':
+        return refund.refundedAt ? `Refunded on ${instantDate(refund.refundedAt)}` : 'Refunded';
+      case 'Delayed':
+        return 'Your refund is delayed; our team will contact you';
+      case 'NoRefund':
+        return 'Nothing to refund';
+      default:
+        return refund.status;
+    }
   }
 
   protected async withdrawCancellation(): Promise<void> {

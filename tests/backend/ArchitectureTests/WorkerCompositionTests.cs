@@ -38,6 +38,16 @@ public sealed class WorkerCompositionTests
         scope.ServiceProvider.GetService<TravelBooking.Modules.Pricing.Contracts.ICustomerPricing>().ShouldNotBeNull();
     }
 
+    // CUS-16: the e-ticket confirmation, recorded in the Worker, reads the booked flights through Flights' query contract.
+    [Fact]
+    public void The_worker_composes_flight_itineraries_for_notifications()
+    {
+        using var host = Worker(Environments.Development);
+        using var scope = host.Services.CreateScope();
+
+        scope.ServiceProvider.GetService<TravelBooking.Modules.Flights.Contracts.IFlightItineraries>().ShouldNotBeNull();
+    }
+
     // ADR 0032: in Production the Worker composes neither the mock payment provider nor its state, and never falls back to
     // it: with no production-ready provider configured, it has no payment provider at all, and refuses to start (F-69).
     [Fact]

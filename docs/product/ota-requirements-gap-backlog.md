@@ -99,11 +99,11 @@ Each table below has two parts, matched by ID:
 | CUS-12 | Order creation, idempotent | One order per selection and key | `Orders/Application/CreateOrderHandler`; unique indexes | Verified |
 | CUS-13 | Tunisian card payment | Hosted gateway page, 3DS, TND | Mock test methods; Stripe test keys only | External |
 | CUS-14 | Payment states | Pending, declined/retry, 3DS, booking pending, failed | `booking-page.ts`; E2E decline then retry | Verified (mock) |
-| CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page | Partial |
-| CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | none | Not implemented |
+| CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page; the confirmation email lists the flights (local times with zones) and ticket numbers (batch 4); a printable itinerary page. No PDF or FR/AR | Partial |
+| CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | Batch 4: ticket numbers on the order API and booking page; the e-ticket confirmation email (flights and ticket numbers; the stay for hotels); a printable HTML itinerary for flights and hotels (`/booking/:orderId/itinerary`). Deferred: PDF and email attachment (need a library), FR/AR, a customer resend, a staff resend, tickets per passenger | Partial |
 | CUS-17 | My trips | Upcoming/past, route, dates, status | `cw/trips/trips-page.ts` basic list | Partial |
-| CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029). Staff see the refund quote before cancelling (ADR 0037, F-41); the customer-facing quote comes with self-service cancellation | Partial |
-| CUS-19 | Refund tracking | Refund amount and status on the booking | Not in `OrderResponse` | Not implemented |
+| CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029). Staff see the refund quote before cancelling (ADR 0037, F-41); batch 4: the customer sees an indicative quote before asking (`GET /api/v1/orders/{orderId}/cancellation-quote`, F-68); staff still cancel. Self-service cancellation waits on Q22 | Partial |
+| CUS-19 | Refund tracking | Refund amount and status on the booking | Batch 4: `refunds` on `GET /api/v1/orders/{id}` (customer status, amount once approved, dates; F-68) and on the booking page | Done |
 | CUS-20 | Changes and exchanges | Date change and re-issue | none | Not implemented |
 | CUS-21 | Account and profile | Profile, contact, preferences | none | Not implemented |
 | CUS-22 | Saved travellers | With consent | none | Not implemented |
@@ -329,7 +329,7 @@ FLT-01 to FLT-05 depend on FLT-08. FLT-03 and FLT-04 also depend on the ticketin
 |---|---|---|---|
 | NTF-01 | Email delivery | `RecordingEmailSender` only (`Worker/WorkerComposition.cs:46`); ADR 0024 | Not implemented |
 | NTF-02 | Templates in FR/AR/EN | English notices | Not implemented |
-| NTF-03 | E-ticket and itinerary document | See CUS-16 | Not implemented |
+| NTF-03 | E-ticket and itinerary document | See CUS-16 | Partial (batch 4: the e-ticket confirmation email and the HTML itinerary; no PDF or attachment) |
 | NTF-04 | SMS or WhatsApp | none | Business decision |
 
 ### What to do

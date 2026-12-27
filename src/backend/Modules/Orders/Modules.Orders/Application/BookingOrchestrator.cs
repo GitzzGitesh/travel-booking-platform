@@ -417,7 +417,8 @@ internal static class OrderSettlement
                     capture.Amount, context.CorrelationId,
                     [.. order.Items.Where(i => i.IsChargeable && i.SupplierLocator is not null)
                         .Select(i => new BookedItem(i.Product.ToString(), i.SelectedOfferId, i.SupplierLocator!, i.CancellationTerms?.Refundable,
-                            i.CancellationTerms?.FreeUntil, i.CancellationTerms?.PenaltyAmount, i.AgreedPrice.Currency.Value))]), context.CorrelationId);
+                            i.CancellationTerms?.FreeUntil, i.CancellationTerms?.PenaltyAmount, i.AgreedPrice.Currency.Value,
+                            i.Product is OrderProduct.Flight ? i.IssuedTicketNumbers : null))]), context.CorrelationId);
                 break;
             case PaymentSettlement.Release release when order.Items.Any(i => i.Status is OrderItemStatus.Cancelled):
                 // A booking staff cancelled before it was charged (ADR 0037): the customer hears of the cancellation

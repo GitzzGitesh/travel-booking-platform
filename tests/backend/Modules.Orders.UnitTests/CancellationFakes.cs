@@ -108,7 +108,8 @@ internal sealed class FakeStore : IOrderStore
     public Task<IReadOnlyList<Guid>> FindTicketingWorkAsync(DateTimeOffset now, DateTimeOffset startedBefore, DateTimeOffset deadlineBefore, int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task<Order?> FindOwnedAsync(Guid orderId, string customerId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<Order?> FindOwnedAsync(Guid orderId, string customerId, CancellationToken cancellationToken) =>
+        Task.FromResult(Orders.SingleOrDefault(o => o.Id == orderId && o.CustomerId == customerId));
 
     public Task<Order?> FindByIdempotencyKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
 

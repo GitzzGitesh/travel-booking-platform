@@ -68,6 +68,24 @@ test.describe('customer booking', () => {
     await expect(page.locator('.summary')).toContainText('Booking reference');
     await expectNoAccessibilityViolations(page);
 
+    // CUS-16: the printable itinerary of this booking. Tickets are issued by the Worker (ADR 0036), which this suite
+    // does not run, so the page may still say the itinerary follows; either way it passes axe. Ticket numbers on the
+    // booking page and the itinerary are covered by the unit specs and the API tests.
+    const bookingUrl = page.url();
+    await page.goto(`${bookingUrl}/itinerary`);
+    await expect(page.getByRole('heading', { name: 'Itinerary', level: 1 })).toBeVisible();
+    await expect(page.locator('.itinerary')).toContainText(
+      /Booking reference|Your itinerary is ready once your booking is confirmed/,
+    );
+    await expectNoAccessibilityViolations(page);
+    await page.goto(bookingUrl);
+    await expect(page.locator('.summary')).toContainText('Confirmed', { timeout: 30_000 });
+
+    // CUS-18: the indicative quote (or why there is none yet) is shown before asking to cancel, and never blocks it.
+    await page.getByRole('button', { name: 'See what you would get back' }).click();
+    await expect(page.locator('.quote')).toContainText(/estimate/);
+    await expectNoAccessibilityViolations(page);
+
     // ADR 0029: asking to cancel records a request (nothing is cancelled), and the trip is listed.
     await page.getByRole('button', { name: 'Ask to cancel this booking' }).click();
     await expect(page.getByText('You asked to cancel this booking')).toBeVisible();

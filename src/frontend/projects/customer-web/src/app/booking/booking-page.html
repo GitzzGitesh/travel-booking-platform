@@ -113,7 +113,27 @@
             <dt>Booking reference</dt>
             <dd class="reference">{{ item.bookingReference }}</dd>
           }
+          @if (ticketNumbers().length) {
+            <dt>E-ticket numbers</dt>
+            <dd>
+              <ul class="meta-list tickets">
+                @for (ticket of ticketNumbers(); track ticket) {
+                  <li class="ticket">{{ ticket }}</li>
+                }
+              </ul>
+            </dd>
+          }
         </dl>
+      }
+
+      @if (hasItinerary()) {
+        <p>
+          <a
+            class="btn btn-outline itinerary-link"
+            [routerLink]="['/booking', orderId, 'itinerary']"
+            >Print itinerary</a
+          >
+        </p>
       }
 
       @if (message(); as message) {
@@ -167,6 +187,47 @@
                 Our team cancels with the {{ supplier() }} and tells you by email what, if anything,
                 is refunded. Asking does not cancel the booking by itself.
               </p>
+              <div class="quote" aria-live="polite">
+                @if (quote(); as quote) {
+                  <dl class="quote-lines">
+                    @for (line of quote.items; track line.itemId) {
+                      <div class="quote-line">
+                        <dt>{{ line.product === 'Hotel' ? 'Stay' : 'Flight' }}</dt>
+                        <dd>
+                          {{ quoteText(line) }}
+                          @if (line.fee; as fee) {
+                            <span class="note"
+                              >(after our cancellation fee of {{ formatMoney(fee) }})</span
+                            >
+                          }
+                        </dd>
+                      </div>
+                    }
+                    @if (quote.totalRefund; as total) {
+                      <div class="quote-line total">
+                        <dt>Estimated refund</dt>
+                        <dd class="tabular">{{ formatMoney(total) }}</dd>
+                      </div>
+                    }
+                  </dl>
+                  <p class="note">
+                    This is an estimate as of {{ quotedAt(quote.quotedAt) }}. Our team confirms the
+                    refund when the booking is cancelled.
+                  </p>
+                } @else if (quoteUnavailable()) {
+                  <p class="alert alert-info">
+                    We cannot estimate it right now; you can still ask to cancel.
+                  </p>
+                }
+              </div>
+              <button
+                type="button"
+                class="btn btn-ghost see-quote"
+                [disabled]="quoting()"
+                (click)="seeQuote()"
+              >
+                {{ quoting() ? 'Estimating…' : 'See what you would get back' }}
+              </button>
               <button
                 type="button"
                 class="btn btn-outline"
@@ -177,6 +238,23 @@
               </button>
             }
           }
+        </section>
+      }
+
+      @if (refunds().length) {
+        <section class="card step refunds" aria-labelledby="refunds-heading">
+          <h2 id="refunds-heading">Refunds</h2>
+          <ul class="refund-list">
+            @for (refund of refunds(); track refund.refundId) {
+              <li class="refund">
+                <span class="refund-status">{{ refundStatus(refund) }}</span>
+                @if (refund.amount && refund.status !== 'NoRefund') {
+                  <span class="refund-amount tabular">{{ formatMoney(refund.amount) }}</span>
+                }
+                <span class="note">Opened on {{ instantDate(refund.openedAt) }}</span>
+              </li>
+            }
+          </ul>
         </section>
       }
 

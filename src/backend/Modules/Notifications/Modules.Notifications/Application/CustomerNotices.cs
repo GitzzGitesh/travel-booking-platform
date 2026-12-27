@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using TravelBooking.BuildingBlocks.Background;
 using TravelBooking.Modules.Customers.Contracts;
+using TravelBooking.Modules.Flights.Contracts;
 using TravelBooking.Modules.Hotels.Contracts;
 using TravelBooking.Modules.Notifications.Domain;
 using TravelBooking.Modules.Notifications.Ports;
@@ -26,9 +27,11 @@ internal interface INotificationStore
 /// <summary>
 /// The customer's notice for a settled booking (ADR 0024): recorded once per event (a redelivery finds the unique
 /// constraint and does nothing), then sent by <see cref="SendNotificationsJob"/>. A booked hotel stay's facts are read
-/// from Hotels (its frozen selection) and stored on the notice: the voucher (ADR 0030), never guest data.
+/// from Hotels (its frozen selection) and stored on the notice: the voucher (ADR 0030), never guest data. A booked flight's
+/// flights are read from Flights the same way, with its ticket numbers from the event: the e-ticket confirmation (CUS-16).
 /// </summary>
-internal sealed partial class OrderBookingSettledHandler(INotificationStore store, IHotelStays stays, TimeProvider timeProvider, ILogger<OrderBookingSettledHandler> logger)
+internal sealed partial class OrderBookingSettledHandler(
+    INotificationStore store, IHotelStays stays, IFlightItineraries itineraries, TimeProvider timeProvider, ILogger<OrderBookingSettledHandler> logger)
     : IIntegrationEventHandler<OrderBookingSettled>
 {
     public async Task HandleAsync(OrderBookingSettled integrationEvent, CancellationToken cancellationToken)
@@ -44,7 +47,15 @@ internal sealed partial class OrderBookingSettledHandler(INotificationStore stor
             integrationEvent.BookingReferences,
             integrationEvent.Charged?.Amount.ToString(CultureInfo.InvariantCulture),
             integrationEvent.Charged?.Currency.Value,
-            await Stays(integrationEvent, cancellationToken));
+            await Stays(integrationEvent, cancellationToken),
+            await Flights(integrationEvent, cancellationToken));
+
+        // A notice is never lost for its size: past the stored limit, the flights keep their ticket numbers without segments.
+        if (values.ToJson().Length > Notification.MaxValuesLength && values.Flights is { Count: > 0 } flights)
+        {
+            LogItineraryUnreadable(logger, integrationEvent.OrderId, "too long");
+            values = values with { Flights = [.. flights.Select(f => f with { Segments = [] })] };
+        }
 
         // The customer's language is not known yet (Q2): the default culture until it is.
         await store.TryAddAsync(
@@ -86,6 +97,47 @@ internal sealed partial class OrderBookingSettledHandler(INotificationStore stor
 
         return facts;
     }
+
+    private async Task<IReadOnlyList<FlightNotice>?> Flights(OrderBookingSettled integrationEvent, CancellationToken cancellationToken)
+    {
+        var flights = (integrationEvent.Items ?? []).Where(i => i.Product == "Flight").ToList();
+        if (flights.Count == 0)
+        {
+            return null;
+        }
+
+        // The confirmation is never lost for a flight's itinerary: one that cannot be read keeps its ticket numbers (and the
+        // booking reference above), with an alert.
+        var facts = new List<FlightNotice>();
+        foreach (var item in flights)
+        {
+            FlightItinerary? itinerary = null;
+            try
+            {
+                itinerary = await itineraries.GetItineraryAsync(item.SelectedOfferId, cancellationToken);
+                if (itinerary is null)
+                {
+                    LogItineraryUnreadable(logger, integrationEvent.OrderId, "not found");
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                LogItineraryUnreadable(logger, integrationEvent.OrderId, exception.GetType().Name);
+            }
+
+            facts.Add(new FlightNotice(
+                itinerary?.Cabin,
+                [.. (itinerary?.Legs ?? []).SelectMany(l => l.Segments).Select(s => new FlightSegmentNotice(
+                    s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal, s.OriginTimeZone, s.DestinationTimeZone))],
+                item.TicketNumbers ?? []));
+        }
+
+        return facts;
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, EventName = "ItineraryUnreadable",
+        Message = "Alert: order {OrderId}'s confirmation is sent without a flight's itinerary ({Reason}); its ticket numbers are kept; send the itinerary by hand")]
+    private static partial void LogItineraryUnreadable(ILogger logger, Guid orderId, string reason);
 
     [LoggerMessage(Level = LogLevel.Error, EventName = "VoucherStayUnreadable",
         Message = "Alert: order {OrderId}'s confirmation is sent without a hotel stay's details ({Reason}); send the voucher by hand")]

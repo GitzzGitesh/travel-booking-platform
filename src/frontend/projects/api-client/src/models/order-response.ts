@@ -3,10 +3,12 @@
 
 import { CancellationRequestResponse } from '../models/cancellation-request-response';
 import { OrderItemResponse } from '../models/order-item-response';
+import { RefundSummaryResponse } from '../models/refund-summary-response';
 export interface OrderResponse {
   cancellationRequest: (null | CancellationRequestResponse);
   createdAt: string;
   items: Array<OrderItemResponse>;
   orderId: string;
+  refunds?: (Array<RefundSummaryResponse> | null);
   status: string;
 }
