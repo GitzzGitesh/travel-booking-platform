@@ -73,7 +73,8 @@ public static class PaymentsModule
         services.AddValidation(); // the request types in this module's Endpoints namespace (ADR 0003)
         services.AddScoped<ReceivePaymentNotificationHandler>();
 
-        // Checked at startup in both hosts: one provider, and only a production-ready one outside Development and Staging.
+        // Checked at startup in both hosts (PAY-05): exactly one production-ready provider outside Development and Staging,
+        // and manual capture everywhere.
         services.AddSingleton<IValidateOptions<PaymentProviderComposition>, PaymentProviderCompositionValidator>();
         services.AddOptions<PaymentProviderComposition>().ValidateOnStart();
         return services;

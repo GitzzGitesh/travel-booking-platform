@@ -295,11 +295,11 @@ FLT-01 to FLT-05 depend on FLT-08. FLT-03 and FLT-04 also depend on the ticketin
 
 | ID | Capability | Current, with evidence | Status |
 |---|---|---|---|
-| PAY-01 | Tunisian gateway | Mock and Stripe adapters only; `IPaymentProvider` has no redirect entry mode | External |
+| PAY-01 | Tunisian gateway | Mock and Stripe adapters only; `IPaymentProvider` has no redirect entry mode (deferred to the gateway ADR, ADR 0039 §4) | External |
 | PAY-02 | Authorize, capture, void, refund safety | `PaymentAttemptReconciliation.cs`, `Refunds.cs`; F-20..38 tests | Verified (mock) |
 | PAY-03 | Webhooks | `IPaymentNotifications`; Stripe only; dedupe by event id; raw event not stored | Partial |
-| PAY-04 | TND minor units | `cw/booking/stripe.ts` `minorUnits()` assumes 2 decimals | Not implemented |
-| PAY-05 | Fail-closed Production composition | `PaymentProviderComposition.cs` allows zero providers | Not implemented |
+| PAY-04 | TND minor units | ISO exponent end to end (ADR 0010, 0039): `IPaymentProvider.CanCharge` (fail closed), `StripeAmounts` (never rounds; 3-decimal step of 10), the mock exact to the exponent; checkout 422 `payment-not-available` before any attempt; `GET /api/v1/payments/entry` lists currencies with their digits; customer-web `minorUnits(amount, digits)` and pay disabled for an unlisted currency; F-29 Done. Rounding TND totals: Q21 | Implemented |
+| PAY-05 | Fail-closed Production composition | `PaymentProviderComposition.cs`: exactly one production-ready provider outside Development and Staging, manual capture required everywhere (`SupportsManualCapture`, fail closed); Api and Worker host tests; F-69 Done. Sale-only gateways: Q19 | Implemented |
 | PAY-06 | Hold lifetime and expiry policy | 7-day placeholder; F-24 partial | External |
 | PAY-07 | Abandoned "payment pending" | Hold released only at offer expiry; no notice | Partial |
 | PAY-08 | Payment method coverage | Card only | Business decision |
@@ -309,7 +309,7 @@ FLT-01 to FLT-05 depend on FLT-08. FLT-03 and FLT-04 also depend on the ticketin
 
 | ID | Missing / recommended work | Depends on | Pri | Effort | Done when | Milestone |
 |---|---|---|---|---|---|---|
-| PAY-01 | Supersede ADR 0006 (Architecture review 1); hosted-redirect entry mode; adapter (Flouci or ClicToPay); persist provider id before redirect; return page; contract suite | merchant contract | P0 | 10/16/25 | Sandbox: authorize → capture/void → refund; webhook verified; contract suite green | M3 |
+| PAY-01 | Supersede ADR 0006 (Architecture review 1); hosted-redirect entry mode (deferred until the gateway is chosen, ADR 0039 §4; no code yet); adapter (Flouci or ClicToPay); persist provider id before redirect; return page; contract suite | merchant contract | P0 | 10/16/25 | Sandbox: authorize → capture/void → refund; webhook verified; contract suite green | M3 |
 | PAY-02 | Re-verify against the gateway sandbox | PAY-01 | P0 | in PAY-01 | Same failure tests against the sandbox | M3 |
 | PAY-03 | Gateway webhook or polling; decide on storing raw events | PAY-01 | P0 | in PAY-01 | Duplicates and out-of-order delivery are safe | M3 |
 | PAY-04 | ADR 0010 rule per currency exponent; fix and tests | — | P0 | 1/1/2 | 3-decimal amounts exact end to end | M1 |

@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TravelBooking.BuildingBlocks;
+using TravelBooking.BuildingBlocks.Providers;
 using TravelBooking.Integrations.Payments.Mock;
 using TravelBooking.Integrations.Payments.Mock.Persistence;
 using TravelBooking.Modules.Payments.Application;
@@ -77,21 +79,36 @@ public sealed class PaymentOperationsHostTests(WebApplicationFactory<Program> fa
         outcome.ShouldBe(new PaymentOutcome.Declined(PaymentDeclineReason.Generic));
     }
 
+    // PAY-05 (ADR 0039): no production-ready provider exists yet, so the Api refuses to start in Production rather than
+    // run without one (or with the mock).
     [Fact]
-    public void Production_has_no_payment_provider()
+    public void F69_api_startup_fails_in_production_without_a_payment_provider()
     {
         using var production = factory.WithWebHostBuilder(b => b.UseEnvironment("Production"));
 
-        production.Services.GetService<IPaymentProvider>().ShouldBeNull();
+        var exception = Should.Throw<Exception>(() => production.CreateClient());
+
+        exception.ToString().ShouldContain("No payment provider is composed; exactly one production-ready provider is required in Production");
+    }
+
+    [Fact]
+    public void F69_api_startup_fails_in_production_with_a_provider_that_is_not_production_ready()
+    {
+        using var production = factory.WithWebHostBuilder(b => b.UseEnvironment("Production")
+            .ConfigureTestServices(services => services.AddSingleton<IPaymentProvider>(new NotReadyProvider())));
+
+        var exception = Should.Throw<Exception>(() => production.CreateClient());
+
+        exception.ToString().ShouldContain("Payment provider 'not-ready' is not production-ready");
     }
 
     // ADR 0032: the mock's state, and anything that could create or read its schema, is never composed in Production.
     [Fact]
     public void Production_composes_neither_the_mock_nor_its_state()
     {
-        using var production = factory.WithWebHostBuilder(b => b.UseEnvironment("Production"));
+        using var production = factory.WithWebHostBuilder(b => b.UseEnvironmentWithPayments("Production"));
 
-        production.Services.GetServices<IPaymentProvider>().ShouldNotContain(p => p.Id == MockPaymentProvider.ProviderId);
+        production.Services.GetServices<IPaymentProvider>().ShouldHaveSingleItem().Id.ShouldBe(ProductionReadyTestPaymentProvider.ProviderId);
         production.Services.GetService<DbContextOptions<MockPaymentsDbContext>>().ShouldBeNull();
         production.Services.GetService<MockPaymentsDbContext>().ShouldBeNull();
     }
@@ -99,6 +116,27 @@ public sealed class PaymentOperationsHostTests(WebApplicationFactory<Program> fa
     // No database here: the mock keeps its payments in this process (its shared state is SharedMockPaymentStateTests).
     private WebApplicationFactory<Program> Development() => factory.WithWebHostBuilder(b => b.UseEnvironment("Development")
         .UseSetting($"{MockPaymentProviderOptions.SectionName}:State", nameof(MockPaymentState.InProcess)));
+
+    private sealed class NotReadyProvider : IPaymentProvider
+    {
+        private readonly ProductionReadyTestPaymentProvider _inner = new();
+
+        public string Id => "not-ready";
+
+        public bool SupportsManualCapture => true;
+
+        public Task<Result<PaymentSnapshot, ProviderError>> AuthorizeAsync(AuthorizationDetails details, CancellationToken cancellationToken) => _inner.AuthorizeAsync(details, cancellationToken);
+
+        public Task<Result<PaymentSnapshot, ProviderError>> CaptureAsync(CaptureDetails details, CancellationToken cancellationToken) => _inner.CaptureAsync(details, cancellationToken);
+
+        public Task<Result<PaymentSnapshot, ProviderError>> VoidAsync(VoidDetails details, CancellationToken cancellationToken) => _inner.VoidAsync(details, cancellationToken);
+
+        public Task<Result<PaymentRefund, ProviderError>> RefundAsync(RefundDetails details, CancellationToken cancellationToken) => _inner.RefundAsync(details, cancellationToken);
+
+        public Task<Result<PaymentLookup, ProviderError>> RetrieveAsync(PaymentReference reference, CancellationToken cancellationToken) => _inner.RetrieveAsync(reference, cancellationToken);
+
+        public Task<Result<RefundLookup, ProviderError>> RetrieveRefundAsync(PaymentReference reference, OperationKey key, CancellationToken cancellationToken) => _inner.RetrieveRefundAsync(reference, key, cancellationToken);
+    }
 
     private static PaymentReference NewReference() => new($"pay-{Guid.NewGuid():N}");
 

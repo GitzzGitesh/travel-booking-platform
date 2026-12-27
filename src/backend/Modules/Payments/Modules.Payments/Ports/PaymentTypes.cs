@@ -261,4 +261,7 @@ public sealed record TestPaymentMethod(string Token, string Label);
 public sealed record PaymentEntry(PaymentEntryMode Mode, IReadOnlyList<TestPaymentMethod> TestMethods, string? PublishableKey = null)
 {
     public static PaymentEntry Unavailable { get; } = new(PaymentEntryMode.Unavailable, []);
+
+    /// <summary>The currencies this provider can charge (exact amounts still depend on <see cref="IPaymentProvider.CanCharge"/>).</summary>
+    public IReadOnlyList<CurrencyCode> Currencies { get; init; } = [];
 }

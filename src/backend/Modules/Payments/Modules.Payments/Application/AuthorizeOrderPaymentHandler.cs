@@ -173,6 +173,13 @@ internal sealed partial class AuthorizeOrderPaymentHandler(
             return await ResumeMatchingAsync(existing, request, cancellationToken);
         }
 
+        // Fail closed before anything is held or counted (F-29): an amount the provider cannot charge exactly is never
+        // rounded, and no attempt starts, so it uses none of the attempt limits.
+        if (!operations.CanCharge(request.Amount))
+        {
+            return Failure(OrderPaymentFailure.PaymentNotAvailable);
+        }
+
         PaymentMethodToken token;
         try
         {

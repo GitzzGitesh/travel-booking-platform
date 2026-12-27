@@ -52,6 +52,22 @@ public sealed class PaymentRefundTests
     }
 
     [Fact]
+    public async Task An_amount_the_provider_cannot_refund_exactly_is_refused_and_reported_and_nothing_is_reserved_or_sent()
+    {
+        _provider.Chargeable = _ => false; // e.g. Stripe and 187.345 TND (F-29, Q21): never rounded
+        var refundedBefore = _captured.RefundedAmountValue;
+
+        await Handler().HandleAsync(Requested(120m), Ct);
+        await Job().RunOnceAsync(Ct);
+
+        var refund = _store.Refunds.ShouldHaveSingleItem();
+        (refund.Status, refund.Reason).ShouldBe((RefundRecordStatus.Failed, "the payment provider cannot refund this exact amount (F-29, Q21)"));
+        _store.Published.OfType<PaymentRefundSettled>().ShouldHaveSingleItem().Succeeded.ShouldBeFalse();
+        _captured.RefundedAmountValue.ShouldBe(refundedBefore);
+        _provider.RefundsSent.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task A_payment_that_was_not_captured_is_never_refunded()
     {
         var held = PaymentAttempt.Start(Guid.NewGuid(), "cust-1", "key-2", Money(100m), Change());
@@ -276,7 +292,8 @@ public sealed class PaymentRefundTests
         new(new PaymentReference(_captured.Reference), key, new ProviderRefundRef("stub", $"re_{key.Value}"),
             _store.Refunds.Single(r => r.Key == key.Value).Amount, status);
 
-    private OrderRefundRequestedHandler Handler() => new(_store, _clock, NullLogger<OrderRefundRequestedHandler>.Instance);
+    private OrderRefundRequestedHandler Handler() =>
+        new(_store, new PaymentOperations(_provider, _clock, NullLogger<PaymentOperations>.Instance), _clock, NullLogger<OrderRefundRequestedHandler>.Instance);
 
     private ExecuteRefundsJob Job()
     {

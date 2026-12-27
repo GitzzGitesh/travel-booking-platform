@@ -84,7 +84,7 @@ public sealed class OpenApiContractTests(WebApplicationFactory<Program> factory)
     [InlineData("Prod")]
     public async Task Document_is_served_only_in_development(string environment)
     {
-        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment));
+        using var host = factory.WithWebHostBuilder(b => b.UseEnvironmentWithPayments(environment));
         using var client = host.CreateClient();
 
         using var response = await client.GetAsync(_documentUrl, TestContext.Current.CancellationToken);

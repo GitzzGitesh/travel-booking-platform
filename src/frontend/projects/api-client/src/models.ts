@@ -47,6 +47,7 @@ export type { OrderResponse } from './models/order-response';
 export type { OrderTravellersResponse } from './models/order-travellers-response';
 export type { PassengerFareResponse } from './models/passenger-fare-response';
 export type { PassengerType } from './models/passenger-type';
+export type { PaymentCurrencyResponse } from './models/payment-currency-response';
 export type { PaymentEntryResponse } from './models/payment-entry-response';
 export type { ProblemDetails } from './models/problem-details';
 export type { SaveTravellersRequest } from './models/save-travellers-request';

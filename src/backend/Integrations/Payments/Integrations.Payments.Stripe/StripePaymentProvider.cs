@@ -22,7 +22,7 @@ namespace TravelBooking.Integrations.Payments.Stripe;
 /// Idempotency: our payment reference is the Idempotency-Key of the authorization and is stored as metadata, so the
 /// payment can be found by it; later writes use our operation keys. Stripe keeps keys for at least 24 hours and replays
 /// the first result, a 500 included, so an unknown outcome is always looked up, never re-sent under a new key.
-/// Amounts are converted to minor units here, only for two-decimal currencies, and never rounded (ADR 0010).
+/// Amounts are converted to minor units here (<see cref="StripeAmounts"/>), exactly or not at all: never rounded (ADR 0010, 0039).
 /// </para>
 /// </summary>
 internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClients, IOptions<StripeOptions> options, ILogger<StripePaymentProvider> logger) : IPaymentProvider
@@ -44,7 +44,16 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
 
     // Customers enter their card in Stripe's Payment Element (ADR 0006, P9): it creates the payment method in the
     // browser, and only its id reaches us.
-    public PaymentEntry Entry => new(PaymentEntryMode.Card, [], options.Value.PublishableKey);
+    public PaymentEntry Entry => new(PaymentEntryMode.Card, [], options.Value.PublishableKey)
+    {
+        Currencies = [.. options.Value.Currencies.Where(StripeAmounts.Chargeable.ContainsKey).Select(c => new CurrencyCode(c))],
+    };
+
+    // PaymentIntents with capture_method=manual (ADR 0006): held at authorization, captured on ticket issue (ADR 0036).
+    public bool SupportsManualCapture => true;
+
+    // The same rule as every write: a configured, chargeable currency, and an amount Stripe takes exactly (F-29).
+    public bool CanCharge(Money amount) => ToMinorUnits(amount) is not null;
 
     /// <summary>
     /// Stripe's search normally lags writes by under a minute, but can lag much more during incidents, so "not found" by
@@ -56,7 +65,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
     {
         if (ToMinorUnits(details.Amount) is not { } amount)
         {
-            return Refused<PaymentSnapshot>($"Stripe is not configured for {details.Amount.Currency}, or the amount has more than two decimals.");
+            return Refused<PaymentSnapshot>($"Stripe is not configured for {details.Amount.Currency}, or cannot charge this amount exactly.");
         }
 
         if (MethodField(details.PaymentMethod, options.Value.IsTestMode) is not { } method)
@@ -326,7 +335,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
     internal static PaymentSnapshot? ToSnapshot(StripePaymentIntent intent)
     {
         var currency = intent.Currency.ToUpperInvariant();
-        if (!StripeOptions.TwoDecimalCurrencies.Contains(currency))
+        if (!StripeAmounts.Chargeable.ContainsKey(currency))
         {
             return null;
         }
@@ -360,9 +369,9 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
             new ProviderPaymentRef(ProviderId, intent.Id),
             known,
             // Authorized: what can actually be captured (a partial authorization then differs from the amount asked).
-            FromMinorUnits(known is PaymentState.Authorized ? intent.AmountCapturable : intent.Amount, code),
-            FromMinorUnits(known is PaymentState.Captured ? intent.AmountReceived : 0, code),
-            FromMinorUnits(charge is { Captured: true } ? charge.AmountRefunded : 0, code),
+            StripeAmounts.FromMinor(known is PaymentState.Authorized ? intent.AmountCapturable : intent.Amount, code),
+            StripeAmounts.FromMinor(known is PaymentState.Captured ? intent.AmountReceived : 0, code),
+            StripeAmounts.FromMinor(charge is { Captured: true } ? charge.AmountRefunded : 0, code),
             known is PaymentState.Declined ? DeclineReason(intent.LastPaymentError) : null,
             known is PaymentState.RequiresAction && intent.ClientSecret is { Length: > 0 } secret ? new CustomerActionToken(secret) : null);
     }
@@ -377,7 +386,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
     private static PaymentRefund ToRefund(StripeRefund refund)
     {
         var currency = refund.Currency.ToUpperInvariant();
-        if (!StripeOptions.TwoDecimalCurrencies.Contains(currency)
+        if (!StripeAmounts.Chargeable.ContainsKey(currency)
             || refund.Metadata?.GetValueOrDefault(ReferenceMetadata) is not { } reference || !IsReference(reference)
             || refund.Metadata.GetValueOrDefault(OperationKeyMetadata) is not { } key || !IsOperationKey(key))
         {
@@ -390,7 +399,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
             "failed" or "canceled" => RefundStatus.Failed,
             _ => RefundStatus.Pending, // pending, requires_action: not final
         };
-        return new PaymentRefund(new PaymentReference(reference), new OperationKey(key), new ProviderRefundRef(ProviderId, refund.Id), FromMinorUnits(refund.Amount, new CurrencyCode(currency)), status);
+        return new PaymentRefund(new PaymentReference(reference), new OperationKey(key), new ProviderRefundRef(ProviderId, refund.Id), StripeAmounts.FromMinor(refund.Amount, new CurrencyCode(currency)), status);
     }
 
     /// <summary>
@@ -463,19 +472,9 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
         return await SupplierHttp.SendRawAsync(httpClients.CreateClient(HttpClientName), request, timeout, kind, cancellationToken);
     }
 
-    /// <summary>Amount in minor units, or null for a currency not configured (or not two-decimal) or a fraction of a cent.</summary>
-    private long? ToMinorUnits(Money money)
-    {
-        if (!options.Value.Currencies.Contains(money.Currency.Value) || !StripeOptions.TwoDecimalCurrencies.Contains(money.Currency.Value))
-        {
-            return null;
-        }
-
-        var minor = money.Amount * 100m;
-        return minor > 0 && minor == decimal.Truncate(minor) && minor <= 99_999_999m ? (long)minor : null;
-    }
-
-    private static Money FromMinorUnits(long amount, CurrencyCode currency) => new(amount / 100m, currency);
+    /// <summary>Amount in Stripe's minor units, or null for a currency not configured or an amount Stripe cannot take exactly.</summary>
+    private long? ToMinorUnits(Money money) =>
+        options.Value.Currencies.Contains(money.Currency.Value) ? StripeAmounts.ToMinor(money) : null;
 
     /// <summary>The allow-list of Stripe tokens: which form field carries it, or null when it is not a Stripe token.</summary>
     private static string? MethodField(PaymentMethodToken token, bool testMode)

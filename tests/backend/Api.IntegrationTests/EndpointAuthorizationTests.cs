@@ -19,7 +19,7 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
     [InlineData("Production")]
     public void Every_endpoint_declares_authorization(string environment)
     {
-        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment));
+        using var host = factory.WithWebHostBuilder(b => b.UseEnvironmentWithPayments(environment));
 
         var endpoints = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
 
@@ -69,7 +69,7 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
     [InlineData("Production")]
     public void Only_allow_listed_api_routes_are_anonymous(string environment)
     {
-        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment));
+        using var host = factory.WithWebHostBuilder(b => b.UseEnvironmentWithPayments(environment));
 
         var anonymous = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
@@ -109,7 +109,7 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
     public async Task A_development_session_never_authenticates_outside_development(string environment, string scheme)
     {
         var refusals = new RefusalLog();
-        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment(environment)
+        using var host = factory.WithWebHostBuilder(b => b.UseEnvironmentWithPayments(environment)
             .ConfigureServices(services => services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(refusals)));
         var options = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>()
             .Get(scheme);
@@ -183,7 +183,7 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
 
         foreach (var environment in new[] { "Staging", "Production" })
         {
-            using var refused = factory.WithWebHostBuilder(b => b.UseEnvironment(environment).UseSetting(setting, "true"));
+            using var refused = factory.WithWebHostBuilder(b => b.UseEnvironmentWithPayments(environment).UseSetting(setting, "true"));
             Should.Throw<Microsoft.Extensions.Options.OptionsValidationException>(() => refused.CreateClient());
         }
     }

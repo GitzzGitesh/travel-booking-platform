@@ -118,5 +118,11 @@ public enum OrderPaymentFailure
     /// </summary>
     AttemptLimitReached,
 
+    /// <summary>
+    /// The provider cannot charge this currency, or this exact amount (F-29, ADR 0039): it is never rounded. No attempt
+    /// started, nothing is held, and no attempt limit is used.
+    /// </summary>
+    PaymentNotAvailable,
+
     InvalidRequest,
 }

@@ -192,7 +192,7 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
     [InlineData("Production")]
     public async Task Flight_search_is_not_exposed_outside_development(string environment)
     {
-        using var host = _api.WithWebHostBuilder(b => b.UseEnvironment(environment));
+        using var host = _api.WithWebHostBuilder(b => b.UseEnvironmentWithPayments(environment));
         using var client = host.CreateClient();
 
         using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);

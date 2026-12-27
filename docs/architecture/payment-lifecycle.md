@@ -40,6 +40,12 @@
   - The capture key starts a new generation after each manual review (`{attempt}:capture-{n}`). A capture still unknown after 24 hours goes to `ManualReview`.
 - **Built since (ADR 0006, Proposed):** provider notifications (webhooks, below) and a Stripe adapter mapped from documentation. It is not production-ready and is refused outside Development and Staging.
 - **Built since:** capture (above), the attempt limits and generic declines (Q10), `ResolvePaymentReviewHandler` (no endpoint yet), and the customer checkout endpoint (`POST /api/v1/orders/{id}/checkout`, ADR 0021).
+- **Provider capabilities and composition (ADR 0039, PAY-04, PAY-05):**
+  - Checkout asks `IPaymentProvider.CanCharge(amount)` before any attempt starts. If the provider cannot charge the currency or the exact amount, the answer is 422 `payment-not-available`: no attempt, nothing held, no attempt limit used, never rounded (F-29).
+  - Minor units follow the currency's ISO exponent (TND: 3). Provider rules stay in the adapter (Stripe: thousandths in steps of 10).
+  - `GET /api/v1/payments/entry` lists the currencies the provider can charge, with their digits. customer-web uses them for the card element's amount and disables pay for any other currency.
+  - Startup fails in both hosts outside Development and Staging unless exactly one production-ready provider is composed. A provider without manual capture is refused in every environment (F-69, Q19).
+  - The hosted redirect entry mode is deferred until a gateway is chosen (PAY-01).
 - **Not yet built:** the operator endpoints for manual review (with staff identity), refunds and cancellations.
 
   The not-found consistency window (`Payments:Reconciliation:NotFoundConclusiveAfter`) must be at least the provider's declared minimum, which startup enforces: 1 hour for Stripe's search. If it is too short, a later attempt could hold funds twice.
