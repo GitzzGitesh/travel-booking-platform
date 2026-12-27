@@ -192,6 +192,11 @@ public sealed class CustomerSessionTests(SqlApiFactory api) : IClassFixture<SqlA
         entry.GetProperty("mode").GetString().ShouldBe("Test");
         entry.GetProperty("testMethods").EnumerateArray().Select(m => m.GetProperty("token").GetString())
             .ShouldBe(["pm_mock_approved", "pm_mock_declined", "pm_mock_timeout_authorized"]);
+
+        // PAY-04: the currencies it can charge, with their ISO-4217 minor-unit digits (ADR 0010).
+        var digits = entry.GetProperty("currencies").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("code").GetString()!, c => c.GetProperty("minorUnitDigits").GetInt32());
+        (digits["TND"], digits["JPY"], digits["EUR"]).ShouldBe((3, 0, 2));
     }
 
     [Fact]

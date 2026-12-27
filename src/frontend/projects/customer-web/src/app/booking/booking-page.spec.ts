@@ -37,6 +37,7 @@ const entry = {
     { token: 'pm_mock_approved', label: 'Test payment: approved' },
     { token: 'pm_mock_declined', label: 'Test payment: declined' },
   ],
+  currencies: [{ code: 'XTS', minorUnitDigits: 2 }],
 };
 
 describe('BookingPage', () => {
@@ -191,6 +192,30 @@ describe('BookingPage', () => {
     await busy;
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('still being processed');
+  });
+
+  it('withdraws Pay when the server cannot take payment for this exact amount', async () => {
+    const { page, fixture } = await atPayment();
+
+    const paying = page.pay();
+    await settle();
+    http.expectOne(checkoutUrl).flush(
+      {
+        type: 'payment-not-available',
+        title: 'We cannot take payment in this currency yet. You have not been charged.',
+      },
+      { status: 422, statusText: 'Unprocessable' },
+    );
+    await paying;
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.textContent).toContain('You have not been charged.');
+    expect(element.textContent).toContain('Payment in XTS is not available yet');
+    expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    await page.pay();
+    await settle();
+    http.expectNone(checkoutUrl);
   });
 
   it('shows a changed price, pays it only once accepted, and with a new key', async () => {
@@ -383,7 +408,12 @@ describe('BookingPage', () => {
   });
 
   describe('with card entry (Stripe Payment Element, ADR 0006)', () => {
-    const cardEntry = { mode: 'Card', testMethods: [], publishableKey: 'pk_test_fixture' };
+    const cardEntry = {
+      mode: 'Card',
+      testMethods: [],
+      publishableKey: 'pk_test_fixture',
+      currencies: [{ code: 'XTS', minorUnitDigits: 2 }],
+    };
     const checkoutUrl = `/api/v1/orders/${orderId}/checkout`;
     const answer = (
       outcome: string,
@@ -726,22 +756,18 @@ describe('BookingPage', () => {
       contact: { setValue(v: object): void };
       saveTravellers(): Promise<void>;
     };
-    page.travellers
-      .at(0)
-      .patchValue({
-        givenNames: 'Ada',
-        surname: 'Testperson',
-        dateOfBirth: '1990-05-17',
-        gender: 'Female',
-      });
-    page.travellers
-      .at(1)
-      .patchValue({
-        givenNames: 'Allegra',
-        surname: 'Testperson',
-        dateOfBirth: '1995-03-03',
-        gender: 'Female',
-      });
+    page.travellers.at(0).patchValue({
+      givenNames: 'Ada',
+      surname: 'Testperson',
+      dateOfBirth: '1990-05-17',
+      gender: 'Female',
+    });
+    page.travellers.at(1).patchValue({
+      givenNames: 'Allegra',
+      surname: 'Testperson',
+      dateOfBirth: '1995-03-03',
+      gender: 'Female',
+    });
     page.contact.setValue({ email: 'ada@example.com', phone: '+447700900123' });
 
     await page.saveTravellers();
@@ -958,8 +984,38 @@ describe('BookingPage', () => {
   });
 
   it('turns an amount into minor units by text, never by floating point', () => {
-    expect([minorUnits('122.00'), minorUnits('0.1'), minorUnits('19.99'), minorUnits('5')]).toEqual(
-      [12200, 10, 1999, 500],
-    );
+    expect([
+      minorUnits('122.00', 2),
+      minorUnits('0.1', 2),
+      minorUnits('19.99', 2),
+      minorUnits('5', 2),
+      minorUnits('123.4500', 2),
+      minorUnits('1.230', 3),
+      minorUnits('0.001', 3),
+      minorUnits('1500', 0),
+      minorUnits('1500.0000', 0),
+    ]).toEqual([12200, 10, 1999, 500, 12345, 1230, 1, 1500, 1500]);
+  });
+
+  it('refuses digits beyond the currency exponent, never rounding them', () => {
+    expect(() => minorUnits('1.005', 2)).toThrow();
+    expect(() => minorUnits('1.0005', 3)).toThrow();
+    expect(() => minorUnits('0.5', 0)).toThrow();
+    expect(() => minorUnits('1e3', 2)).toThrow();
+  });
+
+  it('offers no payment in a currency the provider cannot charge', async () => {
+    const { page, fixture } = await atPayment({
+      ...entry,
+      currencies: [{ code: 'TND', minorUnitDigits: 3 }],
+    });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.textContent).toContain('Payment in XTS is not available yet');
+    expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    await page.pay();
+    await settle();
+    http.expectNone(`/api/v1/orders/${orderId}/checkout`);
   });
 });

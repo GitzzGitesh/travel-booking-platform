@@ -73,10 +73,14 @@ function loadStripe(document: Document, publishableKey: string): Promise<StripeJ
 }
 
 /**
- * An amount in minor units for the Payment Element's display (two-decimal currencies, ADR 0006). Text only, no floating
- * point: the server charges its own amount whatever this shows.
+ * An amount in minor units for the Payment Element's display, with the currency's ISO-4217 digits from the payment entry
+ * (0, 2 or 3; ADR 0010). Text only, no floating point, never rounded: zeros beyond the digits are dropped (the server's
+ * four-decimal scale), any other digit there throws (fail closed). The server charges its own amount whatever this shows.
  */
-export function minorUnits(amount: string): number {
+export function minorUnits(amount: string, digits: number): number {
   const [whole, fraction = ''] = amount.split('.');
-  return Number.parseInt(`${whole}${(fraction + '00').slice(0, 2)}`, 10);
+  if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction) || /[1-9]/.test(fraction.slice(digits))) {
+    throw new Error(`Not an amount in ${digits} decimal places.`);
+  }
+  return Number.parseInt(`${whole}${fraction.slice(0, digits).padEnd(digits, '0')}`, 10);
 }

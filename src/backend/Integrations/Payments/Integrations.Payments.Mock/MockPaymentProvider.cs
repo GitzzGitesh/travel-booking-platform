@@ -23,7 +23,19 @@ internal sealed class MockPaymentProvider(IOptions<MockPaymentProviderOptions> o
         new TestPaymentMethod(MockPaymentMethods.Approved, "Test payment: approved"),
         new TestPaymentMethod(MockPaymentMethods.Declined, "Test payment: declined"),
         new TestPaymentMethod(MockPaymentMethods.TimeoutAuthorized, "Test payment: slow answer, then approved"),
-    ]);
+    ])
+    {
+        Currencies = [.. _currencies.Order(StringComparer.Ordinal).Select(c => new CurrencyCode(c))],
+    };
+
+    // What the mock suppliers quote in (TND), the main two-decimal ones, a zero-decimal one, and ISO's test code.
+    private static readonly HashSet<string> _currencies = new(StringComparer.Ordinal) { "EUR", "GBP", "JPY", "TND", "USD", "XTS" };
+
+    // Holds, then captures later, as the real providers we accept do (ADR 0039).
+    public bool SupportsManualCapture => true;
+
+    // A listed currency, exact to its ISO minor unit (TND to the millime): never rounded (F-29).
+    public bool CanCharge(Money amount) => _currencies.Contains(amount.Currency.Value) && amount.Amount > 0 && amount.IsInMinorUnits();
 
     public Task<Result<PaymentSnapshot, ProviderError>> AuthorizeAsync(AuthorizationDetails details, CancellationToken cancellationToken) =>
         Run(details.Reference, null, entry => Authorize(details, entry), cancellationToken);
@@ -106,9 +118,10 @@ internal sealed class MockPaymentProvider(IOptions<MockPaymentProviderOptions> o
             return Failure(ProviderErrorKind.InvalidRequest, $"A {payment.State} payment cannot be captured.");
         }
 
-        if (details.Amount.Currency != payment.Amount.Currency || details.Amount.Amount <= 0 || details.Amount.Amount > payment.Amount.Amount)
+        if (details.Amount.Currency != payment.Amount.Currency || details.Amount.Amount <= 0 || details.Amount.Amount > payment.Amount.Amount
+            || !details.Amount.IsInMinorUnits()) // never rounded (F-29)
         {
-            return Failure(ProviderErrorKind.InvalidRequest, "The capture amount must be positive, in the payment's currency, and at most the authorized amount.");
+            return Failure(ProviderErrorKind.InvalidRequest, "The capture amount must be positive, exact to the minor unit, in the payment's currency, and at most the authorized amount.");
         }
 
         payment.State = PaymentState.Captured;
@@ -179,9 +192,10 @@ internal sealed class MockPaymentProvider(IOptions<MockPaymentProviderOptions> o
         if (payment.State is not PaymentState.Captured
             || details.Amount.Currency != payment.Amount.Currency
             || details.Amount.Amount <= 0
+            || !details.Amount.IsInMinorUnits() // never rounded (F-29)
             || payment.Refunded.Amount + details.Amount.Amount > payment.Captured.Amount)
         {
-            return RefundFailure(ProviderErrorKind.InvalidRequest, "A refund must be positive, in the payment's currency, and the total refunded at most the captured amount.");
+            return RefundFailure(ProviderErrorKind.InvalidRequest, "A refund must be positive, exact to the minor unit, in the payment's currency, and the total refunded at most the captured amount.");
         }
 
         var status = payment.Method is MockPaymentMethods.RefundPending ? RefundStatus.Pending : RefundStatus.Succeeded;

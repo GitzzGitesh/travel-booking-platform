@@ -141,6 +141,9 @@ internal abstract record CheckoutFailure
     /// <summary>Too many payment attempts for this order or customer: no new attempt started (Payments:AttemptLimits).</summary>
     internal sealed record AttemptLimitReached : CheckoutFailure;
 
+    /// <summary>F-29: the payment provider cannot charge this currency or exact amount (never rounded): nothing was started or held.</summary>
+    internal sealed record PaymentNotAvailable : CheckoutFailure;
+
     /// <summary>
     /// The payment was authorized but the order will not book on it (its offer expired meanwhile, or the held amount is
     /// not the order's total). The unused hold is noted on the order's timeline; releasing it comes with the void step
@@ -239,6 +242,7 @@ internal sealed class AuthorizeCheckoutHandler(
                 OrderPaymentFailure.InvalidPaymentMethod => new CheckoutFailure.InvalidPaymentMethod(),
                 OrderPaymentFailure.PaymentInProgress => new CheckoutFailure.PaymentInProgress(),
                 OrderPaymentFailure.AttemptLimitReached => new CheckoutFailure.AttemptLimitReached(),
+                OrderPaymentFailure.PaymentNotAvailable => new CheckoutFailure.PaymentNotAvailable(),
                 _ => new CheckoutFailure.InvalidRequest(),
             });
         }

@@ -164,6 +164,13 @@ internal sealed class ScriptedProvider : IPaymentProvider
 
     public string Id => "stub";
 
+    public bool SupportsManualCapture { get; set; } = true;
+
+    /// <summary>What <see cref="CanCharge"/> answers; every amount by default.</summary>
+    public Func<Money, bool> Chargeable { get; set; } = _ => true;
+
+    public bool CanCharge(Money amount) => Chargeable(amount);
+
     public Task<Result<PaymentSnapshot, ProviderError>> AuthorizeAsync(AuthorizationDetails details, CancellationToken cancellationToken)
     {
         Authorizations++;

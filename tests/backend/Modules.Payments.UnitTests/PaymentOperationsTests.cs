@@ -233,6 +233,10 @@ public sealed class PaymentOperationsTests
 
     private static Money Xts(decimal amount) => new(amount, new CurrencyCode("XTS"));
 
+    [Fact]
+    public void Can_charge_is_the_providers_and_fails_closed_by_default() =>
+        Operations(new StubProvider()).CanCharge(_amount).ShouldBeFalse(); // the port's default (ADR 0039)
+
     private static PaymentSnapshot Snapshot(PaymentState state, decimal captured = 0m, decimal refunded = 0m) =>
         new(_reference, _providerRef, state, _amount, Xts(captured), Xts(refunded));
 

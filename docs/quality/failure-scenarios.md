@@ -6,17 +6,17 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **63 scenarios in 8 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-71) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **65 scenarios in 8 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-71) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
 | `F-0x` | Pricing and offers | F-01–F-09 (9) |
 | `F-1x` | Supplier booking | F-10–F-19 (10) |
-| `F-2x` | Payments | F-20–F-27 (8) |
+| `F-2x` | Payments | F-20–F-27, F-29 (9) |
 | `F-3x` | Duplicates, ordering, and concurrency | F-30–F-39 (10) |
 | `F-4x` | Cancellation and refunds | F-40–F-49 (10) |
 | `F-5x` | Supplier-initiated changes | F-50–F-55 (6) |
-| `F-6x` | Security and personal data | F-60–F-67 (8) |
+| `F-6x` | Security and personal data | F-60–F-67, F-69 (9) |
 | `F-7x` | Customer notices | F-70–F-71 (2) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
@@ -59,6 +59,7 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-25 | Process crash between supplier confirm and capture | On restart, the Worker completes capture from outbox/timeline state | I | Done (ADR 0021): the capture request is written to the outbox in the same save as the confirmation, and a booking interrupted before its outcome was saved is looked up after `LookupAfter` (U; I/A: CheckoutBookingTests) |
 | F-26 | Payment attempt stuck in `ManualReview` | Resolved only by a provider lookup (operator path): to what the provider holds, never what someone states; idempotent; operator and reason on the history; a payment the provider no longer finds stays in review | U, A | Done (row 4d2; U: PaymentReviewTests; row 7: the staff endpoint `POST /api/admin/v1/payments/{id}/review-resolutions` with `payments.review.resolve`, audited in the same save; A: AdminOperationsEndpointTests) |
 | F-27 | A payment hold about to lapse while neither captured nor released (e.g. stuck in review) | One `PaymentHoldExpiring` alert, `Payments:Holds:WarningBefore` before the provider's hold lifetime ends; never an automatic capture or release; the staff payment page shows when the hold lapses | U, I | **Done** (ADR 0025): `WatchExpiringHoldsJob`. A review that never showed Authorized is dated from the attempt's start (early, never late). The lifetime is a placeholder until the provider confirms it |
+| F-29 | An amount or currency the payment provider cannot charge exactly (e.g. 1.005 TND with Stripe, an unlisted currency, a fraction of the minor unit) | 422 `payment-not-available`; no attempt created, nothing held, no attempt limit used; never rounded | U, P, A | **Done** (ADR 0039, PAY-04; U: AuthorizeOrderPaymentHandlerTests.F29_an_amount_the_provider_cannot_charge_exactly_starts_no_attempt_and_counts_no_limit, AuthorizeCheckoutHandlerTests.F29_payment_not_available_authorizes_nothing; PaymentRefundTests.An_amount_the_provider_cannot_refund_exactly_is_refused_and_reported_and_nothing_is_reserved_or_sent; P: PaymentProviderContract.A_capture_or_refund_not_exact_to_the_minor_unit_is_refused_never_rounded; P: StripePaymentProviderTests minor-unit cases, MockPaymentProviderTests.Can_charge_is_exact_to_the_currency_exponent; A: CheckoutBookingTests.F29_checkout_in_an_unchargeable_currency_is_422_payment_not_available; customer-web disables pay for an unlisted currency, and after a `payment-not-available` answer so the supplier is not asked again) |
 
 ## Duplicates, ordering, and concurrency
 | ID | Scenario | Expected behaviour | Levels | Status |
@@ -109,6 +110,7 @@ Add a new scenario with the next free ID in its category's band, and update this
 | F-65 | Personal data due for purge, of an abandoned order, or under legal hold | Documents shredded after last flight + 30 days, travellers and contact anonymised after + 25 months, idempotently. An abandoned order (never booked, no payment unsettled) has its documents shredded at once and its personal data anonymised 30 days later, from an `OrderAbandoned` event consumed once. A held set is neither purged nor changed until released | U, I | Done (row 4f; U: PersonalDataTests, ExpireUnpaidOrderHandlerTests; I/A: OrderTravellerEndpointTests, including abandonment end to end) |
 | F-66 | Card testing: repeated payment attempts | Attempt limits refuse with a generic message, and the order stays AwaitingPayment. Refusals are recorded once per key, and the refusal stands even if recording fails. Reaching the threshold raises `PaymentAttemptLimitRepeated` once and lists the customer for review, with no automatic block. Per-customer write limit and per-address limit before authentication (429) | U, A | Done (row 4f; U: AuthorizeOrderPaymentHandlerTests; A: OrderTravellerEndpointTests rate limits). The checkout endpoint limit applies when checkout is exposed |
 | F-67 | A staff member approves (or rejects) their own pricing change | 403 `self-approval-not-allowed`, compared by staff id and by workforce account; a security event; nothing applied, the change stays pending | U, A | Done (ADR 0038; U: PricingChangeTests.The_requester_cannot_approve_their_own_change_by_staff_id, The_requester_cannot_approve_their_own_change_from_another_staff_id_on_the_same_account, PricingHandlerTests.Self_approval_is_refused_as_a_security_event_and_nothing_is_applied; A: PricingTests.F67_nobody_approves_their_own_change_and_nothing_is_applied; admin-web hides approve and reject on one's own proposal: pricing-rules spec) |
+| F-69 | No payment provider, a mock, or a provider that cannot authorize without capturing, composed for Production | Startup fails in both hosts (Api and Worker); a provider without manual capture is refused in every environment | U, A | **Done** (ADR 0039, PAY-05; U: PaymentProviderCompositionTests; A: PaymentOperationsHostTests.F69_api_startup_fails_in_production_without_a_payment_provider, WorkerCompositionTests.F69_worker_startup_fails_in_production_without_a_payment_provider) |
 
 ## Customer notices
 | ID | Scenario | Expected behaviour | Levels | Status |

@@ -6,7 +6,10 @@ using TravelBooking.Modules.Payments.Ports;
 
 namespace TravelBooking.Modules.Payments.UnitTests;
 
-/// <summary>Startup composition rules for the payment provider (ADR 0006): one provider, production-ready outside Development and Staging.</summary>
+/// <summary>
+/// Startup composition rules for the payment provider (ADR 0006, 0039; PAY-05, F-69): exactly one production-ready
+/// provider outside Development and Staging, and manual capture everywhere. Fails closed.
+/// </summary>
 public sealed class PaymentProviderCompositionTests
 {
     [Theory]
@@ -27,6 +30,33 @@ public sealed class PaymentProviderCompositionTests
     [Fact]
     public void Notifications_without_their_provider_are_refused() =>
         Validate("Development", [new ScriptedProvider()], [new OtherNotifications()]).Succeeded.ShouldBeFalse();
+
+    [Fact]
+    public void F69_no_provider_is_refused_outside_development_and_staging()
+    {
+        var result = Validate("Production", []);
+
+        result.Succeeded.ShouldBeFalse();
+        result.FailureMessage.ShouldNotBeNull().ShouldContain("No payment provider is composed; exactly one production-ready provider is required in Production");
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    public void No_provider_is_allowed_in_development_and_staging(string environment) =>
+        Validate(environment, []).Succeeded.ShouldBeTrue();
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void F69_a_provider_without_manual_capture_is_refused_in_every_environment(string environment)
+    {
+        var result = Validate(environment, [new ReadyProvider { SupportsManualCapture = false }]);
+
+        result.Succeeded.ShouldBeFalse();
+        result.FailureMessage.ShouldNotBeNull().ShouldContain("Payment provider 'ready' cannot authorize without capturing; flights are charged on ticket issue (ADR 0036, 0039)");
+    }
 
     [Theory]
     [InlineData(59, false)]
@@ -49,6 +79,8 @@ public sealed class PaymentProviderCompositionTests
         public string Id => "ready";
 
         public bool IsProductionReady => true;
+
+        public bool SupportsManualCapture { get; init; } = true;
 
         public TimeSpan MinimumNotFoundWindow => TimeSpan.FromHours(1);
 

@@ -144,6 +144,8 @@ internal static class OrderEndpoints
         // Q10: a generic message, never that a limit exists.
         CheckoutFailure.AttemptLimitReached => Problem(StatusCodes.Status422UnprocessableEntity, "payment-not-accepted",
             "We could not take this payment. Please try again later or contact support."),
+        CheckoutFailure.PaymentNotAvailable => Problem(StatusCodes.Status422UnprocessableEntity, "payment-not-available",
+            "We cannot take payment in this currency yet. You have not been charged."),
         _ => Problem(StatusCodes.Status503ServiceUnavailable, "try-again", "We could not complete this right now. You have not been charged. Please try again."),
     };
 

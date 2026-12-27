@@ -67,6 +67,9 @@ internal abstract record PaymentOutcome
 /// </summary>
 internal sealed partial class PaymentOperations(IPaymentProvider provider, TimeProvider timeProvider, ILogger<PaymentOperations> logger)
 {
+    /// <summary>Whether the provider can charge exactly this amount (ADR 0039): asked before any attempt starts.</summary>
+    public bool CanCharge(Money amount) => provider.CanCharge(amount);
+
     public Task<PaymentOutcome> AuthorizeAsync(AuthorizationDetails details, CancellationToken cancellationToken) =>
         Write(details.Reference, "authorize", () => provider.AuthorizeAsync(details, cancellationToken), payment =>
             Matches(payment, details.Reference) && payment.Amount == details.Amount ? FromState(payment) : null,

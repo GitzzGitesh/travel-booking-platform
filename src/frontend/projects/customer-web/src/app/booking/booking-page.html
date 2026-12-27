@@ -395,6 +395,12 @@
                       Accept {{ formatMoney(change.next) }}
                     </button>
                   </div>
+                } @else if (currencyUnavailable()) {
+                  <p class="alert alert-info" role="status">
+                    Payment in {{ price()?.currency }} is not available yet. Nothing has been
+                    charged.
+                  </p>
+                  <button type="submit" class="btn btn-primary" disabled>Pay</button>
                 } @else if (price(); as price) {
                   <button
                     type="submit"

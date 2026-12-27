@@ -39,6 +39,18 @@ public interface IPaymentProvider
     PaymentEntry Entry => PaymentEntry.Unavailable;
 
     /// <summary>
+    /// Whether this provider can hold an amount and capture it later (manual capture). Flights are charged on ticket issue
+    /// (ADR 0036), so startup refuses a provider that cannot, in every environment (ADR 0039). Default: no (fail closed).
+    /// </summary>
+    bool SupportsManualCapture => false;
+
+    /// <summary>
+    /// Whether this provider can charge exactly this amount in this currency: never by rounding it (ADR 0010, 0039). The
+    /// adapter owns its provider's rules. Checkout asks before any attempt starts. Default: no (fail closed).
+    /// </summary>
+    bool CanCharge(Money amount) => false;
+
+    /// <summary>
     /// Holds the amount (manual capture). The payment comes back Authorized, RequiresAction (a customer challenge), or
     /// Declined. A declined reference is final: another attempt uses a new reference.
     /// </summary>

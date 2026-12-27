@@ -358,6 +358,18 @@ public sealed class AuthorizeCheckoutHandlerTests
         _payments.Requests.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task F29_payment_not_available_authorizes_nothing()
+    {
+        _payments.Failure = OrderPaymentFailure.PaymentNotAvailable;
+
+        (await Handle()).Error.ShouldBeOfType<CheckoutFailure.PaymentNotAvailable>();
+
+        _order.Status.ShouldBe(OrderStatus.AwaitingPayment);
+        _order.PaymentAuthorizationId.ShouldBeNull();
+        _bookings.Booked.ShouldBeEmpty();
+    }
+
     private Task<Result<CheckoutResult, CheckoutFailure>> Handle(string customer = "cust-1", string key = "pay-1") =>
         new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
             .HandleAsync(new AuthorizeCheckout(_order.Id, customer, key, "pm_test", "trace-1"), TestContext.Current.CancellationToken);

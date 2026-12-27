@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using TravelBooking.Integrations.Payments.Mock.Persistence;
 using TravelBooking.Modules.Payments.Ports;
 using TravelBooking.Worker;
@@ -38,7 +39,7 @@ public sealed class WorkerCompositionTests
     }
 
     // ADR 0032: in Production the Worker composes neither the mock payment provider nor its state, and never falls back to
-    // it: with no production-ready provider configured, it has no payment provider at all (payment work fails at first use).
+    // it: with no production-ready provider configured, it has no payment provider at all, and refuses to start (F-69).
     [Fact]
     public void The_production_worker_composes_neither_the_mock_payment_provider_nor_its_state()
     {
@@ -47,6 +48,17 @@ public sealed class WorkerCompositionTests
         host.Services.GetServices<IPaymentProvider>().ShouldBeEmpty();
         host.Services.GetService<DbContextOptions<MockPaymentsDbContext>>().ShouldBeNull();
         host.Services.GetService<MockPaymentsDbContext>().ShouldBeNull();
+    }
+
+    // PAY-05 (ADR 0039): the startup validation (ValidateOnStart) refuses a Production Worker without a payment provider.
+    [Fact]
+    public void F69_worker_startup_fails_in_production_without_a_payment_provider()
+    {
+        using var host = Worker(Environments.Production);
+
+        var exception = Should.Throw<Exception>(() => host.Services.GetRequiredService<IStartupValidator>().Validate());
+
+        exception.ToString().ShouldContain("No payment provider is composed; exactly one production-ready provider is required in Production");
     }
 
     private static IHost Worker(string environment)

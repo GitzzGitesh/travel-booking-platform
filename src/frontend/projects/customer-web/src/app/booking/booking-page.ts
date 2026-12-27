@@ -232,6 +232,20 @@ export class BookingPage {
   protected readonly price = computed(
     () => this.confirmedPrice() ?? this.item()?.agreedPrice ?? null,
   );
+  /** The order currency's minor-unit digits, or undefined when the payment provider cannot charge it (PAY-04). */
+  protected readonly currencyDigits = computed(() => {
+    const currency = this.price()?.currency;
+    return this.entry()?.currencies.find((c) => c.code === currency)?.minorUnitDigits;
+  });
+  /** The price the server refused to charge exactly (payment-not-available, F-29): it is never sent again. */
+  private readonly refusedPrice = signal<MoneyResponse | null>(null);
+  /** A price in a currency the provider cannot charge: no payment is offered (the server refuses it too, F-29). */
+  protected readonly currencyUnavailable = computed(
+    () =>
+      !!this.entry() &&
+      !!this.price() &&
+      (this.currencyDigits() === undefined || this.refusedPrice() === this.price()),
+  );
   /**
    * The price line by line, as the server states it: the order's own breakdown, or, once a new price is confirmed or
    * accepted, that price's service fee and total (its fare line would need arithmetic here, so it is left out).
@@ -423,8 +437,8 @@ export class BookingPage {
       this.paymentMethod.markAsTouched();
       return;
     }
-    if (this.priceChange()) {
-      return; // the new price is accepted first
+    if (this.priceChange() || this.currencyUnavailable()) {
+      return; // the new price is accepted first; an unchargeable currency is never sent
     }
     if (!card) {
       const key = this.attemptKey(); // before any await: a double click sends one attempt
@@ -477,14 +491,22 @@ export class BookingPage {
     const entry = this.entry();
     const price = this.price();
     const container = this.cardElement()?.nativeElement;
-    if (entry?.mode !== 'Card' || !entry.publishableKey || !price || !container || this.cardMount) {
+    const digits = this.currencyDigits();
+    if (
+      entry?.mode !== 'Card' ||
+      !entry.publishableKey ||
+      !price ||
+      digits === undefined ||
+      !container ||
+      this.cardMount
+    ) {
       return;
     }
     try {
       this.stripe ??= await this.stripeJs(entry.publishableKey);
       this.elements = this.stripe.elements({
         mode: 'payment',
-        amount: minorUnits(price.amount),
+        amount: minorUnits(price.amount, digits),
         currency: price.currency.toLowerCase(),
         captureMethod: 'manual',
         paymentMethodTypes: ['card'], // like the PaymentIntent: cards only (manual capture), never a wallet the server refuses
@@ -515,10 +537,13 @@ export class BookingPage {
       this.confirmedPrice.set(confirmed.totalPrice);
       this.confirmedFee.set(confirmed.serviceFee);
       this.priceChange.set(null);
-      this.elements?.update({
-        amount: minorUnits(confirmed.totalPrice.amount),
-        currency: confirmed.totalPrice.currency.toLowerCase(),
-      });
+      const digits = this.currencyDigits();
+      if (digits !== undefined) {
+        this.elements?.update({
+          amount: minorUnits(confirmed.totalPrice.amount, digits),
+          currency: confirmed.totalPrice.currency.toLowerCase(),
+        });
+      }
       this.message.set({
         tone: 'info',
         text: `New price accepted: ${formatMoney(confirmed.totalPrice)}. You can pay now.`,
@@ -718,6 +743,13 @@ export class BookingPage {
       case 'invalid-payment-method':
         this.endAttempt();
         return problem.title ?? 'This payment method cannot be used.';
+      case 'payment-not-available':
+        // The provider cannot charge this exact amount: Pay is withdrawn, so nothing (no revalidation) is sent again.
+        this.endAttempt();
+        this.refusedPrice.set(this.price());
+        return (
+          problem.title ?? 'We cannot take payment in this currency yet. You have not been charged.'
+        );
       case 'idempotency-conflict':
         this.endAttempt();
         return 'This payment changed while it was being sent. Please pay again.';

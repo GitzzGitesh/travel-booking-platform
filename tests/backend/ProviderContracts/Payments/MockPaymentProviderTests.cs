@@ -129,6 +129,27 @@ public sealed class MockPaymentProviderTests : PaymentProviderContract
         Should.Throw<OptionsValidationException>(() => Create(nameof(MockPaymentScenario.Success), "Staging"))
             .Message.ShouldContain("InProcess is for Development only");
 
+    // PAY-04 (F-29): exact to the currency's ISO exponent, never rounded; listed currencies only.
+    [Theory]
+    [InlineData("0.001", "TND", true)]
+    [InlineData("0.0005", "TND", false)]
+    [InlineData("1", "JPY", true)]
+    [InlineData("0.5", "JPY", false)]
+    [InlineData("270.00", "XTS", true)]
+    [InlineData("270.005", "USD", false)]
+    [InlineData("0", "TND", false)]
+    [InlineData("100.00", "CHF", false)] // not listed
+    public void Can_charge_is_exact_to_the_currency_exponent(string amount, string currency, bool chargeable) =>
+        Provider.CanCharge(new TravelBooking.BuildingBlocks.Money(decimal.Parse(amount, System.Globalization.CultureInfo.InvariantCulture), new TravelBooking.BuildingBlocks.CurrencyCode(currency)))
+            .ShouldBe(chargeable);
+
+    [Fact]
+    public void The_mock_holds_then_captures_and_lists_its_currencies()
+    {
+        Provider.SupportsManualCapture.ShouldBeTrue();
+        Provider.Entry.Currencies.Select(c => c.Value).ShouldBe(["EUR", "GBP", "JPY", "TND", "USD", "XTS"]);
+    }
+
     private static IPaymentProvider Create(string scenario, string environment = "Development")
     {
         var configuration = new ConfigurationBuilder()

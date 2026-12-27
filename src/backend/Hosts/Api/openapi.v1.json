@@ -3095,11 +3095,28 @@
           "Infant"
         ]
       },
+      "PaymentCurrencyResponse": {
+        "required": [
+          "code",
+          "minorUnitDigits"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "minorUnitDigits": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PaymentEntryResponse": {
         "required": [
           "mode",
           "testMethods",
-          "publishableKey"
+          "publishableKey",
+          "currencies"
         ],
         "type": "object",
         "properties": {
@@ -3117,6 +3134,12 @@
               "null",
               "string"
             ]
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaymentCurrencyResponse"
+            }
           }
         }
       },

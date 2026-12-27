@@ -355,6 +355,21 @@ public sealed class AuthorizeOrderPaymentHandlerTests
         nextDay.IsSuccess.ShouldBeTrue();
     }
 
+    [Fact]
+    public async Task F29_an_amount_the_provider_cannot_charge_exactly_starts_no_attempt_and_counts_no_limit()
+    {
+        _provider.OnAuthorize = details => Snapshot(details.Reference, PaymentState.Declined);
+        var handler = Handler(new PaymentAttemptLimits { MaxAttemptsPerOrder = 1 });
+        await handler.AuthorizeAsync(Request("key-1"), Ct); // the order's only allowed attempt, declined
+        _provider.Chargeable = _ => false;
+
+        var refused = await handler.AuthorizeAsync(Request("key-2"), Ct);
+
+        // Refused before the limits are even counted: no attempt, no provider call, no limit trip.
+        refused.Error.ShouldBe(OrderPaymentFailure.PaymentNotAvailable);
+        (_provider.Authorizations, _store.Attempts.Count, _store.Trips.Count).ShouldBe((1, 1, 0));
+    }
+
     private AuthorizeOrderPaymentHandler Handler(PaymentAttemptLimits? limits = null, ILogger<AuthorizeOrderPaymentHandler>? logger = null) => new(
         _store,
         new PaymentOperations(_provider, _clock, NullLogger<PaymentOperations>.Instance),

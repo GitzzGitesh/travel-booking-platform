@@ -205,6 +205,20 @@ public abstract class PaymentProviderContract
     }
 
     [Fact]
+    public async Task A_capture_or_refund_not_exact_to_the_minor_unit_is_refused_never_rounded()
+    {
+        var authorized = await Authorized(270m);
+        var captured = await Captured(270m);
+
+        (await Provider.CaptureAsync(Capture(authorized, Amount(100.005m)), Ct)).Error.Kind.ShouldBe(ProviderErrorKind.InvalidRequest); // F-29
+        (await Provider.RefundAsync(new RefundDetails(captured.Reference, captured.Payment, NewKey("refund"), Amount(10.005m)), Ct))
+            .Error.Kind.ShouldBe(ProviderErrorKind.InvalidRequest);
+        var lookup = (await Provider.RetrieveAsync(captured.Reference, captured.Payment, Ct)).Value.Payment!;
+        lookup.Refunded.Amount.ShouldBe(0m);
+        (await Provider.RetrieveAsync(authorized.Reference, authorized.Payment, Ct)).Value.Payment!.State.ShouldBe(PaymentState.Authorized);
+    }
+
+    [Fact]
     public async Task Parallel_refunds_with_one_key_refund_once()
     {
         var payment = await Captured(270m);

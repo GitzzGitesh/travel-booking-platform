@@ -3,11 +3,14 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Background;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Providers;
 using TravelBooking.Integrations.Flights.Mock;
 using TravelBooking.Integrations.Payments.Mock;
 using TravelBooking.Modules.Notifications.Application;
@@ -21,6 +24,7 @@ using TravelBooking.Modules.Orders.Infrastructure;
 using TravelBooking.Modules.Payments.Application;
 using TravelBooking.Modules.Payments.Domain;
 using TravelBooking.Modules.Payments.Infrastructure;
+using TravelBooking.Modules.Payments.Ports;
 
 namespace TravelBooking.Api.IntegrationTests;
 
@@ -1300,6 +1304,50 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         (body.GetProperty("outcome").GetString(), body.GetProperty("payment").GetString()).ShouldBe(("Declined", "Declined"));
         body.ToString().ShouldNotContain("insufficient", Case.Insensitive);
         (await Read(paid)).GetProperty("outcome").GetString().ShouldBe("Booked");
+    }
+
+    // F-29 (PAY-04): a provider that cannot charge the order's currency exactly is refused before any attempt starts:
+    // 422, nothing held, nothing counted, never rounded.
+    [Fact]
+    public async Task F29_checkout_in_an_unchargeable_currency_is_422_payment_not_available()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token);
+        using var host = api.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IPaymentProvider>();
+            services.AddSingleton<IPaymentProvider, NoCurrencyProvider>();
+        }));
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/orders/{order}/checkout") { Content = JsonContent.Create(new { paymentMethodToken = MockPaymentMethods.Approved }) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("Idempotency-Key", NewKey());
+
+        using var checkout = await client.SendAsync(request, Ct);
+
+        (await Problem(checkout)).ShouldBe((HttpStatusCode.UnprocessableEntity, "payment-not-available"));
+        (await CountPayments(order)).ShouldBe(0);
+        (await LoadOrder(order)).Status.ShouldBe(OrderStatus.AwaitingPayment);
+    }
+
+    /// <summary>The mock's id, holds and captures, but charges no currency (the port's CanCharge default): any write fails the test.</summary>
+    private sealed class NoCurrencyProvider : IPaymentProvider
+    {
+        public string Id => MockPaymentProvider.ProviderId; // stands in for the mock, whose notifications stay composed
+
+        public bool SupportsManualCapture => true;
+
+        public Task<Result<PaymentSnapshot, ProviderError>> AuthorizeAsync(AuthorizationDetails details, CancellationToken cancellationToken) => throw new InvalidOperationException("Never authorized.");
+
+        public Task<Result<PaymentSnapshot, ProviderError>> CaptureAsync(CaptureDetails details, CancellationToken cancellationToken) => throw new InvalidOperationException("Never captured.");
+
+        public Task<Result<PaymentSnapshot, ProviderError>> VoidAsync(VoidDetails details, CancellationToken cancellationToken) => throw new InvalidOperationException("Never voided.");
+
+        public Task<Result<PaymentRefund, ProviderError>> RefundAsync(RefundDetails details, CancellationToken cancellationToken) => throw new InvalidOperationException("Never refunded.");
+
+        public Task<Result<PaymentLookup, ProviderError>> RetrieveAsync(PaymentReference reference, CancellationToken cancellationToken) => throw new InvalidOperationException("Never looked up.");
+
+        public Task<Result<RefundLookup, ProviderError>> RetrieveRefundAsync(PaymentReference reference, OperationKey key, CancellationToken cancellationToken) => throw new InvalidOperationException("Never looked up.");
     }
 
     // ---------- Helpers ----------

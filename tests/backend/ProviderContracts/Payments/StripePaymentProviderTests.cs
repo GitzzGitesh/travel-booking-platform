@@ -183,6 +183,82 @@ public sealed class StripePaymentProviderTests
         handler.Requests.ShouldBeEmpty();
     }
 
+    // ---------- Minor units (PAY-04, ADR 0010, 0039) ----------
+
+    [Theory]
+    [InlineData("1.005", "TND")]
+    [InlineData("0.001", "TND")]
+    [InlineData("12.345", "KWD")]
+    [InlineData("1.0001", "TND")] // beyond the exponent
+    public void F29_three_decimal_amounts_not_a_multiple_of_ten_thousandths_are_refused_never_rounded(string amount, string currency) =>
+        StripeAmounts.ToMinor(Money(amount, currency)).ShouldBeNull();
+
+    [Theory]
+    [InlineData("1.230", "TND", 1230L)]
+    [InlineData("1.23", "TND", 1230L)]
+    [InlineData("0.010", "TND", 10L)]
+    [InlineData("99999.990", "BHD", 99999990L)]
+    [InlineData("450.5", "JOD", 450500L)]
+    public void Three_decimal_amounts_convert_to_thousandths_exactly(string amount, string currency, long minor) =>
+        StripeAmounts.ToMinor(Money(amount, currency)).ShouldBe(minor);
+
+    [Theory]
+    [InlineData("270.00", 27000L)]
+    [InlineData("0.01", 1L)]
+    [InlineData("270.0000", 27000L)] // the decimal(19,4) scale, zeros only
+    [InlineData("999999.99", 99999999L)]
+    [InlineData("270.005", null)] // a fraction of a cent: never rounded
+    [InlineData("0.001", null)]
+    [InlineData("0", null)]
+    [InlineData("-1", null)]
+    [InlineData("1000000.00", null)] // beyond Stripe's 8 digits
+    public void Two_decimal_conversion_is_exact_and_sub_cent_is_refused(string amount, long? minor) =>
+        StripeAmounts.ToMinor(Money(amount, "USD")).ShouldBe(minor);
+
+    [Theory]
+    [InlineData("100", "ISK")] // Stripe special case
+    [InlineData("100.00", "HUF")] // Stripe special case
+    [InlineData("100", "JPY")] // zero-decimal: not verified for this adapter yet
+    [InlineData("100.00", "TWD")]
+    [InlineData("100", "UGX")]
+    [InlineData("100.00", "CHF")] // not a listed currency
+    public void Unlisted_or_stripe_special_currencies_are_refused(string amount, string currency) =>
+        StripeAmounts.ToMinor(Money(amount, currency)).ShouldBeNull();
+
+    [Theory]
+    [InlineData(27000L, "USD", "270")]
+    [InlineData(1230L, "TND", "1.23")]
+    [InlineData(10L, "KWD", "0.01")]
+    [InlineData(5L, "JPY", "5")]
+    public void From_minor_units_uses_the_currency_exponent(long minor, string currency, string amount) =>
+        StripeAmounts.FromMinor(minor, new CurrencyCode(currency)).ShouldBe(Money(amount, currency));
+
+    [Theory]
+    [InlineData("270.00", "USD", true)]
+    [InlineData("270.005", "USD", false)]
+    [InlineData("270.00", "GBP", false)] // not configured for this account
+    [InlineData("270.00", "EUR", true)]
+    public async Task Can_charge_matches_authorize(string amount, string currency, bool chargeable)
+    {
+        var handler = new FakeHandler().Respond(HttpStatusCode.OK, Intent("requires_capture", charge: Charge("succeeded", captured: false)));
+        var stripe = Stripe(handler);
+        var money = Money(amount, currency);
+
+        var authorized = await stripe.AuthorizeAsync(new AuthorizationDetails(_reference, money, new PaymentMethodToken("ctoken_1abc")), Ct);
+
+        stripe.CanCharge(money).ShouldBe(chargeable);
+        (authorized.IsSuccess || authorized.Error.Kind != ProviderErrorKind.InvalidRequest).ShouldBe(chargeable);
+    }
+
+    [Fact]
+    public void Stripe_holds_then_captures_and_declares_its_configured_currencies()
+    {
+        var stripe = Stripe(new FakeHandler());
+
+        stripe.SupportsManualCapture.ShouldBeTrue();
+        stripe.Entry.Currencies.Select(c => c.Value).ShouldBe(["USD", "EUR"]);
+    }
+
     // ---------- Capture, void, refund ----------
 
     [Fact]
@@ -413,6 +489,8 @@ public sealed class StripePaymentProviderTests
         _ = provider.GetRequiredService<IOptions<StripeOptions>>().Value; // startup validation (ValidateOnStart runs in a host)
         return provider;
     }
+
+    private static Money Money(string amount, string currency) => new(decimal.Parse(amount, CultureInfo.InvariantCulture), new CurrencyCode(currency));
 
     private static AuthorizationDetails Authorization() => new(_reference, _usd270, new PaymentMethodToken("ctoken_1abc"));
 

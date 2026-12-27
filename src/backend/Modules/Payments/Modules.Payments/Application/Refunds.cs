@@ -13,9 +13,11 @@ namespace TravelBooking.Modules.Payments.Application;
 /// <summary>
 /// Records Orders' approved refund (ADR 0027; inbox: once per event, and once per refund id). It is checked against what
 /// can still be refunded (captured, less the refunds that have not failed): a refund that would exceed it, or for a
-/// payment that was not captured, is recorded as failed and reported, never sent. It never calls the provider itself.
+/// payment that was not captured, or an amount the provider cannot refund exactly (F-29, ADR 0039: never rounded), is recorded
+/// as failed and reported, never sent. It never calls the provider itself.
 /// </summary>
-internal sealed partial class OrderRefundRequestedHandler(IPaymentAttemptStore store, TimeProvider timeProvider, ILogger<OrderRefundRequestedHandler> logger)
+internal sealed partial class OrderRefundRequestedHandler(
+    IPaymentAttemptStore store, PaymentOperations operations, TimeProvider timeProvider, ILogger<OrderRefundRequestedHandler> logger)
     : IIntegrationEventHandler<OrderRefundRequested>
 {
     public const string Name = "payments.order-refund-requested";
@@ -67,6 +69,11 @@ internal sealed partial class OrderRefundRequestedHandler(IPaymentAttemptStore s
         if (request.Amount.Currency != captured.Currency || request.Amount.Amount <= 0)
         {
             return "the amount is not in the captured currency, or not positive";
+        }
+
+        if (!operations.CanCharge(request.Amount))
+        {
+            return "the payment provider cannot refund this exact amount (F-29, Q21)";
         }
 
         return attempt.ReserveRefund(request.Amount, request.RefundId, new PaymentChange(now, "system:orders", request.CorrelationId))
