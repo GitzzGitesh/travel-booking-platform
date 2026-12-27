@@ -71,11 +71,22 @@ public sealed class CustomerCancellationQuoteTests
         _flights.NextQuote = new FlightCancellationQuoteResult(FlightCancellationQuoteOutcome.Unavailable);
 
         (await Quote()).Outcome.ShouldBe(CustomerQuoteOutcome.Unavailable);
+    }
 
-        // The charge still being taken cannot be estimated either.
+    [Fact]
+    public async Task A_charge_still_being_taken_is_known_after_cancellation_not_unavailable()
+    {
+        // Between booking and ticket issue the payment is held, not captured (ADR 0036): an ordinary state, not an outage.
+        Charged();
         _payments.Balance = null;
         _payments.Live = new LiveOrderPayment(_paymentId, OrderPaymentStatus.Authorized, false);
-        (await Quote()).Outcome.ShouldBe(CustomerQuoteOutcome.Unavailable);
+
+        var (outcome, quote) = await Quote();
+
+        outcome.ShouldBe(CustomerQuoteOutcome.Quoted);
+        var item = quote!.Items.ShouldHaveSingleItem();
+        (item.Basis, item.Refund).ShouldBe((CustomerQuoteBasis.KnownAfterCancellation, null));
+        quote.TotalRefund.ShouldBeNull();
     }
 
     [Fact]

@@ -69,8 +69,10 @@ internal sealed class CustomerCancellationQuoteQuery(IOrderStore store, RefundQu
             items.Add(outcome switch
             {
                 RefundQuoteOutcome.Quoted => From(quote!),
-                RefundQuoteOutcome.ExceedsRefundable => new(item.Id, item.Product.ToString(), CustomerQuoteBasis.KnownAfterCancellation, item.AgreedPrice, null, null, false),
-                _ => new(item.Id, item.Product.ToString(), CustomerQuoteBasis.Unavailable, item.AgreedPrice, null, null, false), // Unavailable, CaptureInProgress
+                // Too much held elsewhere, or the charge still being taken before ticket issue (ADR 0036): an ordinary state, not an outage.
+                RefundQuoteOutcome.ExceedsRefundable or RefundQuoteOutcome.CaptureInProgress =>
+                    new(item.Id, item.Product.ToString(), CustomerQuoteBasis.KnownAfterCancellation, item.AgreedPrice, null, null, false),
+                _ => new(item.Id, item.Product.ToString(), CustomerQuoteBasis.Unavailable, item.AgreedPrice, null, null, false), // the supplier cannot quote now
             });
         }
 
