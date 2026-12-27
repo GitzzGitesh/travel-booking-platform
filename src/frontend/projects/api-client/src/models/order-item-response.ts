@@ -20,6 +20,7 @@ export interface OrderItemResponse {
   product: string;
   selectedOfferId: string;
   status: string;
+  ticketNumbers?: Array<string>;
   ticketing: (string | null);
   travellers: (null | TravellersNeededResponse);
 }

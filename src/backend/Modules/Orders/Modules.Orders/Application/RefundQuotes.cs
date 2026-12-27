@@ -90,6 +90,11 @@ internal sealed class RefundQuoteQuery(
         if (item.Product is OrderProduct.Hotel)
         {
             var byTerms = item.CancellationTerms?.RefundOf(item.TermsRefundBase(refundServiceFee), now);
+            if (byTerms > available)
+            {
+                return (RefundQuoteOutcome.ExceedsRefundable, null); // opening the case would refuse the terms' refund too
+            }
+
             return (RefundQuoteOutcome.Quoted, new RefundQuote(item.Id, item.Product.ToString(), null, item.AgreedPrice, null, fee,
                 byTerms is { } terms ? new Money(terms, currency) : null, false, true,
                 byTerms is null ? "No terms were recorded for this booking: the supplier's refund decides" : "By the rate's agreed terms, as of now; never less than the supplier returns",

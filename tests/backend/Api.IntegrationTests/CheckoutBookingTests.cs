@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -1043,6 +1044,117 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         var payment = await PaymentOf(order);
         (payment.Status, payment.CaptureRequestedAt).ShouldBe((PaymentAttemptStatus.Voided, null));
         (await CountOutbox(order, "OrderBookingSettled")).ShouldBe(0); // told it was cancelled, never that nothing was booked
+    }
+
+    // ---------- The customer's trip: tickets, refunds and the cancellation quote (CUS-16, CUS-18, CUS-19) ----------
+
+    [Fact]
+    public async Task Order_shows_ticket_numbers_after_ticketing_and_the_confirmation_lists_them()
+    {
+        var token = Token();
+        var (order, _) = await CapturedOrder(customer: token);
+        await Run("orders.outbox");
+        await Run(SendNotificationsJob.Name);
+
+        var tickets = (await LoadOrder(order)).Items[0].IssuedTicketNumbers;
+        tickets.ShouldNotBeEmpty();
+        using var page = await Send(HttpMethod.Get, $"/api/v1/orders/{order}", token);
+        var body = await Read(page);
+        body.GetProperty("items")[0].GetProperty("ticketNumbers").EnumerateArray().Select(t => t.GetString()).ShouldBe(tickets);
+        body.GetProperty("refunds").GetArrayLength().ShouldBe(0);
+        var email = EmailsAbout(order).ShouldHaveSingleItem();
+        email.TextBody.ShouldContain($"E-ticket numbers: {string.Join(", ", tickets)}");
+        email.TextBody.ShouldContain("Flight: ");
+        email.TextBody.ShouldContain(" LHR to JFK, ");
+        (await NoticeFor(order)).TemplateVersion.ShouldBe(NoticeTemplates.Version);
+    }
+
+    [Fact]
+    public async Task F68_order_refunds_show_customer_status_only()
+    {
+        var token = Token();
+        var (order, price) = await CapturedOrder(customer: token);
+        var item = (await LoadOrder(order)).Items[0].Id;
+        using var opened = await Send(HttpMethod.Post, $"/api/admin/v1/orders/{order}/refund-cases", Staff(TestStaffTokens.Operations),
+            new { kind = "Cancellation", itemIds = new[] { item }, reason = "TICKET-681" }, NewKey());
+        var caseId = (await Read(opened)).GetProperty("caseId").GetGuid();
+
+        using var before = await Send(HttpMethod.Get, $"/api/v1/orders/{order}", token);
+        var pending = (await Read(before)).GetProperty("refunds").EnumerateArray().Single();
+        (pending.GetProperty("refundId").GetGuid(), pending.GetProperty("status").GetString(), pending.GetProperty("amount").ValueKind)
+            .ShouldBe((caseId, "Processing", JsonValueKind.Null)); // no amount before a second person approves it
+        pending.GetProperty("itemIds").EnumerateArray().Single().GetGuid().ShouldBe(item);
+
+        using var approved = await Send(HttpMethod.Post, $"/api/admin/v1/refund-cases/{caseId}/decision", Staff(TestStaffTokens.Finance), new { approve = true, reason = "TICKET-681 checked" });
+        approved.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var after = await Send(HttpMethod.Get, $"/api/v1/orders/{order}", token);
+        var text = await after.Content.ReadAsStringAsync(Ct);
+        var body = JsonDocument.Parse(text).RootElement;
+        var refund = body.GetProperty("refunds").EnumerateArray().Single();
+        (refund.GetProperty("status").GetString(), decimal.Parse(refund.GetProperty("amount").GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture))
+            .ShouldBe(("Processing", price.Amount));
+        body.GetProperty("items")[0].GetProperty("ticketNumbers").GetArrayLength().ShouldBe(0); // cancelled: no tickets to travel on
+        text.ShouldNotContain("TICKET-681"); // never the staff reasons
+        text.ShouldNotContain("decisionReason");
+        text.ShouldNotContain("requestedBy");
+    }
+
+    [Fact]
+    public async Task F41_customer_quote_for_a_ticketed_flight_matches_the_staff_quote_less_internal_fields()
+    {
+        var token = Token();
+        var (order, _) = await CapturedOrder(customer: token);
+        var item = (await LoadOrder(order)).Items[0].Id;
+        api.Clock.Advance(TimeSpan.FromDays(1)); // past the issue day: refunded less the mock's penalty
+
+        using var staff = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-quote?itemId={item}", Staff(TestStaffTokens.Operations));
+        using var customer = await Send(HttpMethod.Get, $"/api/v1/orders/{order}/cancellation-quote", token);
+
+        customer.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var text = await customer.Content.ReadAsStringAsync(Ct);
+        var quote = JsonDocument.Parse(text).RootElement;
+        var quoted = quote.GetProperty("items").EnumerateArray().Single();
+        static decimal Amount(JsonElement amount) => decimal.Parse(amount.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+        var staffRefund = Amount((await Read(staff)).GetProperty("refund"));
+        (quoted.GetProperty("itemId").GetGuid(), quoted.GetProperty("basis").GetString(), Amount(quoted.GetProperty("refund")))
+            .ShouldBe((item, "SupplierQuote", staffRefund));
+        Amount(quote.GetProperty("totalRefund")).ShouldBe(staffRefund);
+        text.ShouldNotContain("supplierRefund");
+        text.ShouldNotContain("TicketsRefunded"); // the supplier's kind
+        text.ShouldNotContain("neverCharged");
+        (await LoadOrder(order)).Items[0].Status.ShouldBe(OrderItemStatus.Fulfilled); // a quote changes nothing
+    }
+
+    [Fact]
+    public async Task F60_quote_and_order_refunds_of_another_customer_are_404_and_an_unpaid_order_is_not_cancellable()
+    {
+        var owner = Token();
+        var (order, _) = await CapturedOrder(customer: owner);
+        var unpaid = await ReadyOrder(owner);
+        var other = Token();
+
+        using var quote = await Send(HttpMethod.Get, $"/api/v1/orders/{order}/cancellation-quote", other);
+        using var page = await Send(HttpMethod.Get, $"/api/v1/orders/{order}", other);
+        using var notCancellable = await Send(HttpMethod.Get, $"/api/v1/orders/{unpaid}/cancellation-quote", owner);
+
+        (await Problem(quote)).ShouldBe((HttpStatusCode.NotFound, "order-not-found"));
+        page.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await Problem(notCancellable)).ShouldBe((HttpStatusCode.Conflict, "not-cancellable"));
+    }
+
+    [Fact]
+    public async Task Quote_supplier_unavailable_is_503()
+    {
+        var token = Token();
+        var (order, _) = await CapturedOrder(customer: token);
+        using var host = api.WithWebHostBuilder(b => b.UseSetting("Integrations:Flights:Mock:Scenario", "Unavailable"));
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/orders/{order}/cancellation-quote");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var response = await client.SendAsync(request, Ct);
+
+        (await Problem(response)).ShouldBe((HttpStatusCode.ServiceUnavailable, "try-again"));
     }
 
     private async Task<(Guid Order, Money Price)> CapturedOrder(string paymentMethod = MockPaymentMethods.Approved, string? customer = null, string surname = "Lovelace")

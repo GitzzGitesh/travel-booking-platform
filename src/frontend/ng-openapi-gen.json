@@ -4,5 +4,6 @@
   "output": "projects/api-client/src",
   "indexFile": true,
   "removeStaleFiles": true,
+  "ignoreUnusedModels": false,
   "silent": true
 }

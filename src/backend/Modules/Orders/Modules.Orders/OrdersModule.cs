@@ -63,6 +63,7 @@ public static class OrdersModule
         services.AddScoped<CancellationRequestHandler>();
         services.AddScoped<RefundCaseHandler>();
         services.AddScoped<RefundQuoteQuery>(); // ADR 0037
+        services.AddScoped<CustomerCancellationQuoteQuery>(); // CUS-18: the customer's estimate, through the same quote
         services.AddOptions<RefundOptions>()
             .Bind(configuration.GetSection(RefundOptions.SectionName))
             .Validate(o => o.IsValid(), "Refunds: fees must not be negative, and ExecutionTargetDays must be positive.")
@@ -107,6 +108,15 @@ public static class OrdersModule
             .WithName("ListMyOrders")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
+        // CUS-18: an indicative estimate before asking to cancel; a flight's is a (paid) supplier read.
+        group.MapGet("/{orderId:guid}/cancellation-quote", OrderEndpoints.Quote)
+            .WithName("GetCancellationQuote")
+            .RequireRateLimiting(RateLimitPolicies.SupplierCalls)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapPost("/{orderId:guid}/cancellation-requests", CancellationRequestEndpoints.Request)
             .WithName("RequestCancellation")
             .ProducesProblem(StatusCodes.Status400BadRequest)

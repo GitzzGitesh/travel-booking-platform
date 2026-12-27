@@ -818,3 +818,18 @@ app-search-hero .search.pass .submit-row .btn {
     min-width: 0;
   }
 }
+
+/* Print (the itinerary, CUS-16): the page content only, without the site's header, footer and on-screen controls. */
+@media print {
+  .skip-link,
+  .site-header,
+  app-site-footer,
+  .no-print {
+    display: none !important;
+  }
+
+  .card {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+}

@@ -1205,6 +1205,13 @@ internal sealed class OrderItem
     /// <summary>A flight whose tickets failed and whose booking is still being cancelled at the supplier: the payment waits.</summary>
     public bool AwaitsSupplierCancel => Status is OrderItemStatus.FulfilmentFailed && SupplierCancelSettledAt is null;
 
+    /// <summary>
+    /// The flight's ticket numbers the customer may travel on (CUS-16): only while it is ticketed and stands (Fulfilled, or
+    /// ticketed with its cancellation still pending). Empty for a cancelled or failed flight, and for a hotel.
+    /// </summary>
+    public IReadOnlyList<string> IssuedTicketNumbers =>
+        TicketNumbers is { Length: > 0 } numbers && Status is OrderItemStatus.Fulfilled or OrderItemStatus.CancellationPending ? numbers.Split(',') : [];
+
     /// <summary>What is charged at settlement: ticketed flights and confirmed hotels (ADR 0036).</summary>
     public bool IsChargeable => Status is OrderItemStatus.Fulfilled || (Status is OrderItemStatus.Confirmed && !AwaitsTickets);
 

@@ -4,7 +4,7 @@ This page lists every question the development team needs the business (Ahlan Tr
 
 Most rows have a **default in the code**. That default is safe: the application already works with it and does nothing irreversible. Each answer replaces a default; none of the defaults block development.
 
-Last updated: 2026-12-26.
+Last updated: 2026-12-27.
 
 ## 1. Blocking production: needed before going live
 
@@ -40,6 +40,8 @@ Last updated: 2026-12-26.
 | 18 | **Retention:** the final financial retention period, invoice-name requirements, the basis for cross-border data transfer, minors' data, and document retention per market | Q9, ADR 0020 | Retention rules from ADR 0020, pending counsel |
 | 19 | **Text of the legal pages:** terms and privacy | CUS-23 | Page shells only (batch 7) |
 | 20 | **Languages** besides English | — | English only |
+| 21 | **Customer self-service cancellation:** may customers cancel at the supplier themselves, without staff, and for which products and fare types? | **Q22** | Customers only ask; staff cancel. Customers see an indicative refund quote first, which binds nothing |
+| 22 | **Itinerary receipt content:** what must the itinerary and e-ticket email legally contain (IATA Resolution 722f, carrier notices, baggage and conditions of carriage)? Is a PDF attachment required, and French and Arabic versions? | **Q23** | An English HTML itinerary and email, labelled "Itinerary"; the airline's e-ticket record is authoritative; no PDF |
 
 ## 4. Supplier facts to confirm with Amadeus
 
@@ -60,3 +62,5 @@ These are working and recorded in their ADRs. The business can keep them or chan
 - Group bookings (10 or more passengers) and child-only bookings are refused online and sent to support (Q13).
 - A supplier booking that is not as agreed goes to staff review; staff decide within the payment-hold deadline (Q15, ADR 0025).
 - Releasing a legal hold needs a second approver, and a 30-day grace period applies before the purge (Q16, ADR 0026).
+- Customers ask to cancel and see an indicative refund quote; staff complete every cancellation (Q22).
+- The itinerary and e-ticket email are English HTML, labelled "Itinerary", with no PDF (Q23).

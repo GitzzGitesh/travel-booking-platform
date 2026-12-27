@@ -1494,6 +1494,87 @@
         }
       }
     },
+    "/api/v1/orders/{orderId}/cancellation-quote": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "GetCancellationQuote",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancellationQuoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orders/{orderId}/cancellation-requests": {
       "post": {
         "tags": [
@@ -1773,6 +1854,91 @@
           "Business",
           "First"
         ]
+      },
+      "CancellationQuoteItemResponse": {
+        "required": [
+          "itemId",
+          "product",
+          "basis",
+          "paid",
+          "refund",
+          "fee",
+          "atLeast"
+        ],
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "paid": {
+            "$ref": "#/components/schemas/OrderAmountResponse"
+          },
+          "refund": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderAmountResponse"
+              }
+            ]
+          },
+          "fee": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderAmountResponse"
+              }
+            ]
+          },
+          "atLeast": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CancellationQuoteResponse": {
+        "required": [
+          "orderId",
+          "quotedAt",
+          "items",
+          "totalRefund"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quotedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CancellationQuoteItemResponse"
+            }
+          },
+          "totalRefund": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderAmountResponse"
+              }
+            ]
+          }
+        }
       },
       "CancellationRequestResponse": {
         "required": [
@@ -2964,6 +3130,12 @@
           },
           "priceBreakdown": {
             "$ref": "#/components/schemas/OrderPriceBreakdownResponse"
+          },
+          "ticketNumbers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -3043,6 +3215,15 @@
                 "$ref": "#/components/schemas/CancellationRequestResponse"
               }
             ]
+          },
+          "refunds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RefundSummaryResponse"
+            }
           }
         }
       },
@@ -3176,6 +3357,54 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "RefundSummaryResponse": {
+        "required": [
+          "refundId",
+          "status",
+          "amount",
+          "openedAt",
+          "refundedAt",
+          "itemIds"
+        ],
+        "type": "object",
+        "properties": {
+          "refundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderAmountResponse"
+              }
+            ]
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refundedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

@@ -26,6 +26,18 @@ Background: ADR 0024 (notifications), ADR 0025 (hold deadlines).
 
 **Resolve:** send the customer the stay's details (hotel, dates, room, cancellation terms and booking reference) by hand through support. Fix the Worker's Hotels configuration if that was the cause.
 
+## Alert: `ItineraryUnreadable`
+**Severity:** P3. **Owner:** customer operations.
+**Customer impact:** the e-ticket confirmation of a flight (template version 2, batch 4) was sent with the booking reference and the ticket numbers, but without the flight segments. The tickets, the booking and the money are unaffected. The notice is never held back for this (F-72).
+
+**Diagnose:** the alert names the order and a reason:
+- `not found`, or an exception type name: the Worker could not read the flight itinerary from the Flights module. Check that the Worker's Flights connection string (`Flights`) is configured and the database is reachable.
+- `too long`: the itinerary did not fit in the notice's stored values (4000 characters), so the segments were dropped. No fault to fix.
+
+Open the order in admin-web to see the flights and ticket numbers.
+
+**Resolve:** send the customer their flights (flight numbers, airports, local departure and arrival times) and the booking reference by hand through support. The customer can also print the itinerary themselves from their booking page (**Print itinerary**). Fix the Worker's Flights configuration if that was the cause.
+
 ## Warning: `NotificationProviderMissing`
 No email provider is configured in this environment, so notices are waiting as `Pending`. Nothing is lost: they are sent once a provider is configured (ADR 0024). Production must not run like this. Until the email provider's account and sending domain exist, which is an external dependency, only Development and Staging have the recording stand-in.
 
