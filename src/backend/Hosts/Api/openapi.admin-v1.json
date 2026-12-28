@@ -93,6 +93,64 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "ticketNumber",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "surname",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemStatus",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -101,7 +159,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminOrderPage"
+                  "$ref": "#/components/schemas/AdminOrderSearchPage"
                 }
               }
             }
@@ -112,6 +170,46 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/orders/queue-counts": {
+      "get": {
+        "tags": [
+          "Orders (staff)"
+        ],
+        "operationId": "GetOperationsQueueCounts",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsQueueCounts"
                 }
               }
             }
@@ -2607,6 +2705,165 @@
         }
       }
     },
+    "/api/admin/v1/access/staff": {
+      "get": {
+        "tags": [
+          "Access (staff)"
+        ],
+        "operationId": "ListStaffDirectory",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDirectoryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/access/staff/{staffId}/amadeus-sign": {
+      "put": {
+        "tags": [
+          "Access (staff)"
+        ],
+        "operationId": "SetStaffAmadeusSign",
+        "parameters": [
+          {
+            "name": "staffId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AmadeusSignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDirectoryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/session": {
       "get": {
         "tags": [
@@ -3465,6 +3722,31 @@
           }
         }
       },
+      "AdminOrderSearchPage": {
+        "required": [
+          "orders",
+          "nextCursor",
+          "surnameMatchesCapped"
+        ],
+        "type": "object",
+        "properties": {
+          "orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminOrderSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "surnameMatchesCapped": {
+            "type": "boolean"
+          }
+        }
+      },
       "AdminOrderSummary": {
         "required": [
           "orderId",
@@ -3772,6 +4054,36 @@
             ]
           },
           "providerReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AmadeusSignRequest": {
+        "required": [
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "sign": {
+            "maxLength": 8,
+            "minLength": 2,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 3,
             "type": [
               "null",
               "string"
@@ -4179,6 +4491,62 @@
                 "$ref": "#/components/schemas/LegalHoldReleaseResponse"
               }
             ]
+          }
+        }
+      },
+      "OperationsQueueCounts": {
+        "required": [
+          "manualReview",
+          "pendingConfirmation",
+          "booking",
+          "cancellationPending",
+          "bookedAfterRelease",
+          "openCancellationRequests",
+          "refundsAwaitingApproval",
+          "outboxDeadLetters"
+        ],
+        "type": "object",
+        "properties": {
+          "manualReview": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingConfirmation": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "booking": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancellationPending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bookedAfterRelease": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "openCancellationRequests": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "refundsAwaitingApproval": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "outboxDeadLetters": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5271,6 +5639,72 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "StaffDirectoryEntry": {
+        "required": [
+          "staffId",
+          "displayName",
+          "email",
+          "amadeusSign",
+          "createdAt",
+          "profileUpdatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "staffId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "amadeusSign": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "profileUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "StaffDirectoryPage": {
+        "required": [
+          "staff",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffDirectoryEntry"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

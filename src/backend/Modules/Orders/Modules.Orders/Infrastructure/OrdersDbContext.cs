@@ -82,6 +82,7 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         // Idempotent creation per customer, enforced by the database; also the customer's order-history lookup path.
         order.HasIndex(o => new { o.CustomerId, o.IdempotencyKey }).IsUnique();
         order.HasIndex(o => new { o.CustomerId, o.CreatedAt, o.Id }); // the customer's trips, newest first (ADR 0029)
+        order.HasIndex(o => new { o.CreatedAt, o.Id }); // BO-1: the staff search by date, newest first, and the queues' paging
         order.Ignore(o => o.Total);
         order.Ignore(o => o.Status); // derived from the items
         order.Property(o => o.PaymentAuthorizationId).HasMaxLength(100);

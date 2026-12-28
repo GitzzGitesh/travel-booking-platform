@@ -41,6 +41,17 @@ public static class StaffPermissions
     /// <summary>Approve or reject another staff member's request (checker): never one's own, never for one's own access.</summary>
     public const string AccessGrantsApprove = "access.grants.approve";
 
+    /// <summary>
+    /// See the staff directory (BO-1): each staff member's display name and email (PII, from sign-in) and Amadeus sign.
+    /// </summary>
+    public const string AccessStaffRead = "access.staff.read";
+
+    /// <summary>
+    /// Set or clear a staff member's Amadeus sign (BO-1): takes effect at once and is audited; no maker-checker, as it
+    /// grants no access. Never implied by <c>access.grants.request</c>.
+    /// </summary>
+    public const string AccessStaffManage = "access.staff.manage";
+
     /// <summary>See the pricing rules and proposed changes (ADR 0038).</summary>
     public const string PricingRead = "pricing.read";
 
@@ -56,12 +67,19 @@ public static class StaffPermissions
     /// <summary>Re-deliver a given-up outbox message (ADR 0040): audited with a ticket reference; no maker-checker, as it creates no new intent.</summary>
     public const string OutboxReplay = "outbox.replay";
 
+    /// <summary>
+    /// Find orders and customers by their personal data (in BO-1: traveller surname). Results show our ids, never the
+    /// personal data; full contact needs <c>customers.contact.reveal</c> (BO-2).
+    /// </summary>
+    public const string CustomersRead = "customers.read";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OrdersRead, BookingsReviewResolve, PaymentsRead, PaymentsReviewResolve, PersonalDataLegalHold, PersonalDataLegalHoldApprove,
         RefundsRequest, RefundsApprove,
-        AccessGrantsRead, AccessGrantsRequest, AccessGrantsApprove,
+        AccessGrantsRead, AccessGrantsRequest, AccessGrantsApprove, AccessStaffRead, AccessStaffManage,
         PricingRead, PricingPropose, PricingApprove,
         OutboxRead, OutboxReplay,
+        CustomersRead,
     ];
 }

@@ -276,6 +276,8 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt", "Id");
+
                     b.HasIndex("CustomerId", "IdempotencyKey")
                         .IsUnique();
 

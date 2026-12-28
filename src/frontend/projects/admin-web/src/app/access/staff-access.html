@@ -1,4 +1,7 @@
 <h1>Staff access</h1>
+@if (session.can('access.staff.read')) {
+  <p><a routerLink="/staff">Staff directory</a>: names, emails and Amadeus signs.</p>
+}
 
 @if (state() === 'error') {
   <p class="alert alert-error" role="alert">Staff access could not be loaded. Try again shortly.</p>

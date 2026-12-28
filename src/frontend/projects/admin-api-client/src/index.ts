@@ -14,11 +14,13 @@ export type { AdminItemPriceResponse } from './models/admin-item-price-response'
 export type { AdminOrderDetail } from './models/admin-order-detail';
 export type { AdminOrderItem } from './models/admin-order-item';
 export type { AdminOrderPage } from './models/admin-order-page';
+export type { AdminOrderSearchPage } from './models/admin-order-search-page';
 export type { AdminOrderSummary } from './models/admin-order-summary';
 export type { AdminPaymentAttempt } from './models/admin-payment-attempt';
 export type { AdminPaymentEvent } from './models/admin-payment-event';
 export type { AdminRefund } from './models/admin-refund';
 export type { AdminTimelineEntry } from './models/admin-timeline-entry';
+export type { AmadeusSignRequest } from './models/amadeus-sign-request';
 export type { AttemptLimitReviewEntry } from './models/attempt-limit-review-entry';
 export type { BookingReviewCheckRequest } from './models/booking-review-check-request';
 export type { BookingReviewCheckResponse } from './models/booking-review-check-response';
@@ -35,6 +37,7 @@ export type { LegalHoldReleaseResponse } from './models/legal-hold-release-respo
 export type { LegalHoldStateRequest } from './models/legal-hold-state-request';
 export type { LegalHoldStateResponse } from './models/legal-hold-state-response';
 export type { LegalHoldStatusResponse } from './models/legal-hold-status-response';
+export type { OperationsQueueCounts } from './models/operations-queue-counts';
 export type { OrderAmountResponse } from './models/order-amount-response';
 export type { OrdersOutboxReplayRequest } from './models/orders-outbox-replay-request';
 export type { OutboxDeadLetter } from './models/outbox-dead-letter';
@@ -68,6 +71,8 @@ export type { RoleChangePage } from './models/role-change-page';
 export type { RoleChangeRequestRequest } from './models/role-change-request-request';
 export type { RoleChangeResponse } from './models/role-change-response';
 export type { RoleGrantResponse } from './models/role-grant-response';
+export type { StaffDirectoryEntry } from './models/staff-directory-entry';
+export type { StaffDirectoryPage } from './models/staff-directory-page';
 export type { StaffSessionResponse } from './models/staff-session-response';
 export type { SupplierRefundStatementRequest } from './models/supplier-refund-statement-request';
 
@@ -75,6 +80,8 @@ export type { ListOrdersForOperations$Params as ListOrdersForOperations$Params }
 export { listOrdersForOperations as listOrdersForOperations } from './fn/orders-staff/list-orders-for-operations';
 export type { SearchOrdersForOperations$Params as SearchOrdersForOperations$Params } from './fn/orders-staff/search-orders-for-operations';
 export { searchOrdersForOperations as searchOrdersForOperations } from './fn/orders-staff/search-orders-for-operations';
+export type { GetOperationsQueueCounts$Params as GetOperationsQueueCounts$Params } from './fn/orders-staff/get-operations-queue-counts';
+export { getOperationsQueueCounts as getOperationsQueueCounts } from './fn/orders-staff/get-operations-queue-counts';
 export type { GetOrderForOperations$Params as GetOrderForOperations$Params } from './fn/orders-staff/get-order-for-operations';
 export { getOrderForOperations as getOrderForOperations } from './fn/orders-staff/get-order-for-operations';
 export type { CheckBookingReview$Params as CheckBookingReview$Params } from './fn/orders-staff/check-booking-review';
@@ -137,6 +144,10 @@ export type { ListRoleGrants$Params as ListRoleGrants$Params } from './fn/access
 export { listRoleGrants as listRoleGrants } from './fn/access-staff/list-role-grants';
 export type { DecideRoleChange$Params as DecideRoleChange$Params } from './fn/access-staff/decide-role-change';
 export { decideRoleChange as decideRoleChange } from './fn/access-staff/decide-role-change';
+export type { ListStaffDirectory$Params as ListStaffDirectory$Params } from './fn/access-staff/list-staff-directory';
+export { listStaffDirectory as listStaffDirectory } from './fn/access-staff/list-staff-directory';
+export type { SetStaffAmadeusSign$Params as SetStaffAmadeusSign$Params } from './fn/access-staff/set-staff-amadeus-sign';
+export { setStaffAmadeusSign as setStaffAmadeusSign } from './fn/access-staff/set-staff-amadeus-sign';
 export type { GetStaffSession$Params as GetStaffSession$Params } from './fn/staff-session/get-staff-session';
 export { getStaffSession as getStaffSession } from './fn/staff-session/get-staff-session';
 export type { SignInStaff$Params as SignInStaff$Params } from './fn/staff-session/sign-in-staff';

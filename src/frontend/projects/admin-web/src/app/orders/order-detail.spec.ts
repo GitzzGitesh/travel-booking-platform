@@ -357,4 +357,36 @@ describe('OrderDetail', () => {
     expect(element.querySelector('#legal-hold')).toBeNull();
     expect(element.querySelector('dd a')).toBeNull(); // no payments.read: the payment id is not a link
   });
+  // BO-1: a staff actor on the timeline shows the person's name from the staff directory, beside the id.
+  it('shows a staff actor by name on the timeline, and the id alone when no name is recorded', async () => {
+    TestBed.configureTestingModule({ providers: staffTestProviders(['orders.read']) });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OrderDetail);
+    fixture.componentRef.setInput('orderId', orderId);
+    fixture.detectChanges();
+    await Promise.resolve();
+    const entry = {
+      at: '2026-10-01T08:31:00+00:00',
+      fromStatus: 'ManualReview',
+      toStatus: 'Confirmed',
+      itemId: 'i1',
+      reason: 'TICKET-1',
+      correlationId: null,
+      providerReference: null,
+    };
+    http.expectOne(`/api/admin/v1/orders/${orderId}`).flush({
+      ...detail('Confirmed'),
+      timeline: [
+        { ...entry, actor: 'staff:a1', actorName: 'Local staff a1' },
+        { ...entry, actor: 'staff:b2', actorName: null },
+      ],
+    });
+    await settle(fixture);
+    const rows = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr'),
+    ).filter((row) => row.textContent?.includes('TICKET-1'));
+    expect(rows[0].textContent).toContain('Local staff a1 (staff:a1)');
+    expect(rows[1].textContent).not.toContain('Local staff');
+    expect(rows[1].textContent).toContain('staff:b2');
+  });
 });

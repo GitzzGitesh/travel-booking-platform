@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   Api,
   listOrdersForOperations,
@@ -20,6 +20,10 @@ export const queues = [
 ] as const;
 
 type QueueStatus = (typeof queues)[number]['status'];
+
+function initialQueue(value: string | null): QueueStatus {
+  return queues.find((q) => q.status === value)?.status ?? 'ManualReview';
+}
 
 /** Orders with an item in the chosen state, oldest first, paged by the server's cursor. */
 @Component({
@@ -43,6 +47,7 @@ type QueueStatus = (typeof queues)[number]['status'];
         maxlength="100"
       />
       <button class="btn btn-primary" type="submit" [disabled]="searching()">Search</button>
+      <a routerLink="/orders/search">More search options</a>
     </form>
     @if (searchResult(); as result) {
       <section aria-labelledby="search-results">
@@ -156,7 +161,10 @@ export class OrderQueue {
   private readonly api = inject(Api);
 
   protected readonly queues = queues;
-  protected readonly status = signal<QueueStatus>('ManualReview');
+  // BO-1: the dashboard's tiles open their own queue (?queue=PendingConfirmation); anything else opens the first.
+  protected readonly status = signal<QueueStatus>(
+    initialQueue(inject(ActivatedRoute).snapshot.queryParamMap.get('queue')),
+  );
   protected readonly orders = signal<AdminOrderSummary[]>([]);
   protected readonly nextCursor = signal<string | null>(null);
   protected readonly loading = signal(false);

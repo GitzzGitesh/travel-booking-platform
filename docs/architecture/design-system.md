@@ -90,6 +90,8 @@ each other (ADR 0009).
   - Each page has a header (title, key facts), then actions, then history.
   - Approving actions are filled; refusing and withdrawing are outlined.
   - Maker-checker steps say who asked.
+  - **Queue tiles** (start page, `home/dashboard.ts`, BO-1): a grid of white bordered tiles, each one link with a large tabular count over its label; a zero count is muted, a failed count reads "Count unavailable" on that tile only, and a tile shows only with the permission of the list it opens. No money figures and no motion.
+  - **Search forms with several criteria** (`orders/order-search.ts`) keep their criteria in the URL, label time zones in the field label ("Created from (UTC)"), mark a refused field with `aria-invalid` and a message tied by `aria-describedby`, and announce the result count in a status region.
 
 ## Images
 

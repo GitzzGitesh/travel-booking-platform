@@ -15,6 +15,13 @@ export const routes: Routes = [
     loadComponent: () => import('./orders/order-queue').then((m) => m.OrderQueue),
   },
   {
+    // BO-1: before orders/:orderId, so 'search' is never taken for an order id.
+    path: 'orders/search',
+    title: 'Find orders · Travel booking operations',
+    canActivate: [staffWith('orders.read')],
+    loadComponent: () => import('./orders/order-search').then((m) => m.OrderSearch),
+  },
+  {
     path: 'orders/:orderId',
     title: 'Order · Travel booking operations',
     canActivate: [staffWith('orders.read')],
@@ -38,6 +45,12 @@ export const routes: Routes = [
     title: 'Staff access · Travel booking operations',
     canActivate: [staffWith('access.grants.read')],
     loadComponent: () => import('./access/staff-access').then((m) => m.StaffAccess),
+  },
+  {
+    path: 'staff',
+    title: 'Staff directory · Travel booking operations',
+    canActivate: [staffWith('access.staff.read')],
+    loadComponent: () => import('./access/staff-directory').then((m) => m.StaffDirectory),
   },
   {
     path: 'legal-hold-releases',

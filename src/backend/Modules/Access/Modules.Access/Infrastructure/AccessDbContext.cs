@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.Modules.Access.Application;
+using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Access.Domain;
 
 namespace TravelBooking.Modules.Access.Infrastructure;
@@ -12,6 +13,7 @@ internal sealed class AccessDbContext(DbContextOptions<AccessDbContext> options)
 {
     public const string Schema = "access";
     public const string ConnectionStringName = "Access";
+    public const string AmadeusSignIndex = "IX_StaffMembers_AmadeusSign";
 
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
@@ -28,6 +30,12 @@ internal sealed class AccessDbContext(DbContextOptions<AccessDbContext> options)
         member.Property(m => m.IdentityObjectId).HasMaxLength(StaffMember.MaxObjectIdLength).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
         member.HasIndex(m => new { m.IdentityIssuer, m.IdentityObjectId }).IsUnique(); // one staff member per account
         member.Ignore(m => m.StaffId);
+        // BO-1, the directory: name and email are PII (from the sign-in claims), the Amadeus sign is Internal and unique.
+        member.Property(m => m.DisplayName).HasMaxLength(StaffMember.MaxDisplayNameLength);
+        member.Property(m => m.Email).HasMaxLength(StaffMember.MaxEmailLength);
+        member.Property(m => m.AmadeusSign).HasMaxLength(StaffMember.MaxAmadeusSignLength).IsUnicode(false);
+        member.Property<byte[]>("RowVersion").IsRowVersion();
+        member.HasIndex(m => m.AmadeusSign).IsUnique().HasFilter("[AmadeusSign] IS NOT NULL").HasDatabaseName(AmadeusSignIndex);
 
         // Managed role grants (ADR 0022): requests with maker-checker, and the grants approved requests created.
         var request = modelBuilder.Entity<RoleChangeRequest>();
@@ -71,6 +79,16 @@ internal sealed class SqlStaffStore(AccessDbContext db) : IStaffStore
     public Task<StaffMember?> FindByIdentityAsync(string issuer, string objectId, CancellationToken cancellationToken) =>
         db.StaffMembers.AsNoTracking().SingleOrDefaultAsync(m => m.IdentityIssuer == issuer && m.IdentityObjectId == objectId, cancellationToken);
 
+    public Task<StaffMember?> FindAsync(Guid id, bool tracked, CancellationToken cancellationToken) =>
+        (tracked ? db.StaffMembers : db.StaffMembers.AsNoTracking()).SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+
+    public async Task<IReadOnlyList<StaffMember>> ListAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
+        await db.StaffMembers.AsNoTracking()
+            .Where(m => after == null || m.CreatedAt > after.Value.CreatedAt || (m.CreatedAt == after.Value.CreatedAt && m.Id.CompareTo(after.Value.Id) > 0))
+            .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
     public async Task<bool> TryAddAsync(StaffMember member, CancellationToken cancellationToken)
     {
         db.StaffMembers.Add(member);
@@ -84,6 +102,55 @@ internal sealed class SqlStaffStore(AccessDbContext db) : IStaffStore
             db.ChangeTracker.Clear();
             return false;
         }
+    }
+
+    // The profile only, in one statement: the last sign-in wins, and nothing else of the member is touched.
+    public async Task<bool> TryUpdateAsync(StaffMember member, CancellationToken cancellationToken) =>
+        await db.StaffMembers.Where(m => m.Id == member.Id).ExecuteUpdateAsync(set => set
+            .SetProperty(m => m.DisplayName, member.DisplayName)
+            .SetProperty(m => m.Email, member.Email)
+            .SetProperty(m => m.ProfileUpdatedAt, member.ProfileUpdatedAt), cancellationToken) == 1;
+
+    public void Audit(AuditEntry entry) => db.Set<AuditEntry>().Add(entry);
+
+    public async Task<StaffSaveOutcome> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return StaffSaveOutcome.Saved;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return StaffSaveOutcome.Conflict;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } sql && _uniqueViolations.Contains(number))
+        {
+            db.ChangeTracker.Clear();
+            return sql.Message.Contains(AccessDbContext.AmadeusSignIndex, StringComparison.Ordinal) ? StaffSaveOutcome.SignTaken : StaffSaveOutcome.Conflict;
+        }
+    }
+}
+
+/// <summary>Display names for staff-facing read models (BO-1): ids in, names out; never logged.</summary>
+internal sealed class SqlStaffDirectory(AccessDbContext db) : IStaffDirectory
+{
+    public async Task<IReadOnlyDictionary<string, string>> FindDisplayNamesAsync(IReadOnlyCollection<string> staffIds, CancellationToken cancellationToken)
+    {
+        var ids = staffIds.Take(IStaffDirectory.MaxIds)
+            .Select(id => Guid.TryParseExact(id, "N", out var guid) ? guid : (Guid?)null)
+            .OfType<Guid>().Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<string, string>();
+        }
+
+        var rows = await db.StaffMembers.AsNoTracking()
+            .Where(m => ids.Contains(m.Id) && m.DisplayName != null)
+            .Select(m => new { m.Id, m.DisplayName })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.Id.ToString("N"), r => r.DisplayName!, StringComparer.Ordinal);
     }
 }
 

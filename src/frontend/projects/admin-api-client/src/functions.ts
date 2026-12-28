@@ -5,6 +5,8 @@ export type { ListOrdersForOperations$Params as ListOrdersForOperations$Params }
 export { listOrdersForOperations as listOrdersForOperations } from './fn/orders-staff/list-orders-for-operations';
 export type { SearchOrdersForOperations$Params as SearchOrdersForOperations$Params } from './fn/orders-staff/search-orders-for-operations';
 export { searchOrdersForOperations as searchOrdersForOperations } from './fn/orders-staff/search-orders-for-operations';
+export type { GetOperationsQueueCounts$Params as GetOperationsQueueCounts$Params } from './fn/orders-staff/get-operations-queue-counts';
+export { getOperationsQueueCounts as getOperationsQueueCounts } from './fn/orders-staff/get-operations-queue-counts';
 export type { GetOrderForOperations$Params as GetOrderForOperations$Params } from './fn/orders-staff/get-order-for-operations';
 export { getOrderForOperations as getOrderForOperations } from './fn/orders-staff/get-order-for-operations';
 export type { CheckBookingReview$Params as CheckBookingReview$Params } from './fn/orders-staff/check-booking-review';
@@ -67,6 +69,10 @@ export type { ListRoleGrants$Params as ListRoleGrants$Params } from './fn/access
 export { listRoleGrants as listRoleGrants } from './fn/access-staff/list-role-grants';
 export type { DecideRoleChange$Params as DecideRoleChange$Params } from './fn/access-staff/decide-role-change';
 export { decideRoleChange as decideRoleChange } from './fn/access-staff/decide-role-change';
+export type { ListStaffDirectory$Params as ListStaffDirectory$Params } from './fn/access-staff/list-staff-directory';
+export { listStaffDirectory as listStaffDirectory } from './fn/access-staff/list-staff-directory';
+export type { SetStaffAmadeusSign$Params as SetStaffAmadeusSign$Params } from './fn/access-staff/set-staff-amadeus-sign';
+export { setStaffAmadeusSign as setStaffAmadeusSign } from './fn/access-staff/set-staff-amadeus-sign';
 export type { GetStaffSession$Params as GetStaffSession$Params } from './fn/staff-session/get-staff-session';
 export { getStaffSession as getStaffSession } from './fn/staff-session/get-staff-session';
 export type { SignInStaff$Params as SignInStaff$Params } from './fn/staff-session/sign-in-staff';

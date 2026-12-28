@@ -3,6 +3,7 @@
 
 export interface AdminTimelineEntry {
   actor: string;
+  actorName?: (string | null);
   at: string;
   correlationId: (string | null);
   fromStatus: (string | null);

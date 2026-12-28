@@ -7,16 +7,32 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AdminOrderPage } from '../../models/admin-order-page';
+import { AdminOrderSearchPage } from '../../models/admin-order-search-page';
 
 export interface SearchOrdersForOperations$Params {
   q?: string;
+  ticketNumber?: string;
+  surname?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  itemStatus?: string;
+  product?: string;
+  limit?: number;
+  cursor?: string;
 }
 
-export function searchOrdersForOperations(http: HttpClient, rootUrl: string, params?: SearchOrdersForOperations$Params, context?: HttpContext): Observable<StrictHttpResponse<AdminOrderPage>> {
+export function searchOrdersForOperations(http: HttpClient, rootUrl: string, params?: SearchOrdersForOperations$Params, context?: HttpContext): Observable<StrictHttpResponse<AdminOrderSearchPage>> {
   const rb = new RequestBuilder(rootUrl, searchOrdersForOperations.PATH, 'get');
   if (params) {
     rb.query('q', params.q, {});
+    rb.query('ticketNumber', params.ticketNumber, {});
+    rb.query('surname', params.surname, {});
+    rb.query('createdFrom', params.createdFrom, {});
+    rb.query('createdTo', params.createdTo, {});
+    rb.query('itemStatus', params.itemStatus, {});
+    rb.query('product', params.product, {});
+    rb.query('limit', params.limit, {});
+    rb.query('cursor', params.cursor, {});
   }
 
   return http.request(
@@ -24,7 +40,7 @@ export function searchOrdersForOperations(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AdminOrderPage>;
+      return r as StrictHttpResponse<AdminOrderSearchPage>;
     })
   );
 }

@@ -325,7 +325,13 @@ import { StatusBadge } from '../shared/status';
               <tr>
                 <td>{{ entry.at | date: 'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
                 <td>{{ entry.fromStatus ?? 'Start' }} → {{ entry.toStatus }}</td>
-                <td class="mono">{{ entry.actor }}</td>
+                <td>
+                  @if (entry.actorName) {
+                    {{ entry.actorName }} <span class="mono">({{ entry.actor }})</span>
+                  } @else {
+                    <span class="mono">{{ entry.actor }}</span>
+                  }
+                </td>
                 <td>{{ entry.reason }}</td>
                 <td class="mono">{{ entry.providerReference ?? '' }}</td>
               </tr>

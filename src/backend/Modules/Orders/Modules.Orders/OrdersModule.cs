@@ -57,6 +57,13 @@ public static class OrdersModule
                 sql.EnableRetryOnFailure();
             }));
         services.AddScoped<IOrderStore, SqlOrderStore>();
+        services.AddScoped<IOrderSearchStore, SqlOrderSearchStore>(); // BO-1: the staff search and queue counts
+        services.AddScoped<OperationsOrderSearch>();
+        services.AddOptions<OrderSearchOptions>(); // fixed bounds of a search by surname (tests change them)
+        services.AddScoped<OperationsQueueCountsQuery>();
+        // The staff names come from Access (IStaffDirectory), which only the Api composes; the Worker has no staff reads, so
+        // there the order page's query (never used) gets no names. Access registers the real one after this, and it wins.
+        services.TryAddScoped<Access.Contracts.IStaffDirectory, NoStaffNames>();
         services.AddKeyedScoped<IOutboxDeadLetters, OutboxDeadLetters<OrdersDbContext>>(OutboxKey); // ADR 0040: staff list and replay of given-up messages
         services.AddScoped<IRefundCaseStore, SqlRefundCaseStore>();
         services.AddScoped<ICancellationRequestStore, SqlCancellationRequestStore>();
@@ -153,6 +160,13 @@ public static class OrdersModule
             .WithName("SearchOrdersForOperations")
             .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OrdersRead))
             .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        // BO-1: the dashboard's queue sizes (each extra count only with the permission of its list).
+        group.MapGet("/queue-counts", AdminOrderEndpoints.QueueCounts)
+            .WithName("GetOperationsQueueCounts")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OrdersRead))
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

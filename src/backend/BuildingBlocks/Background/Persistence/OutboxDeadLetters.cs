@@ -40,6 +40,9 @@ public interface IOutboxDeadLetters
 {
     Task<OutboxDeadLetterPage> ListAsync(int limit, (DateTimeOffset FailedAt, Guid Id)? after, CancellationToken cancellationToken);
 
+    /// <summary>How many messages are given up on (BO-1: the operations dashboard).</summary>
+    Task<int> CountAsync(CancellationToken cancellationToken);
+
     Task<Result<OutboxReplayResult, OutboxReplayFailure>> ReplayAsync(Guid messageId, string staffId, string reason, AuditSource source, CancellationToken cancellationToken);
 }
 
@@ -99,6 +102,9 @@ public sealed class OutboxDeadLetters<TContext>(TContext db, TimeProvider timePr
         var next = messages.Count == limit ? OutboxDeadLetterPages.Cursor(messages[^1]) : null;
         return new OutboxDeadLetterPage(messages, next);
     }
+
+    public Task<int> CountAsync(CancellationToken cancellationToken) =>
+        db.Set<OutboxMessage>().AsNoTracking().CountAsync(m => m.FailedAt != null && m.ProcessedAt == null, cancellationToken);
 
     /// <summary>
     /// Makes a dead letter pending again (attempts reset, due now; its last error is kept), with the staff member's ticket

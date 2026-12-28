@@ -86,6 +86,11 @@ The full context is in [`../product/back-office-plan.md`](../product/back-office
 | BQ-22 | Helpdesk build vs buy? WhatsApp at launch? | Minimal build, email and web form only | Product owner |
 | BQ-23 | Agency ONTT category, guarantee amount, and rules on resale to other agencies | Assume category A; B2B agencies must show their own licence | Lawyer |
 | BQ-24 | Does Amadeus Enterprise give void, reissue and queue access for our office? | Assumed yes; BO-8 waits for it | Amadeus |
+| BQ-25 | Amadeus sign format: 2 to 8 letters or digits, unique among staff? (BO-1) | Yes: `^[A-Z0-9]{2,8}$`, stored upper-case, unique | Product owner with Amadeus (AM) |
+| BQ-26 | Time zone of the back-office order search by created date (BO-1) | UTC, labelled as UTC; Africa/Tunis can come later | Product owner |
+| BQ-27 | Will the staff Entra tenant issue the optional `email` claim to the admin-web sign-in? (BO-1) | Fall back to `preferred_username` when it is an address, otherwise no email | IT (tenant administrator) |
+| BQ-28 | How long are a leaver's staff name and email kept? (BO-1) | Removed by hand under the staff-access runbook once the leaver ticket closes; automatic with BO-5 | Lawyer |
+| BQ-29 | May Operations search orders by traveller surname, and must those lookups be audited? (BO-1) | Yes, through `customers.read`; lookups are not audited, like other order reads | Lawyer |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

@@ -18,7 +18,7 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("customers")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -425,6 +425,9 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                         .HasColumnType("nvarchar(60)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Surname")
+                        .HasFilter("[Surname] IS NOT NULL");
 
                     b.HasIndex("OrderId", "Position")
                         .IsUnique();

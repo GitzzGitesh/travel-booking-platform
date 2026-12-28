@@ -34,6 +34,8 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     // without the permission is forbidden (403).
     [Theory]
     [InlineData("GET", "")]
+    [InlineData("GET", "/search?createdFrom=2000-01-01&createdTo=2000-01-31")] // BO-1 (F-92)
+    [InlineData("GET", "/queue-counts")] // BO-1 (F-92)
     [InlineData("GET", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11")]
     [InlineData("POST", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11/items/0b6a4d1e-2c3b-4a55-9f86-2f6d3a0b1c22/review-checks")]
     [InlineData("POST", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11/items/0b6a4d1e-2c3b-4a55-9f86-2f6d3a0b1c22/review-outcomes")]
@@ -443,6 +445,402 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         (await CountOutbox(orderId, nameof(Modules.Orders.Contracts.OrderCancellationRecorded))).ShouldBe(0);
     }
 
+    // ---------- BO-1: the order search and the dashboard counts ----------
+
+    // F-92: a surname search needs customers.read (Finance has orders.read only): 403 and a security event, nothing returned.
+    [Fact]
+    public async Task Searching_by_surname_without_customers_read_is_forbidden()
+    {
+        var log = new SecurityLog();
+        using var host = api.WithWebHostBuilder(b => b.ConfigureServices(s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(log)));
+        using var client = host.CreateClient();
+
+        using var finance = await SendWith(client, $"{_orders}/search?surname=Doe", TestStaffTokens.For(TestStaffTokens.Finance));
+        using var operations = await SendWith(client, $"{_orders}/search?surname=Doe", Staff());
+
+        (await Problem(finance)).ShouldBe((HttpStatusCode.Forbidden, "customers-read-required"));
+        (await finance.Content.ReadAsStringAsync(Ct)).ShouldNotContain("orders\"");
+        operations.StatusCode.ShouldBe(HttpStatusCode.OK);
+        log.Events.ShouldContain("StaffAuthorizationDenied");
+        log.Messages.ShouldNotContain(m => m.Contains("Doe", StringComparison.Ordinal)); // the term is never logged
+
+        static async Task<HttpResponseMessage> SendWith(HttpClient client, string url, string token)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return await client.SendAsync(request, Ct);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("?itemStatus=ManualReview")]
+    [InlineData("?product=Flight&limit=10")]
+    public async Task A_search_without_a_reference_ticket_surname_or_date_is_a_client_error(string query)
+    {
+        using var response = await Send(HttpMethod.Get, $"{_orders}/search{query}", Staff());
+
+        (await Problem(response)).ShouldBe((HttpStatusCode.BadRequest, "search-criteria-required"));
+    }
+
+    [Theory]
+    [InlineData("createdFrom=2000-01-10&createdTo=2000-01-09", "invalid-date-range")] // to before from
+    [InlineData("createdFrom=2000-01-01&createdTo=2000-04-02", "invalid-date-range")] // 93 days
+    [InlineData("createdTo=2000-01-09", "invalid-date-range")] // to without from
+    [InlineData("createdFrom=2000-1-1", "invalid-date-range")]
+    [InlineData("q=ABC123&itemStatus=Nope", "invalid-query")]
+    [InlineData("q=ABC123&itemStatus=3", "invalid-query")]
+    [InlineData("q=ABC123&product=Train", "invalid-query")]
+    [InlineData("ticketNumber=12,34", "invalid-query")]
+    [InlineData("ticketNumber=1-2", "invalid-query")] // under 3 once its hyphens are dropped
+    [InlineData("surname=D0e", "invalid-query")]
+    [InlineData("q=ABC123&limit=51", "invalid-query")]
+    [InlineData("q=ABC123&cursor=bad", "invalid-cursor")]
+    public async Task An_invalid_date_range_or_over_92_days_is_a_client_error(string query, string problem)
+    {
+        using var response = await Send(HttpMethod.Get, $"{_orders}/search?{query}", Staff());
+        using var longest = await Send(HttpMethod.Get, $"{_orders}/search?createdFrom=2000-01-01&createdTo=2000-04-01", Staff()); // 92 days
+
+        (await Problem(response)).ShouldBe((HttpStatusCode.BadRequest, problem));
+        longest.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    // The plan's acceptance: support finds an order from a call, by the day it was made and where it stands.
+    [Fact]
+    public async Task Support_finds_an_order_by_date_and_status()
+    {
+        var orderId = await OrderInReview(MockBookingScenarios.TimeoutBookedFamilyName);
+        var today = Today();
+
+        (await SearchAll($"createdFrom={today}&itemStatus=ManualReview")).ShouldContain(orderId);
+        (await SearchAll($"createdFrom={today}&itemStatus=Confirmed")).ShouldNotContain(orderId);
+        (await SearchAll($"createdFrom={DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture).AddDays(-30):yyyy-MM-dd}&createdTo={DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture).AddDays(-1):yyyy-MM-dd}"))
+            .ShouldNotContain(orderId);
+    }
+
+    [Fact]
+    public async Task Product_and_item_status_filters_combine_with_the_date_range()
+    {
+        var orderId = await PendingOrder(MockBookingScenarios.TimeoutBookedFamilyName);
+        var today = Today();
+
+        (await SearchAll($"createdFrom={today}&createdTo={today}&product=Flight&itemStatus=PendingConfirmation")).ShouldContain(orderId);
+        (await SearchAll($"createdFrom={today}&product=Hotel&itemStatus=PendingConfirmation")).ShouldNotContain(orderId);
+        (await SearchAll($"createdFrom={today}&product=Flight&itemStatus=ManualReview")).ShouldNotContain(orderId);
+    }
+
+    [Fact]
+    public async Task Search_by_ticket_number_matches_a_whole_ticket_only()
+    {
+        var orderId = await PendingOrder(MockBookingScenarios.TimeoutBookedFamilyName);
+        var first = $"125{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}";
+        var second = $"125{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}";
+        using (var scope = api.Services.CreateScope())
+        {
+            // Test data: the item's issued tickets, as ticketing records them (comma-separated).
+            await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Set<OrderItem>()
+                .Where(i => EF.Property<Guid>(i, "OrderId") == orderId)
+                .ExecuteUpdateAsync(set => set.SetProperty(i => i.TicketNumbers, $"{first},{second}"), Ct);
+        }
+
+        (await SearchAll($"ticketNumber={first}")).ShouldBe([orderId]);
+        (await SearchAll($"ticketNumber={second}")).ShouldBe([orderId]);
+        (await SearchAll($"ticketNumber={first[..^1]}")).ShouldBeEmpty(); // part of a ticket is not a match
+        (await SearchAll($"ticketNumber={first[1..]}")).ShouldBeEmpty();
+    }
+
+    // The printed form (airline code, hyphen, serial) finds the supplier's bare number, and the other way round.
+    [Fact]
+    public async Task Search_by_ticket_number_ignores_hyphens_and_spaces_on_both_sides()
+    {
+        var bare = await PendingOrder(MockBookingScenarios.TimeoutBookedFamilyName);
+        var hyphenated = await PendingOrder(MockBookingScenarios.TimeoutBookedFamilyName);
+        var first = $"125{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}";
+        var second = $"125{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}";
+        using (var scope = api.Services.CreateScope())
+        {
+            // Test data: one supplier returns bare numbers, another the printed form.
+            var items = scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Set<OrderItem>();
+            await items.Where(i => EF.Property<Guid>(i, "OrderId") == bare).ExecuteUpdateAsync(set => set.SetProperty(i => i.TicketNumbers, first), Ct);
+            await items.Where(i => EF.Property<Guid>(i, "OrderId") == hyphenated)
+                .ExecuteUpdateAsync(set => set.SetProperty(i => i.TicketNumbers, $"{second[..3]}-{second[3..]}"), Ct);
+        }
+
+        (await SearchAll($"ticketNumber={first[..3]}-{first[3..]}")).ShouldBe([bare]);
+        (await SearchAll($"ticketNumber={Uri.EscapeDataString($"{first[..3]} {first[3..]}")}")).ShouldBe([bare]);
+        (await SearchAll($"ticketNumber={second}")).ShouldBe([hyphenated]);
+        (await SearchAll($"ticketNumber={second[..3]}-{second[3..]}")).ShouldBe([hyphenated]);
+        (await SearchAll($"ticketNumber={first[..3]}-{first[3..^1]}")).ShouldBeEmpty(); // still a whole ticket only
+    }
+
+    [Fact]
+    public async Task Search_by_surname_returns_ids_never_names()
+    {
+        var surname = UniqueSurname();
+        var (orderId, _) = await CheckoutOrder(surname);
+
+        using var response = await Send(HttpMethod.Get, $"{_orders}/search?surname={surname.ToLowerInvariant()}", Staff());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        body.ShouldNotContain(surname, Case.Insensitive);
+        body.ShouldNotContain("Ada");
+        var page = JsonDocument.Parse(body).RootElement;
+        page.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderId").GetGuid()).ShouldBe([orderId]);
+        page.GetProperty("surnameMatchesCapped").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_anonymised_traveller_is_never_found_by_surname()
+    {
+        var surname = UniqueSurname();
+        var (orderId, _) = await CheckoutOrder(surname);
+        (await SearchAll($"surname={surname}")).ShouldBe([orderId]);
+        using (var scope = api.Services.CreateScope())
+        {
+            var customers = scope.ServiceProvider.GetRequiredService<TravelBooking.Modules.Customers.Infrastructure.CustomersDbContext>();
+            var set = await customers.Set<TravelBooking.Modules.Customers.Domain.OrderTravellerSet>().Include(s => s.Travellers).SingleAsync(s => s.OrderId == orderId, Ct);
+            set.Anonymise(api.Clock.GetUtcNow());
+            await customers.SaveChangesAsync(Ct);
+        }
+
+        (await SearchAll($"surname={surname}")).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Paging_newest_first_never_skips_orders_created_at_the_same_instant()
+    {
+        var surname = UniqueSurname();
+        List<Guid> created = [];
+        for (var i = 0; i < 3; i++)
+        {
+            created.Add((await CheckoutOrder(surname)).OrderId);
+        }
+
+        var instant = api.Clock.GetUtcNow();
+        using (var scope = api.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Orders.Where(o => created.Contains(o.Id))
+                .ExecuteUpdateAsync(set => set.SetProperty(o => o.CreatedAt, instant), Ct); // test data: one instant for all three
+        }
+
+        var paged = await SearchAll($"surname={surname}", pageSize: 1);
+
+        paged.Count.ShouldBe(3);
+        paged.ShouldBeUnique();
+        paged.ShouldBe(created.OrderByDescending(id => new System.Data.SqlTypes.SqlGuid(id))); // then by id, newest first, as SQL Server orders ids
+    }
+
+    // A surname with more orders than the lookup returns at once (a cap of 1 here, 500 in production): the date range
+    // still applies first, so an older order is found and a newer one outside the range is not.
+    [Fact]
+    public async Task A_common_surname_with_a_date_range_finds_an_older_order_newest_first()
+    {
+        var surname = UniqueSurname();
+        var (march10, march5, recent) = ((await CheckoutOrder(surname)).OrderId, (await CheckoutOrder(surname)).OrderId, (await CheckoutOrder(surname)).OrderId);
+        await SetCreatedAt(march10, new DateTimeOffset(2001, 3, 10, 9, 0, 0, TimeSpan.Zero));
+        await SetCreatedAt(march5, new DateTimeOffset(2001, 3, 5, 9, 0, 0, TimeSpan.Zero));
+        using var host = SearchBounds(new OrderSearchOptions { SurnameMatchLimit = 1, ScanBatchSize = 2, MaxScannedOrders = 1000 });
+
+        using var page = await SendTo(host, $"{_orders}/search?surname={surname}&createdFrom=2001-03-01&createdTo=2001-03-31");
+        var body = await Read(page);
+
+        body.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderId").GetGuid()).ShouldBe([march10, march5]);
+        body.GetProperty("surnameMatchesCapped").GetBoolean().ShouldBeFalse();
+        (await SearchAll($"surname={surname}&createdFrom=2001-03-01&createdTo=2001-03-31&product=Hotel", host: host)).ShouldBeEmpty();
+        using var wide = SearchBounds(new OrderSearchOptions { SurnameMatchLimit = 1, ScanBatchSize = 500, MaxScannedOrders = 5000 });
+        (await SearchAll($"surname={surname}", host: wide)).ShouldBe([recent, march10, march5]);
+    }
+
+    // When one request has checked its most orders without filling the page, it says so and its cursor continues the
+    // search: nothing is skipped, and the order stays newest first.
+    [Fact]
+    public async Task A_surname_search_that_reaches_its_bound_says_so_and_continues_from_the_cursor()
+    {
+        var surname = UniqueSurname();
+        var (later, earlier) = ((await CheckoutOrder(surname)).OrderId, (await CheckoutOrder(surname)).OrderId);
+        await SetCreatedAt(later, new DateTimeOffset(2002, 6, 20, 9, 0, 0, TimeSpan.Zero));
+        await SetCreatedAt(earlier, new DateTimeOffset(2002, 6, 2, 9, 0, 0, TimeSpan.Zero));
+        using var host = SearchBounds(new OrderSearchOptions { SurnameMatchLimit = 1, ScanBatchSize = 1, MaxScannedOrders = 1 });
+
+        using var first = await SendTo(host, $"{_orders}/search?surname={surname}&createdFrom=2002-06-01&createdTo=2002-06-30");
+        var page = await Read(first);
+
+        page.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderId").GetGuid()).ShouldBe([later]);
+        page.GetProperty("surnameMatchesCapped").GetBoolean().ShouldBeTrue();
+        page.GetProperty("nextCursor").GetString().ShouldNotBeNull();
+        (await SearchAll($"surname={surname}&createdFrom=2002-06-01&createdTo=2002-06-30", host: host)).ShouldBe([later, earlier]);
+    }
+
+    [Fact]
+    public async Task Paging_follows_newest_first_by_creation_time()
+    {
+        var surname = UniqueSurname();
+        List<Guid> created = [];
+        for (var i = 0; i < 3; i++)
+        {
+            created.Add((await CheckoutOrder(surname)).OrderId);
+        }
+
+        // Test data: the first order created is the newest, so the result cannot follow the insert order by chance.
+        var instant = api.Clock.GetUtcNow();
+        for (var i = 0; i < created.Count; i++)
+        {
+            await SetCreatedAt(created[i], instant.AddMinutes(-i));
+        }
+
+        (await SearchAll($"surname={surname}", pageSize: 1)).ShouldBe(created);
+        (await SearchAll($"surname={surname}", pageSize: 2)).ShouldBe(created);
+    }
+
+    [Fact]
+    public async Task Queue_counts_match_the_queues_and_omit_counts_the_caller_may_not_list()
+    {
+        await OrderInReview(MockBookingScenarios.TimeoutBookedFamilyName);
+        await PendingOrder(MockBookingScenarios.TimeoutBookedFamilyName);
+
+        using var operations = await Send(HttpMethod.Get, $"{_orders}/queue-counts", Staff());
+        using var finance = await Send(HttpMethod.Get, $"{_orders}/queue-counts", TestStaffTokens.For(TestStaffTokens.Finance));
+        var counts = await Read(operations);
+        var financeCounts = await Read(finance);
+
+        foreach (var (queue, property) in new[]
+        {
+            ("ManualReview", "manualReview"), ("PendingConfirmation", "pendingConfirmation"), ("Booking", "booking"),
+            ("CancellationPending", "cancellationPending"), ("BookedAfterRelease", "bookedAfterRelease"),
+        })
+        {
+            counts.GetProperty(property).GetInt32().ShouldBe((await QueueAll(queue)).Count, queue);
+        }
+
+        counts.GetProperty("manualReview").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+        counts.GetProperty("pendingConfirmation").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+        // Operations lists cancellation requests (refunds.request) and dead letters (outbox.read), not refund approvals.
+        counts.GetProperty("openCancellationRequests").ValueKind.ShouldBe(JsonValueKind.Number);
+        counts.GetProperty("outboxDeadLetters").ValueKind.ShouldBe(JsonValueKind.Number);
+        counts.GetProperty("refundsAwaitingApproval").ValueKind.ShouldBe(JsonValueKind.Null);
+        // Finance lists refund approvals only.
+        financeCounts.GetProperty("refundsAwaitingApproval").ValueKind.ShouldBe(JsonValueKind.Number);
+        financeCounts.GetProperty("openCancellationRequests").ValueKind.ShouldBe(JsonValueKind.Null);
+        financeCounts.GetProperty("outboxDeadLetters").ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task The_order_timeline_shows_the_staff_members_name()
+    {
+        var orderId = await OrderInReview(MockBookingScenarios.TimeoutBookedFamilyName);
+        var itemId = (await LoadOrder(orderId)).Items[0].Id;
+        var named = TestStaffTokens.For(TestStaffTokens.Operations, extraClaims: [new Claim("name", "Olive Operations")]);
+
+        using var check = await Send(HttpMethod.Post, $"{_orders}/{orderId}/items/{itemId}/review-checks", named, new { reason = "TICKET-9" });
+        using var details = await Send(HttpMethod.Get, $"{_orders}/{orderId}", Staff());
+
+        check.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var timeline = (await Read(details)).GetProperty("timeline").EnumerateArray().ToList();
+        var byStaff = timeline.Where(e => e.GetProperty("actor").GetString()!.StartsWith("staff:", StringComparison.Ordinal)).ToList();
+        byStaff.ShouldNotBeEmpty();
+        byStaff.ShouldAllBe(e => e.GetProperty("actorName").GetString() == "Olive Operations");
+        timeline.Where(e => !e.GetProperty("actor").GetString()!.StartsWith("staff:", StringComparison.Ordinal))
+            .ShouldAllBe(e => e.GetProperty("actorName").ValueKind == JsonValueKind.Null);
+        // The timeline itself keeps the staff id only.
+        (await LoadOrder(orderId)).Timeline.ShouldNotContain(e => e.Actor.Contains("Olive", StringComparison.Ordinal));
+    }
+
+    private string Today() => DateOnly.FromDateTime(api.Clock.GetUtcNow().UtcDateTime).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private async Task SetCreatedAt(Guid orderId, DateTimeOffset createdAt)
+    {
+        using var scope = api.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<OrdersDbContext>().Orders.Where(o => o.Id == orderId)
+            .ExecuteUpdateAsync(set => set.SetProperty(o => o.CreatedAt, createdAt), Ct); // test data
+    }
+
+    // The same Api and database with other bounds for a search by surname.
+    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> SearchBounds(OrderSearchOptions bounds) =>
+        api.WithWebHostBuilder(b => b.ConfigureServices(s => s.Configure<OrderSearchOptions>(o =>
+        {
+            o.SurnameMatchLimit = bounds.SurnameMatchLimit;
+            o.ScanBatchSize = bounds.ScanBatchSize;
+            o.MaxScannedOrders = bounds.MaxScannedOrders;
+        })));
+
+    private static async Task<HttpResponseMessage> SendTo(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> host, string url)
+    {
+        using var client = host.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Staff());
+        var response = await client.SendAsync(request, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return response;
+    }
+
+    // ASCII letters only (traveller names are), unique per call.
+    private static string UniqueSurname() => "Srch" + new string([.. Guid.NewGuid().ToString("N")[..10].Select(c => (char)('a' + (c % 26)))]);
+
+    // Every order the search finds, following the cursor.
+    private async Task<List<Guid>> SearchAll(string query, int pageSize = 50, Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>? host = null)
+    {
+        List<Guid> found = [];
+        string? cursor = null;
+        do
+        {
+            var url = $"{_orders}/search?{query}&limit={pageSize}{(cursor is null ? "" : $"&cursor={cursor}")}";
+            using var page = host is null ? await Send(HttpMethod.Get, url, Staff()) : await SendTo(host, url);
+            page.StatusCode.ShouldBe(HttpStatusCode.OK);
+            var body = await Read(page);
+            found.AddRange(body.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderId").GetGuid()));
+            cursor = body.GetProperty("nextCursor").GetString();
+        }
+        while (cursor is not null);
+
+        return found;
+    }
+
+    private async Task<List<Guid>> QueueAll(string itemStatus)
+    {
+        List<Guid> found = [];
+        string? cursor = null;
+        do
+        {
+            using var page = await Send(HttpMethod.Get, $"{_orders}?itemStatus={itemStatus}&limit=50{(cursor is null ? "" : $"&cursor={cursor}")}", Staff());
+            var body = await Read(page);
+            found.AddRange(body.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderId").GetGuid()));
+            cursor = body.GetProperty("nextCursor").GetString();
+        }
+        while (cursor is not null);
+
+        return found;
+    }
+
+    // The host's warnings and above, with their event names.
+    private sealed class SecurityLog : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<string> Events { get; } = new();
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Messages.Enqueue(formatter(state, exception));
+            if (eventId.Name is { } name)
+            {
+                Events.Enqueue(name);
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
     // ---------- Helpers ----------
 
     private static string Staff() => TestStaffTokens.For(TestStaffTokens.Operations);
@@ -509,6 +907,14 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     // A checkout whose supplier answer was lost: the item is PendingConfirmation.
     private async Task<Guid> PendingOrder(string surname)
     {
+        var (orderId, status) = await CheckoutOrder(surname);
+        status.ShouldBe(HttpStatusCode.Accepted); // pending: the supplier's answer was lost
+        return orderId;
+    }
+
+    // A flight checkout for one adult with this surname (a mock scenario name, or any other name for a plain booking).
+    private async Task<(Guid OrderId, HttpStatusCode Checkout)> CheckoutOrder(string surname)
+    {
         var token = TestCustomerTokens.For($"object-{Guid.NewGuid():N}", DateTimeOffset.UtcNow);
         using var client = api.CreateClient();
         var departure = DateOnly.FromDateTime(api.Clock.GetUtcNow().UtcDateTime).AddDays(30).ToString("yyyy-MM-dd");
@@ -526,8 +932,7 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
             travellers = new[] { new { type = "Adult", givenNames = "Ada", surname, dateOfBirth = "1990-12-10", gender = "Female" } },
         })).Dispose();
         using var checkout = await Send(HttpMethod.Post, $"/api/v1/orders/{orderId}/checkout", token, new { paymentMethodToken = MockPaymentMethods.Approved }, $"pay-{Guid.NewGuid():N}");
-        checkout.StatusCode.ShouldBe(HttpStatusCode.Accepted); // pending: the supplier's answer was lost
-        return orderId;
+        return (orderId, checkout.StatusCode);
     }
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string url, string? token, object? body = null, string? key = null)

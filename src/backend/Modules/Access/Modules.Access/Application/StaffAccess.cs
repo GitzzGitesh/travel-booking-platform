@@ -1,3 +1,4 @@
+using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Access.Domain;
@@ -11,7 +12,7 @@ namespace TravelBooking.Modules.Access.Application;
 /// </summary>
 internal static class StaffRoles
 {
-    /// <summary>Bookings and payments operations: queues, timelines, and settling reviews by lookup.</summary>
+    /// <summary>Bookings and payments operations: queues, timelines, settling reviews by lookup, and finding orders by traveller surname (BO-1).</summary>
     public const string Operations = "Operations";
 
     /// <summary>Privacy and legal: legal holds on personal data (Q9).</summary>
@@ -33,7 +34,7 @@ internal static class StaffRoles
         [Operations] =
         [
             StaffPermissions.OrdersRead, StaffPermissions.BookingsReviewResolve, StaffPermissions.PaymentsRead, StaffPermissions.PaymentsReviewResolve,
-            StaffPermissions.RefundsRequest, StaffPermissions.OutboxRead, StaffPermissions.OutboxReplay,
+            StaffPermissions.RefundsRequest, StaffPermissions.OutboxRead, StaffPermissions.OutboxReplay, StaffPermissions.CustomersRead,
         ],
         [Privacy] = [StaffPermissions.OrdersRead, StaffPermissions.PersonalDataLegalHold],
         [Legal] = [StaffPermissions.OrdersRead, StaffPermissions.PersonalDataLegalHoldApprove],
@@ -74,18 +75,47 @@ internal sealed class RoleAssignment
     public List<string> Roles { get; set; } = [];
 }
 
+internal enum StaffSaveOutcome
+{
+    Saved,
+
+    /// <summary>Changed at the same time (rowversion): nothing was saved.</summary>
+    Conflict,
+
+    /// <summary>The Amadeus sign is held by another staff member (the filtered unique index).</summary>
+    SignTaken,
+}
+
 internal interface IStaffStore
 {
     Task<StaffMember?> FindByIdentityAsync(string issuer, string objectId, CancellationToken cancellationToken);
 
+    /// <summary>The staff member by internal id; tracked for a change, otherwise read-only.</summary>
+    Task<StaffMember?> FindAsync(Guid id, bool tracked, CancellationToken cancellationToken);
+
+    /// <summary>The directory, oldest first by (CreatedAt, Id), after <paramref name="after"/> (the cursor).</summary>
+    Task<IReadOnlyList<StaffMember>> ListAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken);
+
     /// <summary>Adds the member; false if this account was added at the same time (unique constraint).</summary>
     Task<bool> TryAddAsync(StaffMember member, CancellationToken cancellationToken);
+
+    /// <summary>Saves a changed member read without tracking; false on a concurrent change (last writer wins elsewhere).</summary>
+    Task<bool> TryUpdateAsync(StaffMember member, CancellationToken cancellationToken);
+
+    /// <summary>Adds an audit entry, saved atomically with the next <see cref="TrySaveAsync"/>.</summary>
+    void Audit(AuditEntry entry);
+
+    Task<StaffSaveOutcome> TrySaveAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Maps a validated workforce account to its internal staff id, creating it on first sign-in (safe under concurrency).</summary>
-internal sealed class StaffDirectory(IStaffStore store, TimeProvider timeProvider)
+/// <summary>
+/// Maps a validated workforce account to its internal staff id, creating it on first sign-in (safe under concurrency).
+/// With a profile (the sign-in's name and email claims), it is recorded when it changed: best effort, so a concurrent
+/// change is ignored and a sign-in never fails because of it.
+/// </summary>
+internal sealed class StaffAccounts(IStaffStore store, TimeProvider timeProvider)
 {
-    public async Task<string?> ResolveAsync(string? issuer, string? objectId, CancellationToken cancellationToken)
+    public async Task<string?> ResolveAsync(string? issuer, string? objectId, StaffProfile? profile, CancellationToken cancellationToken)
     {
         if (!StaffMember.IsValidIdentity(issuer, objectId))
         {
@@ -94,10 +124,20 @@ internal sealed class StaffDirectory(IStaffStore store, TimeProvider timeProvide
 
         if (await store.FindByIdentityAsync(issuer!, objectId!, cancellationToken) is { } existing)
         {
+            if (profile is not null && existing.UpdateProfile(profile, timeProvider.GetUtcNow()))
+            {
+                await store.TryUpdateAsync(existing, cancellationToken); // a concurrent change wins; the next sign-in records it
+            }
+
             return existing.StaffId;
         }
 
         var member = StaffMember.For(issuer!, objectId!, timeProvider.GetUtcNow());
+        if (profile is not null)
+        {
+            member.UpdateProfile(profile, timeProvider.GetUtcNow());
+        }
+
         if (await store.TryAddAsync(member, cancellationToken))
         {
             return member.StaffId;

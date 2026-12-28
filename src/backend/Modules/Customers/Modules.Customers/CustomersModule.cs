@@ -57,6 +57,7 @@ public static class CustomersModule
         services.AddScoped<SaveTravelDocumentHandler>();
         services.AddScoped<IOrderTravellers, OrderTravellersReadinessQuery>();
         services.AddScoped<IOrderContacts, OrderContactsQuery>();
+        services.AddScoped<ITravellerOrderLookup, SqlTravellerOrderLookup>(); // BO-1: staff search by surname (ids only)
         services.AddScoped<TravelDocumentReader>();
         services.AddScoped<LegalHoldHandler>();
         services.AddScoped<PersonalDataPurger>();

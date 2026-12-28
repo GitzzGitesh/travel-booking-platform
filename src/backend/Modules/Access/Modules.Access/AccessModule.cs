@@ -16,6 +16,7 @@ using Microsoft.IdentityModel.Tokens;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Application;
 using TravelBooking.Modules.Access.Contracts;
+using TravelBooking.Modules.Access.Domain;
 using TravelBooking.Modules.Access.Endpoints;
 using TravelBooking.Modules.Access.Infrastructure;
 
@@ -48,7 +49,9 @@ public static partial class AccessModule
                 sql.EnableRetryOnFailure();
             }));
         services.AddScoped<IStaffStore, SqlStaffStore>();
-        services.AddScoped<StaffDirectory>();
+        services.AddScoped<StaffAccounts>();
+        services.AddScoped<StaffDirectoryHandler>(); // BO-1: the Amadeus sign
+        services.AddScoped<IStaffDirectory, SqlStaffDirectory>(); // BO-1: staff names for staff-facing read models
         services.AddScoped<IRoleGrantStore, SqlRoleGrantStore>();
         services.AddScoped<RoleChangeHandler>();
         services.AddValidation(); // the request types in this module's Endpoints namespace (ADR 0003)
@@ -152,13 +155,26 @@ public static partial class AccessModule
             return;
         }
 
-        if (await MapStaffAsync(context.HttpContext, token.Issuer, objectId) is not { } mapped)
+        if (await MapStaffAsync(context.HttpContext, token.Issuer, objectId, ProfileOf(principal)) is not { } mapped)
         {
             Fail(context, "not-a-staff-account");
             return;
         }
 
         principal.AddIdentity(mapped);
+    }
+
+    // BO-1: the directory keeps the name and email the identity provider gives (PII, never logged). The email claim, or
+    // else preferred_username when it is an address (Entra issues email only as an optional claim).
+    internal static StaffProfile ProfileOf(ClaimsPrincipal principal)
+    {
+        var email = principal.FindFirst("email")?.Value;
+        if (string.IsNullOrWhiteSpace(email) && principal.FindFirst("preferred_username")?.Value is { } username && username.Contains('@', StringComparison.Ordinal))
+        {
+            email = username;
+        }
+
+        return new StaffProfile(principal.FindFirst("name")?.Value, email);
     }
 
     // Only we issue the staff id and permissions: a token or session carrying them, in any spelling, is refused.
@@ -182,10 +198,10 @@ public static partial class AccessModule
     // The account's internal staff id (created on first sign-in) and its permissions, read live on every request: the
     // configuration bootstrap plus approved managed grants, so an approved revocation (or a grant removed from
     // configuration) takes effect at once. Null when the account is not a valid staff identity.
-    internal static async Task<ClaimsIdentity?> MapStaffAsync(HttpContext http, string? issuer, string? objectId)
+    internal static async Task<ClaimsIdentity?> MapStaffAsync(HttpContext http, string? issuer, string? objectId, StaffProfile? profile = null)
     {
         var services = http.RequestServices;
-        if (await services.GetRequiredService<StaffDirectory>().ResolveAsync(issuer, objectId, http.RequestAborted) is not { } staffId)
+        if (await services.GetRequiredService<StaffAccounts>().ResolveAsync(issuer, objectId, profile, http.RequestAborted) is not { } staffId)
         {
             return null;
         }
@@ -230,6 +246,23 @@ public static partial class AccessModule
         group.MapPost("/role-changes/{requestId:guid}/decision", AdminAccessEndpoints.Decide)
             .WithName("DecideRoleChange")
             .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.AccessGrantsApprove))
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        // BO-1: the staff directory (name and email from sign-in, PII; the Amadeus sign, Internal).
+        group.MapGet("/staff", AdminStaffDirectoryEndpoints.List)
+            .WithName("ListStaffDirectory")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.AccessStaffRead))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        group.MapPut("/staff/{staffId:guid}/amadeus-sign", AdminStaffDirectoryEndpoints.SetAmadeusSign)
+            .WithName("SetStaffAmadeusSign")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.AccessStaffManage))
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)

@@ -137,20 +137,6 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
             .Take(limit)
             .ToListAsync(cancellationToken);
 
-    // One plain predicate per kind, so each seeks its own index (the key, or the reference's filtered index) instead of
-    // an OR over parameters. The reference compares as the column's collation does (case-insensitive): staff type it as
-    // they read it.
-    public async Task<IReadOnlyList<Order>> SearchAsync(string? bookingReference, Guid? orderId, int limit, CancellationToken cancellationToken)
-    {
-        var orders = db.Orders.AsNoTracking().Include(o => o.Items);
-        var found = orderId is { } id
-            ? orders.Where(o => o.Id == id)
-            : bookingReference is { } reference
-                ? orders.Where(o => o.Items.Any(i => i.SupplierLocator == reference))
-                : orders.Where(o => false);
-        return await found.OrderByDescending(o => o.CreatedAt).ThenBy(o => o.Id).Take(limit).ToListAsync(cancellationToken);
-    }
-
     public void Audit(BuildingBlocks.Audit.AuditEntry entry) => db.Set<BuildingBlocks.Audit.AuditEntry>().Add(entry);
 
     // The order, its items and its timeline are read by separate queries (split query). A change committed between them
@@ -288,4 +274,112 @@ internal sealed class SqlOrderHistory(OrdersDbContext db) : IOrderHistory
             .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id)
             .Take(limit)
             .ToListAsync(cancellationToken);
+}
+
+/// <summary>
+/// BO-1: the operations search and queue counts, read-only. Each criterion is one more condition; references compare as
+/// their columns' collation does (case-insensitive). Newest first by (CreatedAt, Id), the cursor before that pair.
+/// </summary>
+internal sealed class SqlOrderSearchStore(OrdersDbContext db) : IOrderSearchStore
+{
+    public async Task<IReadOnlyList<Order>> SearchAsync(OrderSearchCriteria criteria, IReadOnlyCollection<Guid>? orderIds, CancellationToken cancellationToken) =>
+        await Matching(criteria, orderIds).Include(o => o.Items)
+            .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id)
+            .Take(criteria.Limit)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<(Guid Id, DateTimeOffset CreatedAt)>> FindCandidatesAsync(OrderSearchCriteria criteria, int take, CancellationToken cancellationToken) =>
+        [.. (await Matching(criteria, null)
+            .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id)
+            .Select(o => new { o.Id, o.CreatedAt })
+            .Take(take)
+            .ToListAsync(cancellationToken)).Select(o => (o.Id, o.CreatedAt))];
+
+    private IQueryable<Order> Matching(OrderSearchCriteria criteria, IReadOnlyCollection<Guid>? orderIds)
+    {
+        IQueryable<Order> orders = db.Orders.AsNoTracking();
+        if (criteria.OrderId is { } id)
+        {
+            orders = orders.Where(o => o.Id == id);
+        }
+
+        if (criteria.Reference is { } reference)
+        {
+            orders = orders.Where(o => o.Items.Any(i => i.SupplierLocator == reference)); // its filtered index
+        }
+
+        if (criteria.TicketNumber is { } ticket)
+        {
+            // A whole entry of the comma-separated list, never part of one, compared without hyphens and spaces on both
+            // sides (the term is normalised already; the stored numbers are as the supplier returned them). A scan of
+            // ticketed items: fine at pilot volume (a child table of tickets is a BO-8 follow-up).
+            var entry = "," + ticket + ",";
+            orders = orders.Where(o => o.Items.Any(i => i.TicketNumbers != null && ("," + i.TicketNumbers.Replace("-", "").Replace(" ", "") + ",").Contains(entry)));
+        }
+
+        if (orderIds is not null)
+        {
+            orders = orders.Where(o => orderIds.Contains(o.Id));
+        }
+
+        if (criteria.From is { } from)
+        {
+            var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            orders = orders.Where(o => o.CreatedAt >= start);
+        }
+
+        if (criteria.To is { } to)
+        {
+            var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            orders = orders.Where(o => o.CreatedAt < end);
+        }
+
+        if (criteria.ItemStatus is { } status)
+        {
+            orders = orders.Where(o => o.Items.Any(i => i.Status == status));
+        }
+
+        if (criteria.Product is { } product)
+        {
+            orders = orders.Where(o => o.Items.Any(i => i.Product == product));
+        }
+
+        if (criteria.Before is { } before)
+        {
+            orders = orders.Where(o => o.CreatedAt < before.CreatedAt || (o.CreatedAt == before.CreatedAt && o.Id.CompareTo(before.Id) < 0));
+        }
+
+        return orders;
+    }
+
+    // Distinct orders per item status, in one grouped query, as the queues list them (an order with two items in review
+    // counts once); and the "booked after release" queue (ADR 0040).
+    public async Task<ItemQueueCounts> CountItemQueuesAsync(CancellationToken cancellationToken)
+    {
+        OrderItemStatus[] queues = [OrderItemStatus.ManualReview, OrderItemStatus.PendingConfirmation, OrderItemStatus.Booking, OrderItemStatus.CancellationPending];
+        var counts = await db.Set<OrderItem>().AsNoTracking()
+            .Where(i => queues.Contains(i.Status))
+            .GroupBy(i => i.Status)
+            .Select(g => new { Status = g.Key, Orders = g.Select(i => EF.Property<Guid>(i, "OrderId")).Distinct().Count() })
+            .ToDictionaryAsync(g => g.Status, g => g.Orders, cancellationToken);
+        var bookedAfterRelease = await db.Set<OrderItem>().AsNoTracking()
+            .Where(i => i.BookedAfterReleaseAt != null && (i.Status == OrderItemStatus.ManualReview || i.Status == OrderItemStatus.CancellationPending))
+            .Select(i => EF.Property<Guid>(i, "OrderId")).Distinct().CountAsync(cancellationToken);
+        return new ItemQueueCounts(
+            counts.GetValueOrDefault(OrderItemStatus.ManualReview), counts.GetValueOrDefault(OrderItemStatus.PendingConfirmation),
+            counts.GetValueOrDefault(OrderItemStatus.Booking), counts.GetValueOrDefault(OrderItemStatus.CancellationPending), bookedAfterRelease);
+    }
+
+    public Task<int> CountOpenCancellationRequestsAsync(CancellationToken cancellationToken) =>
+        db.Set<CancellationRequest>().AsNoTracking().CountAsync(r => r.Status == CancellationRequestStatus.Open, cancellationToken);
+
+    public Task<int> CountRefundsAwaitingApprovalAsync(CancellationToken cancellationToken) =>
+        db.Set<RefundCase>().AsNoTracking().CountAsync(r => r.Status == RefundCaseStatus.PendingApproval, cancellationToken);
+}
+
+/// <summary>No staff names: the fallback where the Access module is not composed (the Worker, which has no staff reads).</summary>
+internal sealed class NoStaffNames : Modules.Access.Contracts.IStaffDirectory
+{
+    public Task<IReadOnlyDictionary<string, string>> FindDisplayNamesAsync(IReadOnlyCollection<string> staffIds, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
 }
