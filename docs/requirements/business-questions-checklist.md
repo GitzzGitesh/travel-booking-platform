@@ -4,7 +4,7 @@ This page lists every question the development team needs the business (Ahlan Tr
 
 Most rows have a **default in the code**. That default is safe: the application already works with it and does nothing irreversible. Each answer replaces a default; none of the defaults block development.
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28.
 
 ## 1. Blocking production: needed before going live
 
@@ -39,7 +39,7 @@ Last updated: 2026-12-27.
 |---|---|---|---|
 | 17 | **Consumer and travel law per market:** package travel, price display, cancellation rights | Q2 | Not yet confirmed |
 | 18 | **Retention:** the final financial retention period, invoice-name requirements, the basis for cross-border data transfer, minors' data, and document retention per market | Q9, ADR 0020 | Retention rules from ADR 0020, pending counsel |
-| 19 | **Text of the legal pages:** terms and privacy | CUS-23 | Page shells only (batch 7) |
+| 19 | **Legal texts and consent:** the terms of sale (agency fee, withdrawal right, price validity, cancellation and refund), the privacy notice (INPDP, foreign recipients, retention), the cookie policy and whether a banner is needed, the legal notice (legal name, registration and tax IDs, licence and ONTT guarantee, director of publication, host), their languages, and whether terms acceptance is recorded per order | **Q25**, CUS-23, CMP-02 | Draft page shells with no legal wording, marked noindex; no terms checkbox at checkout and no cookie banner |
 | 20 | **Languages** besides English | — | English only |
 | 21 | **Customer self-service cancellation:** may customers cancel at the supplier themselves, without staff, and for which products and fare types? | **Q22** | Customers only ask; staff cancel. Customers see an indicative refund quote first, which binds nothing |
 | 22 | **Itinerary receipt content:** what must the itinerary and e-ticket email legally contain (IATA Resolution 722f, carrier notices, baggage and conditions of carriage)? Is a PDF attachment required, and French and Arabic versions? | **Q23** | An English HTML itinerary and email, labelled "Itinerary"; the airline's e-ticket record is authoritative; no PDF |
@@ -67,4 +67,5 @@ These are working and recorded in their ADRs. The business can keep them or chan
 - Customers ask to cancel and see an indicative refund quote; staff complete every cancellation (Q22).
 - The itinerary and e-ticket email are English HTML, labelled "Itinerary", with no PDF (Q23).
 - A booking found after the payment hold was released is cancelled at the supplier and never charged (Q24, ADR 0040).
+- The legal pages are draft shells with no legal wording, kept out of search engines; no terms checkbox and no cookie banner until counsel answers (Q25).
 - Replaying an undelivered system message needs the `outbox.replay` permission and a ticket reference, with no second approver (ADR 0040).

@@ -107,8 +107,8 @@ Each table below has two parts, matched by ID:
 | CUS-20 | Changes and exchanges | Date change and re-issue | none | Not implemented |
 | CUS-21 | Account and profile | Profile, contact, preferences | none | Not implemented |
 | CUS-22 | Saved travellers | With consent | none | Not implemented |
-| CUS-23 | Legal pages and consent | CGV/terms, privacy, cookies, agency identity, withdrawal right, price validity | none | Not implemented |
-| CUS-24 | Support, 404 and error pages | Branded 404/500, help | none | Not implemented |
+| CUS-23 | Legal pages and consent | CGV/terms, privacy, cookies, agency identity, withdrawal right, price validity | Batch 7: four prerendered shells (`/legal/terms`, `/legal/privacy`, `/legal/cookies`, `/legal/notice`), linked from the footer, each with a "Draft awaiting counsel" notice, the topics it will cover and robots noindex; only facts already true (company, head office and email; the cookies the site sets). No legal wording | Shells done; texts await counsel (Q25) |
+| CUS-24 | Support, 404 and error pages | Branded 404/500, help | Batch 7 (F-91): a wildcard route to a branded 404 page sent with HTTP 404 and `no-store` (an unknown legal slug too; the URL is never echoed); a static branded 500 page sent by the SSR error handler with HTTP 500 and `no-store`, plain text if it cannot be read; a prerendered help page (`/help`) with the footer contact channels, finding a booking, references, cancellation requests (Q22) and offline-only bookings (Q13); Help in the footer | Done |
 | CUS-25 | Homepage discovery | Popular routes, offers, SEO landing pages | Search form + 3 cards | Partial |
 | CUS-26 | Promotions and promo codes | Server-side validated discounts | none | Not implemented |
 | CUS-27 | Accessibility | WCAG 2.2 AA | axe on all E2E journeys (`tests/e2e/support/page-checks.ts`) | Verified (EN, LTR) |
@@ -141,8 +141,8 @@ Each table below has two parts, matched by ID:
 | CUS-20 | Supplier exchange API; at launch, support handles it | P2 | 10/15/25 | — | Post |
 | CUS-21 | Basic account page | P1 | 3/5/8 | Profile editable | Prod |
 | CUS-22 | Traveller profiles with consent | P2 | 5/8/12 | — | Post |
-| CUS-23 | Counsel drafts; pages, footer, terms checkbox with evidence (see CMP-02) | P0 | 3/5/8 | Counsel sign-off; acceptance recorded per order | M4 |
-| CUS-24 | Wildcard route, SSR 500 page, help page | P0 | 2/3/5 | No unbranded errors | M4 |
+| CUS-23 | Counsel drafts; pages, footer, terms checkbox with evidence (see CMP-02) | P0 | 3/5/8 | Counsel sign-off; acceptance recorded per order. Shells and footer links done in batch 7; texts await counsel (Q25) | M4 |
+| CUS-24 | Wildcard route, SSR 500 page, help page | P0 | 2/3/5 | No unbranded errors. Done in batch 7 | M4 |
 | CUS-25 | Popular Tunisian routes, SEO pages | P1 | 3/5/8 | — | Prod |
 | CUS-26 | Promotion engine with maker-checker | P2 | 8/12/18 | — | Post |
 | CUS-27 | Re-run in FR and AR (RTL) | P0 | in L10N | axe passes in all locales | M4 |
@@ -376,7 +376,7 @@ All CMP rows are **Not implemented** today. Most need counsel first; every row i
 | ID | Capability | Needs | Pri | Effort | Done when | Milestone |
 |---|---|---|---|---|---|---|
 | CMP-01 | INPDP declaration and transfer authorisation inputs | Processing inventory and data-flow map from engineering | P0 | 2/3/5 | Filing submitted by the client | M2 |
-| CMP-02 | Consent and terms acceptance evidence | Store the terms version and acceptance time per order; separate marketing opt-in | P0 | 2/3/5 | Evidence exportable | M4 |
+| CMP-02 | Consent and terms acceptance evidence | Store the terms version and acceptance time per order; separate marketing opt-in | P0 | 2/3/5 | Evidence exportable. **Deferred (batch 7):** an acceptance record must name a versioned, approved text, so recording acceptance of a draft would evidence consent to nothing; the orders column, migration and contract change are built with the approved texts in one change, once counsel answers Q25 (one text or several, FR/AR, withdrawal wording R-12, BIZ-04) | M4 |
 | CMP-03 | Data-subject requests | Access export, rectification, objection workflow (staff tool) | P0 | 3/5/8 | A request is fulfilled within the policy | M4 |
 | CMP-04 | Children's data | Counsel's opinion on art. 28; implement the agreed basis | P0 | 1/2/4 | Counsel sign-off | M4 |
 | CMP-05 | Destruction process | Counsel on art. 45; document the purge evidence | P1 | 1/2/3 | Purge evidence report | Prod |

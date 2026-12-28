@@ -1,5 +1,8 @@
 import { Routes } from '@angular/router';
+import { knownLegalPage, legalPageFor } from './legal/legal-pages';
 
+// Every route here except the wildcard needs its own entry in app.routes.server.ts: the server's wildcard renders the
+// 404 page with status 404, so a page left out would be served as "not found" (app.routes.spec.ts checks it).
 export const routes: Routes = [
   {
     path: '',
@@ -25,5 +28,23 @@ export const routes: Routes = [
     path: 'booking/:orderId/itinerary',
     title: 'Itinerary | Ahlan Trips',
     loadComponent: () => import('./booking/itinerary-page').then((m) => m.ItineraryPage),
+  },
+  {
+    path: 'help',
+    title: 'Help and support | Ahlan Trips',
+    loadComponent: () => import('./help/help-page').then((m) => m.HelpPage),
+  },
+  {
+    // Only the four legal slugs match (legal/legal-pages.ts); any other falls through to the 404 page.
+    path: 'legal/:page',
+    title: (route) => `${legalPageFor(route.paramMap.get('page'))?.title} | Ahlan Trips`,
+    canMatch: [knownLegalPage],
+    loadComponent: () => import('./legal/legal-page').then((m) => m.LegalPage),
+  },
+  {
+    // Last: anything else is "not found" (the server sends it with status 404, app.routes.server.ts).
+    path: '**',
+    title: 'Page not found | Ahlan Trips',
+    loadComponent: () => import('./not-found/not-found-page').then((m) => m.NotFoundPage),
   },
 ];

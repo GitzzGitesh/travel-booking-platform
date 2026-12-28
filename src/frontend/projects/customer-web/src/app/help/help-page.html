@@ -1,0 +1,71 @@
+<div class="page support-page">
+  <h1>Help and support</h1>
+  <p class="lead">Answers about your bookings, and how to reach the Ahlan Trips team.</p>
+
+  <section class="card section" aria-labelledby="help-contact">
+    <h2 id="help-contact">Contact us</h2>
+    <dl class="channels">
+      <div>
+        <dt>Email</dt>
+        <dd>
+          <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+        </dd>
+      </div>
+      <div>
+        <dt>WhatsApp</dt>
+        <dd>
+          @for (number of contact.whatsApp; track number.href) {
+            <a [href]="number.href" target="_blank" rel="noopener"
+              >{{ number.label }}<span class="visually-hidden"> (opens in a new tab)</span></a
+            >
+          }
+        </dd>
+      </div>
+      <div>
+        <dt>Head office</dt>
+        <dd>{{ contact.headOffice[0] }}<br />{{ contact.headOffice[1] }}</dd>
+      </div>
+    </dl>
+    <p>
+      <a [href]="contact.contactPage.href" target="_blank" rel="noopener"
+        >Our contact page<span class="visually-hidden"> (opens in a new tab)</span></a
+      >
+    </p>
+  </section>
+
+  <section class="card section" aria-labelledby="help-find">
+    <h2 id="help-find">Find your booking</h2>
+    <p>
+      Sign in, then open <a routerLink="/trips">Manage your bookings</a> to see every trip you have
+      booked with us. The confirmation email we send once a booking is confirmed has its booking
+      reference.
+    </p>
+  </section>
+
+  <section class="card section" aria-labelledby="help-references">
+    <h2 id="help-references">Your references</h2>
+    <p>
+      The booking reference is the airline's or the hotel's own reference for your trip. It is shown
+      on your booking page and in your confirmation email. Keep it for your trip and when you
+      contact us.
+    </p>
+    <p>E-ticket numbers appear on your booking page and itinerary once the tickets are issued.</p>
+  </section>
+
+  <section class="card section" aria-labelledby="help-cancel">
+    <h2 id="help-cancel">Changes and cancellations</h2>
+    <p>
+      To cancel, open the booking and choose "Ask to cancel this booking". You can first see an
+      estimate of what you would get back. Our team then completes the cancellation with the airline
+      or hotel. For any other question about a booking, contact us.
+    </p>
+  </section>
+
+  <section class="card section" aria-labelledby="help-offline">
+    <h2 id="help-offline">Bookings we can't take online</h2>
+    <p>
+      Online, a flight booking is for up to 9 seated travellers with at least one adult. For 10 or
+      more passengers, or for children travelling without an adult, please contact us.
+    </p>
+  </section>
+</div>
