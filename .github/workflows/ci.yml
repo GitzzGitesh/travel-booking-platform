@@ -89,6 +89,9 @@ jobs:
       - name: Build customer-web
         run: npx ng build customer-web
 
+      - name: Check the customer-web error page is strict-CSP compatible
+        run: npm run check:customer-web-error-page-csp
+
       - name: Test customer-web
         run: npx ng test customer-web --watch=false
 

@@ -1,0 +1,35 @@
+/* The help page's contact list; everything else is the support pages' layout (ui/support-page.css). */
+.channels {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+
+.channels > div {
+  display: contents;
+}
+
+.channels dt {
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.channels dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+@media (max-width: 479.98px) {
+  .channels {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .channels dd + dt,
+  .channels > div + div dt {
+    margin-block-start: var(--space-3);
+  }
+}

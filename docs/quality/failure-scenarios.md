@@ -6,7 +6,7 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **71 scenarios in 10 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-90) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **72 scenarios in 10 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-91) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
@@ -19,7 +19,7 @@ Levels: U = domain/application unit · I = integration (real DB) · A = API · C
 | `F-6x` | Security and personal data | F-60–F-69 (10) |
 | `F-7x` | Customer notices | F-70–F-72 (3) |
 | `F-8x` | Operations and recovery | F-80–F-81 (2) |
-| `F-9x` | Customer site | F-90 (1) |
+| `F-9x` | Customer site | F-90–F-91 (2) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
 
@@ -133,3 +133,4 @@ Add a new scenario with the next free ID in its category's band, and update this
 | ID | Scenario | Expected behaviour | Levels | Status |
 |---|---|---|---|---|
 | F-90 | The airport lookup is unavailable, rate-limited (429) or finds nothing | Manual three-letter airport entry still searches; the customer is told that suggestions are unavailable; the search form is never blocked. The lookup is our own reference data (no supplier call), anonymous, limited per client by the `/api/v1` group, validated at the boundary (400 for 1 or 51 characters, digits, markup, a limit outside 1–10), and its query never reaches logs or spans | A, U (frontend), E | Backend done (batch 6, CUS-03; A: RateLimitingTests.F90_lookup_over_the_anonymous_limit_is_429 (the flight search still answers that client), AirportLookupTests.Invalid_query_is_400_validation_problem, AirportLookupTests.Unknown_text_is_an_empty_success, PlatformTelemetryTests.Query_values_never_reach_an_exported_span). U: `airport-combobox.spec.ts` F90_lookup_error_keeps_manual_code_entry_and_announces_it, 429_announces_unavailable, Enter with no active option commits the typed code. E: `flight-search.spec.ts` "F-90 Manual_IATA_entry_still_searches when the lookup is rate-limited" . **Done** (A, U, E) |
+| F-91 | A server-side render or the SSR server itself fails | The customer gets the branded static error page (`public/errors/500.html`: no script, no app stylesheet, so it shows even when Angular failed) with HTTP 500 and `Cache-Control: no-store`, and no error name, message, stack or path. The log line has the method and path only (never the query string). If the page cannot be read at startup, the response is plain text "Internal Server Error"; once the response has started, the error goes to Express, which closes the connection. An unknown address is not a failure: it is the branded 404 page (CUS-24) | U (frontend), E | **Done** (U, E; batch 7, CUS-24). U: `server-error-handler.spec.ts` F91_returns_branded_page_without_details_and_no_store, F91_falls_back_to_plain_text_without_page, logs the path without the query string, delegates to Express when the response has already started. E: `shell.spec.ts` "F91 Error_page_static_is_branded_and_accessible" (the static page, `no-store`, no script, axe). The page is also checked for a strict script-src in CI (`check:customer-web-error-page-csp`) |

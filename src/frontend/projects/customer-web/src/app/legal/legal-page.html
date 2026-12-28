@@ -1,0 +1,84 @@
+@if (info(); as page) {
+  <div class="page support-page">
+    <h1>{{ page.heading }}</h1>
+
+    <div class="alert alert-warning draft">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3 2 20h20L12 3zM12 10v4M12 17h.01" />
+      </svg>
+      <p>
+        <strong>Draft awaiting counsel.</strong> This page will publish our approved
+        {{ page.publishes }}. Until then, <a routerLink="/help">contact us</a> with any question.
+      </p>
+    </div>
+
+    <section class="card section" aria-labelledby="legal-topics">
+      <h2 id="legal-topics">What this page will cover</h2>
+      <ul class="topics">
+        @for (topic of page.counselSupplies; track topic) {
+          <li>{{ topic }}</li>
+        }
+      </ul>
+    </section>
+
+    @if (page.slug === 'notice') {
+      <section class="card section" aria-labelledby="legal-identity">
+        <h2 id="legal-identity">Who we are</h2>
+        <dl class="facts">
+          <div>
+            <dt>Company</dt>
+            <dd>Ahlan Trips</dd>
+          </div>
+          <div>
+            <dt>Head office</dt>
+            <dd>{{ contact.headOffice[0] }}<br />{{ contact.headOffice[1] }}</dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>
+              <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+            </dd>
+          </div>
+          <div>
+            <dt>Licence number</dt>
+            <dd>To be published</dd>
+          </div>
+        </dl>
+      </section>
+    }
+
+    @if (page.slug === 'cookies') {
+      <section class="card section" aria-labelledby="legal-cookies">
+        <h2 id="legal-cookies">Cookies this site sets</h2>
+        <p class="note">A technical list for review. Every cookie here is needed for signing in.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Purpose</th>
+                <th scope="col">Lifetime</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (cookie of cookies; track cookie.name) {
+                <tr>
+                  <th scope="row">
+                    <code>{{ cookie.name }}</code>
+                  </th>
+                  <td>{{ cookie.purpose }}</td>
+                  <td>{{ cookie.lifetime }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="note">
+          The site also keeps one flag in your browser's storage, <code>ahlan.intro.v1</code>, so
+          that the logo animation plays on your first visit only. It holds no personal data and is
+          never sent to us.
+        </p>
+      </section>
+    }
+  </div>
+}

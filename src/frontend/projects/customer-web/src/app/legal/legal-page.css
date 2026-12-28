@@ -1,0 +1,78 @@
+/* A legal page shell; the support pages' layout is in ui/support-page.css. */
+.draft p {
+  margin: 0;
+}
+
+.topics {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.note {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+
+.facts > div {
+  display: contents;
+}
+
+.facts dt {
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+th,
+td {
+  padding: var(--space-3);
+  border-block-end: 1px solid var(--color-hairline);
+  text-align: start;
+  vertical-align: top;
+}
+
+thead th {
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+tbody th {
+  font-weight: 600;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 479.98px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .facts dd + dt {
+    margin-block-start: var(--space-3);
+  }
+}

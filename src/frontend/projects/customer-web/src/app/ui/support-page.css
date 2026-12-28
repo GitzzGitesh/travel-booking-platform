@@ -1,0 +1,67 @@
+/*
+ * The support pages' shared layout (404, help, legal; design-system.md): the page column, a large title, a muted lead
+ * line, white cards for sections, and an iOS-style list of links with a chevron. Tokens and primitives only.
+ */
+.support-page {
+  display: grid;
+  gap: var(--space-5);
+  padding-block: var(--space-6) var(--space-8);
+}
+
+h1 {
+  font-size: var(--text-large-title);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.lead {
+  max-width: 40rem;
+  color: var(--color-muted);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.section h2 {
+  font-size: var(--text-title);
+  font-weight: 700;
+}
+
+.section p,
+.section li {
+  max-width: 44rem;
+}
+
+.link-list {
+  display: grid;
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+
+.link-list li + li {
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.link-list a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-5);
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.link-list a:hover {
+  color: var(--color-accent-text);
+}
+
+.chevron {
+  margin-inline-start: auto;
+  color: var(--color-muted);
+}

@@ -11,6 +11,7 @@
     "generate:api-client": "ng-openapi-gen --config ng-openapi-gen.json && ng-openapi-gen --config ng-openapi-gen.admin.json",
     "check:api-client": "tsc -p projects/api-client/tsconfig.json && tsc -p projects/admin-api-client/tsconfig.json",
     "check:admin-web-csp": "node tools/check-strict-csp.mjs dist/admin-web/browser/index.html",
+    "check:customer-web-error-page-csp": "node tools/check-strict-csp.mjs dist/customer-web/browser/errors/500.html",
     "check:app-boundaries": "node tools/check-app-boundaries.mjs"
   },
   "private": true,

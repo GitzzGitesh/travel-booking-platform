@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Something went wrong | Ahlan Trips</title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <!--
+      The SSR server's error page (server-error-handler.ts, F-91). Self-contained on purpose: it must show even when
+      Angular itself failed, so it has no script and no app stylesheet. Its literal colours are customer-web's tokens
+      (the one documented exception, docs/architecture/design-system.md): ink #1d1d1f on white 16.8:1, muted #6e6e73 on
+      white 5.07:1, link #b63f00 on white 5.68:1. The email and WhatsApp numbers repeat app/site-footer/contact-channels.ts.
+    -->
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        background: #f5f5f7;
+        color: #1d1d1f;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+        line-height: 1.5;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+      }
+      main {
+        width: 100%;
+        max-width: 34rem;
+        padding: 2rem 1.5rem;
+        background: #ffffff;
+        border: 1px solid rgb(0 0 0 / 0.08);
+        border-radius: 20px;
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+      }
+      img {
+        display: block;
+        height: 40px;
+        width: auto;
+        margin-block-end: 1.5rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.75rem;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 1rem;
+      }
+      .muted {
+        color: #6e6e73;
+      }
+      a {
+        color: #b63f00;
+        font-weight: 600;
+      }
+      a:focus-visible {
+        outline: 3px solid #b63f00;
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      .home {
+        display: inline-block;
+        margin-block: 0.5rem 1.5rem;
+        padding: 0.75rem 1.5rem;
+        border-radius: 999px;
+        background: #1d1d1f;
+        color: #ffffff;
+        text-decoration: none;
+      }
+      .home:focus-visible {
+        outline-color: #1d1d1f;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 0.5rem 1rem;
+        margin: 0;
+      }
+      dt {
+        font-weight: 600;
+      }
+      dd {
+        margin: 0;
+      }
+      dd a + a {
+        margin-inline-start: 1rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/brand/ahlan-trips-logo.png" alt="Ahlan Trips" width="957" height="313" />
+      <h1>Something went wrong on our side</h1>
+      <p class="muted">Please try again in a moment.</p>
+      <a class="home" href="/">Go to the home page</a>
+      <p>If it keeps happening, contact us:</p>
+      <dl>
+        <dt>Email</dt>
+        <dd><a href="mailto:info@ahlan-trips.com">info@ahlan-trips.com</a></dd>
+        <dt>WhatsApp</dt>
+        <dd>
+          <a href="https://wa.me/21627764593">+216 27 764 593</a>
+          <a href="https://wa.me/21627764649">+216 27 764 649</a>
+        </dd>
+      </dl>
+    </main>
+  </body>
+</html>

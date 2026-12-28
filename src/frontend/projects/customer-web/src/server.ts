@@ -5,10 +5,22 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { serverErrorHandler } from './server-error-handler';
+import { createServerErrorHandler } from './server-error-handler';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
+
+/** The branded error page (public/errors/500.html), read once at startup; null if it cannot be read (plain text then). */
+function tryRead(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+const errorPage = tryRead(join(browserDistFolder, 'errors/500.html'));
 
 const app = express();
 app.disable('x-powered-by');
@@ -25,6 +37,12 @@ app.use(
     maxAge: '1y',
     index: false,
     redirect: false,
+    // The error page is never cached, so a changed contact or a fixed page shows at once (F-91).
+    setHeaders: (res, path) => {
+      if (path.endsWith(join('errors', '500.html'))) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+    },
   }),
 );
 
@@ -39,9 +57,9 @@ app.use((req, res, next) => {
 });
 
 /**
- * Final error handler: generic 500, never a stack trace.
+ * Final error handler: the branded 500 page (or plain text), never a stack trace.
  */
-app.use(serverErrorHandler);
+app.use(createServerErrorHandler(errorPage));
 
 /**
  * Start the server if this module is the main entry point, or it is ran via PM2.
@@ -55,6 +73,11 @@ if (isMainModule(import.meta.url) || process.env['pm_id']) {
     }
 
     console.log(`Node Express server listening on http://localhost:${port}`);
+    if (errorPage === null) {
+      console.error(
+        'SSR error page (errors/500.html) could not be read: errors are sent as plain text',
+      );
+    }
   });
 }
 

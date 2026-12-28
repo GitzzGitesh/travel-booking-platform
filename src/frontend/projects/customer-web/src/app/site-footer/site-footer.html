@@ -54,6 +54,7 @@
           <li><a routerLink="/">Flights</a></li>
           <li><a routerLink="/hotels">Hotels</a></li>
           <li><a routerLink="/trips">My trips</a></li>
+          <li><a routerLink="/help">Help</a></li>
         </ul>
       </section>
 
@@ -70,16 +71,29 @@
         </ul>
       </section>
 
+      <section aria-labelledby="footer-legal">
+        <h2 id="footer-legal">Legal</h2>
+        <ul>
+          @for (page of legalPages; track page.slug) {
+            <li>
+              <a [routerLink]="['/legal', page.slug]">{{ page.title }}</a>
+            </li>
+          }
+        </ul>
+      </section>
+
       <section aria-labelledby="footer-contact">
         <h2 id="footer-contact">Get in touch</h2>
         <dl class="contact">
           <div>
             <dt>Head office</dt>
-            <dd>Immeuble Nour City, B1-4, Centre Urbain Nord,<br />Tunis 1082, Tunisia</dd>
+            <dd>{{ contact.headOffice[0] }}<br />{{ contact.headOffice[1] }}</dd>
           </div>
           <div>
             <dt>Email</dt>
-            <dd><a href="mailto:info@ahlan-trips.com">info&#64;ahlan-trips.com</a></dd>
+            <dd>
+              <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+            </dd>
           </div>
           <div>
             <dt>WhatsApp</dt>
