@@ -56,6 +56,37 @@ These go to Amadeus or the account manager, not to the business itself. The ques
 - how long a priced offer stays bookable (our placeholder is 15 minutes);
 - which error codes mean sold out, expired or price changed.
 
+## 4b. Back office (from the back-office plan, 2026-12-28)
+
+The full context is in [`../product/back-office-plan.md`](../product/back-office-plan.md) section 6. Each answer moves to [`open-questions.md`](open-questions.md) (Q26 onward).
+
+| # | Question | Default in the code until answered | Who answers |
+|---|---|---|---|
+| BQ-1 | B2B model: wallet, credit or both? Payment terms? Who approves limits? | Credit only, 30 days, FinanceManager approves, no wallet | Product owner |
+| BQ-2 | Is corporate (travel policy, approvers) a target segment? | No: corporates are Company accounts with no policy features | Product owner |
+| BQ-3 | When does the agency portal launch, and on which identity? | Step 2 after the pilot, same Entra External ID tenant | Product owner |
+| BQ-4 | Pilot payment method: card through a gateway, bank transfer, or at the counter? | Card when the gateway is ready; until then bank transfer recorded as a receipt | Product owner |
+| BQ-5 | VAT on the ticket service fee and commission: 7% or 19%? | 19% on fee and commission (from the legacy seed; `Agence.taux_tva` = 7 is unused), 0% on fare and taxes; flagged unconfirmed | Accountant |
+| BQ-6 | Cut-over date and numbering: carry the counters or start a new series? Separate series for online invoices? | First day of a month after the pilot; counters carried; online series `W` | Accountant |
+| BQ-7 | Is "VAT on margin" valid for packages and hotels abroad? Is FDCST (1%) due? | Margin mode available but unconfirmed; FDCST configured off | Accountant |
+| BQ-8 | El Fatoora: is the TTN application filed (proof kept)? Does it cover B2C invoices and credit notes? | Owner files now; credit notes treated as TEIF documents; HTML or paper while onboarding | Accountant, Lawyer |
+| BQ-9 | Which accounting software takes the GL export, and in what format? | CSV journal with aux codes | Accountant |
+| BQ-10 | Retention of financial records: 10 years? Rules for the invoice name of B2C buyers (Q14)? | 10 years; party snapshot kept, excluded from search after the customer purge | Accountant, Lawyer |
+| BQ-11 | Withholding base on ticket invoices (full amount or fee only)? Which clients trigger the 25% VAT withholding? | Full invoice amount; public bodies flagged by hand | Accountant |
+| BQ-12 | Are hotel contracts, allotments and events still sold? | They stay in legacy, and so do their sales (blocks cut-over until answered) | Product owner |
+| BQ-13 | BSP: legacy (Res 818g) or NewGen rules? Remittance cycle? Can we get a sample billing file? | Twice monthly; CSV import as in legacy | Product owner (asks IATA BSP Tunisia) |
+| BQ-14 | Can the 10-working-day withdrawal right be excluded for non-refundable fares, and with what wording? | Record consent to immediate performance on every order (with Q25) | Lawyer |
+| BQ-15 | Are legacy ID document numbers needed? | Not imported | Product owner |
+| BQ-16 | Is the INPDP declaration filed? Is transfer authorisation needed for Azure EU, Amadeus and email? | Owner files both before go-live | Lawyer |
+| BQ-17 | Which clients are exempt from stamp duty? | Only those with an exemption number recorded | Accountant |
+| BQ-18 | Is a "note d'honoraires globale" needed instead of an invoice for B2C? | Invoice for every order | Accountant |
+| BQ-19 | Should supplier FX transfers be traced (BCT current transfers)? | Out of scope; kept in the accounting software | Accountant |
+| BQ-20 | Is the online-sales notification to the Ministry of Tourism (arrêté 9 Aug 2007 art. 11) filed? | Owner files before go-live | Lawyer |
+| BQ-21 | Can each maker-checker pair be staffed (two finance people)? | Administrator acts as checker, never the same person | Product owner |
+| BQ-22 | Helpdesk build vs buy? WhatsApp at launch? | Minimal build, email and web form only | Product owner |
+| BQ-23 | Agency ONTT category, guarantee amount, and rules on resale to other agencies | Assume category A; B2B agencies must show their own licence | Lawyer |
+| BQ-24 | Does Amadeus Enterprise give void, reissue and queue access for our office? | Assumed yes; BO-8 waits for it | Amadeus |
+
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 
 These are working and recorded in their ADRs. The business can keep them or change them:
