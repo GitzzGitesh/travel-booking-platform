@@ -2,10 +2,12 @@
   #tile
   type="button"
   id="travellers"
-  class="tile"
+  class="tile chosen"
   aria-haspopup="dialog"
   [class.invalid]="invalid()"
   [attr.aria-describedby]="errorId()"
+  [appPop]="total() + ' ' + cabinLabel()"
+  [appPopHold]="sheetOpen()"
   (click)="open()"
 >
   <span class="field-label">Travellers &amp; cabin</span>

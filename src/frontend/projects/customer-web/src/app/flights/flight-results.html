@@ -191,7 +191,7 @@
               type="button"
               class="btn select"
               [class.btn-outline]="!isSelected"
-              [class.btn-primary]="isSelected"
+              [class.btn-dark]="isSelected"
               [attr.aria-pressed]="isSelected"
               [attr.aria-describedby]="'offer-' + offerIndex + '-price'"
               [disabled]="savingOfferId() !== null"
@@ -242,7 +242,7 @@
     />
   </div>
   <div class="sheet-foot">
-    <button type="button" class="btn btn-primary show-button" (click)="closeFilters()">
+    <button type="button" class="btn btn-dark show-button" (click)="closeFilters()">
       Show {{ visible().length }} {{ visible().length === 1 ? 'flight' : 'flights' }}
     </button>
   </div>

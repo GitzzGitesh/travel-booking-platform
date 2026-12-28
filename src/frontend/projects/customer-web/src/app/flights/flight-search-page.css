@@ -40,18 +40,13 @@
   cursor: text;
 }
 
+/* The code's size, weight and spacing come from the search card (styles.css, .search.pass .code-input). */
 .code-input {
   width: 100%;
   min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: var(--text-2xl);
-  font-weight: 800;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-condensed);
-  line-height: 1.15;
-  letter-spacing: 0.04em;
   text-transform: uppercase;
   outline: none;
 }
@@ -59,20 +54,16 @@
 .code-input::placeholder {
   /* The size of the empty field (styles.css), so the prompt fits on a phone. */
   font-size: 1em;
-  font-weight: 500;
-  font-stretch: 100%;
+  font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-  color: var(--color-muted);
+  color: var(--color-label);
   opacity: 1;
 }
 
+/* The swap control's place and look come from the search card (styles.css, .search.pass .swap). */
 .swap {
-  position: absolute;
   z-index: 1;
-  inset-block-start: calc(50% - 22px);
-  inset-inline-start: calc(50% - 22px);
-  box-shadow: var(--shadow-md);
 }
 
 .content {
@@ -93,12 +84,15 @@
 }
 
 .results-head h2 {
-  font-size: var(--text-3xl);
+  font-size: var(--text-title);
+  font-weight: 700;
 }
 
+/* Focus moved here by the page, never by the person: no ring. */
 .results-head h2:focus,
 .selection h3:focus {
   outline: none;
+  box-shadow: none;
 }
 
 .search-summary {
@@ -178,17 +172,17 @@
   width: 80%;
 }
 
+/*
+ * The selection: a white card floating at the foot of the results. It answers the choice by rising into place on a
+ * spring (transform only, full contrast at once).
+ */
 .selection {
   position: sticky;
   inset-block-end: var(--space-4);
   z-index: 2;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-}
-
-/* The selection bar answers the choice: it rises into place (transform only, full contrast at once). */
-.selection {
-  transition: transform var(--duration-enter) var(--ease-out);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-float);
+  transition: transform var(--duration-spring) var(--ease-spring);
 }
 
 @starting-style {
@@ -202,31 +196,32 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2) var(--space-5);
   padding: var(--space-4) var(--space-5);
-  background: var(--color-night);
-  color: var(--color-on-night);
+  border: 1px solid var(--color-hairline);
+  background: var(--color-surface);
+  color: var(--color-ink);
 }
 
 .selection h3 {
-  font-size: var(--text-lg);
+  font-size: var(--text-headline);
+  font-weight: 700;
 }
 
 .sel-route {
-  color: var(--color-on-night-muted);
+  color: var(--color-muted);
 }
 
 .sel-price {
   display: grid;
   justify-items: end;
   font-size: var(--text-xs);
-  color: var(--color-on-night-muted);
+  color: var(--color-muted);
 }
 
 .sel-price .amount {
   font-size: var(--text-2xl);
-  font-weight: 800;
-  color: var(--color-brand-on-night);
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-condensed);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -241,11 +236,12 @@
   display: flex;
   gap: var(--space-2);
   padding-block-start: var(--space-2);
-  border-block-start: 1px solid var(--color-night-2);
+  border-block-start: 1px solid var(--color-hairline);
   font-size: var(--text-sm);
+  color: var(--color-muted);
 }
 
-/* Price check (revalidation) inside the dark selection bar */
+/* Price check (revalidation) inside the selection */
 .price-check {
   grid-column: 1 / -1;
   display: flex;
@@ -254,8 +250,10 @@
   gap: var(--space-2) var(--space-3);
 }
 
-.price-check :focus {
+/* Only the result the page moves focus to drops the ring; its buttons keep theirs. */
+.price-check [tabindex='-1']:focus {
   outline: none;
+  box-shadow: none;
 }
 
 .confirmed {
@@ -263,13 +261,13 @@
   align-items: center;
   gap: var(--space-2);
   font-weight: 600;
-  color: var(--color-success-on-night);
+  color: var(--color-success);
 }
 
 .check-problem {
   flex-basis: 100%;
   font-size: var(--text-sm);
-  color: var(--color-danger-on-night);
+  color: var(--color-danger);
 }
 
 .price-change {
@@ -307,19 +305,6 @@
 }
 
 @media (max-width: 639.98px) {
-  .fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .swap {
-    inset-inline: auto var(--space-4);
-    transform: rotate(90deg);
-  }
-
   .trip-type .segmented {
     flex-wrap: nowrap;
     max-width: 100%;
@@ -332,10 +317,6 @@
 
   .content {
     padding-block: var(--space-6);
-  }
-
-  .results-head h2 {
-    font-size: var(--text-2xl);
   }
 
   .selection.saved {

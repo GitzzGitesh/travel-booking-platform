@@ -60,10 +60,11 @@ const products: readonly Product[] = [
 ];
 
 /**
- * The top of both search pages, laid out like the travel sites customers know: the travel photograph fills the band
- * (the site header is see-through over it until the page scrolls), the product switch (a wide white card of icons)
- * overlaps the search pass's top edge, and the pass (projected) holds the search, whose button sits on its bottom edge.
- * The photograph ends soon after, so the next section already shows on the first screen.
+ * The top of both search pages, laid out like the travel sites customers know: a bright travel photograph (Paris for
+ * flights, a hotel room for hotels) fills the band under the frosted header, washed to white at the top and fading into
+ * the canvas at the foot; the product switch (a glass pill bar) overlaps the search card's top edge, and the card
+ * (projected) holds the search, whose button sits on its bottom edge. The page's large title sits above the switch on
+ * a frosted chip, so it reads at full contrast whatever the photograph shows.
  */
 @Component({
   selector: 'app-search-hero',
@@ -73,11 +74,20 @@ const products: readonly Product[] = [
     <section class="hero" aria-labelledby="search-heading">
       <div class="backdrop" aria-hidden="true">
         <img
-          src="/images/hero-airport.jpg"
+          [src]="'/images/hero/' + product() + '-1280.webp'"
+          [attr.srcset]="
+            '/images/hero/' +
+            product() +
+            '-1280.webp 1280w, /images/hero/' +
+            product() +
+            '-2000.webp 2000w'
+          "
+          sizes="100vw"
           alt=""
           width="2000"
-          height="1333"
+          height="1100"
           fetchpriority="high"
+          decoding="async"
         />
       </div>
 
@@ -92,16 +102,20 @@ const products: readonly Product[] = [
                   @case ('search') {
                     @let tab = asSearch(item.tab);
                     <a
+                      class="pill-link"
                       [routerLink]="tab.route"
                       [class.active]="product() === tab.id"
                       [attr.aria-current]="product() === tab.id ? 'page' : null"
                     >
+                      @if (product() === tab.id) {
+                        <span class="pill-thumb" aria-hidden="true"></span>
+                      }
                       <ng-container *ngTemplateOutlet="icon; context: { $implicit: item }" />
                       <span class="label">{{ item.label }}</span>
                     </a>
                   }
                   @case ('soon') {
-                    <span class="soon">
+                    <span class="pill-link soon">
                       <ng-container *ngTemplateOutlet="icon; context: { $implicit: item }" />
                       <span class="label">{{ item.label }}</span>&ngsp;<span class="badge"
                         >Soon</span
@@ -130,36 +144,36 @@ const products: readonly Product[] = [
   styles: `
     .hero {
       position: relative;
-      /* The photograph runs up under the site header, which is see-through over it. */
+      /* The photograph runs up under the site header, to the top of the window. */
       margin-block-start: calc(-1 * var(--header-height));
-      padding-block: calc(var(--header-height) + var(--space-5)) var(--space-8);
+      padding-block: calc(var(--header-height) + clamp(var(--space-7), 6vw, 6rem)) var(--space-9);
     }
 
-    /* The photograph fills the band; the scrim darkens it for the header's white words and the photo's edges. */
+    /* The bright photograph fills the band, up behind the transparent header, and fades into the canvas at its foot. */
     .backdrop {
       position: absolute;
       inset: 0;
       overflow: hidden;
-      background: var(--color-night);
+      background: var(--color-canvas);
     }
 
     .backdrop img {
+      display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: 50% 35%;
+      object-position: center;
     }
 
     .backdrop::after {
       content: '';
       position: absolute;
       inset: 0;
+      /* No wash at the top; the last 120px fade into the page so there is no hard edge. */
       background: linear-gradient(
         to bottom,
-        color-mix(in srgb, var(--color-night) 75%, transparent) 0,
-        color-mix(in srgb, var(--color-night) 70%, transparent) var(--header-height),
-        color-mix(in srgb, var(--color-night) 30%, transparent) 60%,
-        color-mix(in srgb, var(--color-night) 55%, transparent) 100%
+        transparent calc(100% - 120px),
+        var(--color-canvas) 100%
       );
     }
 
@@ -168,9 +182,9 @@ const products: readonly Product[] = [
     }
 
     /*
-     * The product switch: a wide white card of icons, centred, overlapping the pass's top edge (the pass leaves room
-     * for it). The chosen product has an orange label and the orange rule; the others lift their icon on hover. It
-     * wraps rather than scrolls, so every product stays in view and no focus ring is clipped; phones get two rows.
+     * The product switch: an opaque white pill bar (the card under it is the glass), centred, overlapping the card's
+     * top edge (the card leaves room for it). Its links are the shared pill links (styles.css). It wraps rather than
+     * scrolls, so every product stays in view; phones get a grid of three.
      */
     .product-tabs {
       position: relative;
@@ -178,18 +192,21 @@ const products: readonly Product[] = [
       width: fit-content;
       max-width: calc(100% - 2 * var(--space-6));
       margin: 0 auto calc(-1 * var(--switch-overlap));
-      border-radius: var(--radius-lg);
+      /* A pill on one row (56px high); a rounded bar if it wraps. */
+      border-radius: 28px;
       background: var(--color-surface);
-      box-shadow: var(--shadow-md);
+      box-shadow:
+        0 0 0 1px var(--color-hairline),
+        var(--shadow-card);
     }
 
     .product-tabs ul {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: var(--space-1);
+      gap: 2px;
       margin: 0;
-      padding: var(--space-2) var(--space-4) 0;
+      padding: 6px;
       list-style: none;
     }
 
@@ -198,132 +215,45 @@ const products: readonly Product[] = [
       flex: none;
     }
 
-    .product-tabs a,
     .product-tabs .soon {
-      position: relative;
-      display: grid;
-      grid-template-rows: auto auto 1fr;
-      justify-items: center;
-      align-content: start;
-      gap: var(--space-1);
-      width: 6.75rem;
-      padding: var(--space-2) var(--space-2) var(--space-3);
-      border-radius: var(--radius-md) var(--radius-md) 0 0;
-      color: var(--color-muted);
-      font-size: var(--text-sm);
-      font-weight: 600;
-      line-height: 1.25;
-      text-align: center;
-      text-decoration: none;
-      transition:
-        color var(--duration-quick) var(--ease-out),
-        background-color var(--duration-quick) var(--ease-out);
-    }
-
-    .product-tabs a::after {
-      content: '';
-      position: absolute;
-      inset-inline: var(--space-3);
-      inset-block-end: 0;
-      height: 3px;
-      border-radius: 3px 3px 0 0;
-      background: var(--color-brand);
-      transform: scaleX(0);
-      transition: transform var(--duration-base) var(--ease-out);
-    }
-
-    .product-tabs a:hover {
-      background: var(--color-canvas);
-      color: var(--color-ink);
-    }
-
-    .product-tabs a:hover::after {
-      transform: scaleX(0.4);
-    }
-
-    .product-tabs a.active {
-      color: var(--color-accent-text);
-      font-weight: 700;
-    }
-
-    .product-tabs a.active::after {
-      transform: scaleX(1);
-    }
-
-    .product-tabs .soon {
-      color: var(--color-muted);
       font-weight: 500;
       cursor: default;
     }
 
-    /* Under the label, so it never covers the icon; it is part of the item's text ("Villas and homestays Soon"). */
+    /* Part of the item's text ("Villas and homestays Soon"). */
     .product-tabs .soon .badge {
-      align-self: start;
-      padding-block: 0;
-      font-size: var(--text-xs);
-    }
-
-    .product-icon {
-      width: 2.25rem;
-      height: 2.25rem;
-      fill: none;
-      stroke: var(--color-ink);
-      stroke-width: 1.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      transition: transform var(--duration-base) var(--ease-out);
-    }
-
-    .product-icon .fill {
-      fill: var(--color-surface);
-      transition: fill var(--duration-quick) var(--ease-out);
-    }
-
-    .product-tabs a:hover .product-icon {
-      transform: translateY(-3px);
-    }
-
-    .product-tabs a:hover .product-icon .fill {
-      fill: var(--color-brand-soft);
-    }
-
-    .product-tabs a.active .product-icon {
-      stroke: var(--color-accent-text);
-    }
-
-    .product-tabs a.active .product-icon .fill {
-      fill: var(--color-brand-line);
-    }
-
-    .product-tabs .soon .product-icon {
-      stroke: var(--color-muted);
+      background: var(--color-tint-hover);
     }
 
     @media (max-width: 639.98px) {
       .hero {
-        padding-block: calc(var(--header-height) + var(--space-4)) var(--space-6);
+        padding-block: calc(var(--header-height) + var(--space-5)) var(--space-6);
       }
 
       .product-tabs {
         width: auto;
         max-width: none;
+        border-radius: var(--radius-card);
       }
 
       .product-tabs ul {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        padding-inline: var(--space-2);
       }
 
-      .product-tabs a,
-      .product-tabs .soon {
-        width: auto;
+      .product-tabs .pill-link {
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        padding: var(--space-2) var(--space-1);
+        border-radius: var(--radius-md);
         font-size: var(--text-xs);
+        text-align: center;
+        white-space: normal;
       }
 
-      .product-icon {
-        width: 1.875rem;
-        height: 1.875rem;
+      .product-tabs .soon .badge {
+        padding-block: 0;
       }
     }
   `,

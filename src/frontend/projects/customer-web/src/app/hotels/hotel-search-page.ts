@@ -40,6 +40,7 @@ import {
 } from '@travel-booking/api-client';
 import { HomeSections } from '../home/home-sections';
 import { SearchHero } from '../ui/search-hero';
+import { Pop, ShakeTurn } from '../ui/pop';
 import { DateRangePicker } from '../ui/date-range-picker';
 import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
@@ -127,7 +128,7 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-hotel-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DateRangePicker, SearchHero, HomeSections, PriceBreakdown],
+  imports: [ReactiveFormsModule, DateRangePicker, SearchHero, HomeSections, PriceBreakdown, Pop],
   templateUrl: './hotel-search-page.html',
   styleUrls: [
     '../flights/flight-search-page.css',
@@ -172,6 +173,8 @@ export class HotelSearchPage {
   protected readonly state = signal<SearchState>({ kind: 'idle' });
   protected readonly selection = signal<SelectionState>({ kind: 'none' });
   protected readonly submitted = signal(false);
+  /** Presentation only: the fields a search attempt could not use shake once (ui/pop.ts). */
+  protected readonly shake = new ShakeTurn();
 
   /** Belongs to one selection: a new selection starts without the last one's booking error. */
   protected readonly booking = linkedSignal<

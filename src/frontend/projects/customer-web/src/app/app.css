@@ -22,58 +22,109 @@
   inset-block-start: var(--space-3);
   inset-inline-start: var(--space-3);
   padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--color-brand);
   color: var(--color-on-brand);
   font-weight: 700;
 }
 
 /*
- * The header stays at the top of the window. Over a search page's hero photograph it is see-through, with white words;
- * once the page scrolls (and on every other page) it is white, with a shadow under it while scrolled.
+ * Pages without a hero: the header is frosted glass with a hairline. Over the hero, at the top of the page, it is
+ * transparent: the photograph runs to the top of the window, a soft dark gradient sits behind white words, and the
+ * My trips and Sign in chips stay opaque. Once the page scrolls it turns to white frosted glass with a soft shadow, in
+ * 300ms; scrolled back to the top it is transparent again. Without backdrop-filter it is opaque white (styles.css).
  */
 .site-header {
   position: sticky;
   inset-block-start: 0;
   z-index: 20;
-  background: var(--color-surface);
   color: var(--color-ink);
-  box-shadow: 0 1px 0 var(--color-line);
+  box-shadow: none;
   transition:
-    background-color var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out);
+    background-color 300ms var(--ease-out),
+    box-shadow 300ms var(--ease-out),
+    color 300ms var(--ease-out),
+    -webkit-backdrop-filter 300ms var(--ease-out),
+    backdrop-filter 300ms var(--ease-out);
+}
+
+/* The gradient behind the words over the photograph. */
+.site-header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: calc(var(--header-height) + var(--space-6));
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.42), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms var(--ease-out);
+}
+
+.site-header::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--color-hairline-strong);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms var(--ease-out);
 }
 
 .site-header.scrolled {
-  box-shadow: var(--shadow-md);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.site-header.scrolled::after,
+.site-header:not(.over-hero)::after {
+  opacity: 1;
 }
 
 .site-header.over-hero {
-  --color-focus: var(--color-focus-on-night);
-  background: transparent;
+  background-color: transparent;
   box-shadow: none;
-  color: var(--color-on-night);
+  color: var(--color-on-photo);
+  /* The same functions as the glass, at rest, so the blur eases in and out. */
+  -webkit-backdrop-filter: saturate(100%) blur(0);
+  backdrop-filter: saturate(100%) blur(0);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.site-header.over-hero::before {
+  opacity: 1;
+}
+
+.site-header.over-hero .trips-sub {
+  color: var(--color-on-photo);
+}
+
+.site-header.over-hero .menu-button {
+  background: var(--color-surface);
 }
 
 .bar {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-5);
   height: var(--header-height);
 }
 
 .brand {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
+  border-radius: var(--radius-sm);
   text-decoration: none;
 }
 
-/* The Ahlan Trips logo: the orange suitcase reads on white, on the photograph and on the dark footer alike. */
+/* The Ahlan Trips logo: the orange suitcase reads on the glass and on the light footer alike. */
 .brand .logo {
   display: block;
   width: auto;
-  height: 48px;
+  height: 40px;
 }
 
 .primary-nav {
@@ -93,7 +144,7 @@
 
 .primary-nav ul {
   flex: 1;
-  align-items: stretch;
+  align-items: center;
 }
 
 .primary-nav li {
@@ -101,75 +152,7 @@
   align-items: center;
 }
 
-/* The products, as on the hero's switch: an icon over its name, the current one in orange with an orange rule below. */
-.primary-nav .product a {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  height: 100%;
-  min-width: 4.5rem;
-  padding-inline: var(--space-3);
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-decoration: none;
-  transition: color var(--duration-quick) var(--ease-out);
-}
-
-.primary-nav .product a::after {
-  content: '';
-  position: absolute;
-  inset-inline: var(--space-3);
-  inset-block-end: 0;
-  height: 3px;
-  border-radius: 3px 3px 0 0;
-  background: var(--color-brand);
-  transform: scaleX(0);
-  transition: transform var(--duration-base) var(--ease-out);
-}
-
-.primary-nav .product a:hover {
-  color: var(--color-ink);
-}
-
-.primary-nav .product a.active {
-  color: var(--color-accent-text);
-  font-weight: 700;
-}
-
-.primary-nav .product a.active::after {
-  transform: scaleX(1);
-}
-
-.product-icon {
-  width: 1.625rem;
-  height: 1.625rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform var(--duration-base) var(--ease-out);
-}
-
-.product-icon .fill {
-  fill: var(--color-surface);
-  transition: fill var(--duration-quick) var(--ease-out);
-}
-
-.primary-nav .product a:hover .product-icon {
-  transform: translateY(-2px);
-}
-
-.primary-nav .product a:hover .product-icon .fill {
-  fill: var(--color-brand-soft);
-}
-
-.primary-nav .product a.active .product-icon .fill {
-  fill: var(--color-brand-line);
-}
+/* The products are pill links (styles.css, shared with the search hero's product switch). */
 
 /* My trips: an icon and two lines, at the far end of the navigation. */
 .primary-nav .trips {
@@ -189,11 +172,7 @@
 }
 
 .trips a:hover {
-  background: var(--color-canvas);
-}
-
-.over-hero .trips a:hover {
-  background: rgb(255 255 255 / 0.12);
+  background: var(--color-tint-hover);
 }
 
 .trips-icon {
@@ -202,14 +181,9 @@
   place-items: center;
   width: 2.25rem;
   height: 2.25rem;
-  border-radius: var(--radius-pill);
-  background: var(--color-brand-soft);
-  color: var(--color-accent-text);
-}
-
-.over-hero .trips-icon {
-  background: rgb(255 255 255 / 0.14);
-  color: var(--color-brand-on-night);
+  border-radius: var(--radius-icon);
+  background: var(--color-fill);
+  color: var(--color-ink);
 }
 
 .trips-text {
@@ -222,22 +196,14 @@
   font-weight: 700;
 }
 
+/* Ink-2 on the glass: at least 5.3:1 even over the photograph's darkest parts. */
 .trips-sub {
   font-size: var(--text-xs);
-  color: var(--color-muted);
-}
-
-/* Full on-night white over the photograph: the muted tone is too faint over its brightest parts. */
-.over-hero .trips-sub {
-  color: var(--color-on-night);
+  color: var(--color-ink-2);
 }
 
 .trips a.active .trips-title {
   color: var(--color-accent-text);
-}
-
-.over-hero .trips a.active .trips-title {
-  color: var(--color-brand-on-night);
 }
 
 .soon-item {
@@ -246,7 +212,7 @@
   gap: var(--space-2);
   min-height: var(--tap);
   padding-inline: var(--space-3);
-  color: var(--color-muted);
+  color: var(--color-ink-2);
   font-weight: 500;
 }
 
@@ -257,9 +223,8 @@
   gap: var(--space-2);
 }
 
-/* The one orange action in the header, as on the Ahlan Trips site. */
+/* A grey fill pill: the gradient stays for the page's own primary action. */
 .sign-in {
-  border-radius: var(--radius-pill);
   padding-inline: var(--space-4);
 }
 
@@ -268,17 +233,23 @@
   place-items: center;
   width: var(--tap);
   height: var(--tap);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-tint-hover);
   color: var(--color-ink);
   cursor: pointer;
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
 }
 
-.over-hero .menu-button {
-  border-color: rgb(255 255 255 / 0.3);
-  background: rgb(255 255 255 / 0.12);
-  color: var(--color-on-night);
+.menu-button:hover {
+  background: var(--color-tint-press);
+}
+
+.menu-button:active {
+  scale: var(--press-scale);
+  transition-duration: var(--duration-instant);
 }
 
 .menu {
@@ -298,10 +269,15 @@
   width: 100%;
   min-height: var(--tap);
   padding-inline: var(--space-3);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   color: var(--color-ink);
   font-weight: 600;
   text-decoration: none;
+}
+
+.menu-list a:hover,
+.menu-list .link-button:hover:not(:disabled) {
+  background: var(--color-canvas);
 }
 
 .menu-list a.active {
@@ -310,7 +286,7 @@
 }
 
 .menu-list .soon-item {
-  color: var(--color-muted);
+  color: var(--color-ink-2);
 }
 
 .menu-list .link-button {
@@ -327,6 +303,7 @@ main {
 
 main:focus {
   outline: none;
+  box-shadow: none;
 }
 
 @media (max-width: 899.98px) {
@@ -344,6 +321,6 @@ main:focus {
   }
 
   .brand .logo {
-    height: 42px;
+    height: 36px;
   }
 }

@@ -16,21 +16,23 @@
 }
 
 h3 {
-  font-size: var(--text-lg);
+  font-size: var(--text-headline);
+  font-weight: 700;
 }
 
 fieldset {
   margin: 0;
   padding: var(--space-3) 0;
   border: 0;
-  border-block-start: 1px solid var(--color-line);
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 legend {
   float: inline-start;
   width: 100%;
   padding: 0;
-  font-weight: 700;
+  font-size: var(--text-subhead);
+  font-weight: 600;
 }
 
 .note {

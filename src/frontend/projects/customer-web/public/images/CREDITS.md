@@ -1,21 +1,24 @@
 # Image sources
 
-| File                           | Source                                                            | Licence                                          |
-| ------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------ |
-| `hero-airport.jpg`             | Ahlan Trips' own site (`ahlan-trips.com/assets/slider1-2000.jpg`) | Ahlan Trips                                      |
-| `destinations/dubai.webp`      | Unsplash photo `1512453979798-5ea266f8880c`                       | [Unsplash License](https://unsplash.com/license) |
-| `destinations/london.webp`     | Unsplash photo `1513635269975-59663e0ac1ad`                       | Unsplash License                                 |
-| `destinations/paris.webp`      | Unsplash photo `1502602898657-3e91760cbb34`                       | Unsplash License                                 |
-| `destinations/new-york.webp`   | Unsplash photo `1496442226666-8d4d0e62e6e9`                       | Unsplash License                                 |
-| `destinations/istanbul.webp`   | Unsplash photo `1541432901042-2d8bd64b4a9b`                       | Unsplash License                                 |
-| `destinations/singapore.webp`  | Unsplash photo `1525625293386-3f8f99389edd`                       | Unsplash License                                 |
-| `destinations/bangkok.webp`    | Unsplash photo `1508009603885-50cf7c579365`                       | Unsplash License                                 |
-| `destinations/casablanca.webp` | Unsplash photo `1539020140153-e479b8c22e70`                       | Unsplash License                                 |
-| `offers/aircraft-wing.webp`    | Unsplash photo `1436491865332-7a61a109cc05`                       | Unsplash License                                 |
-| `offers/sidi-bou-said.webp`    | Unsplash photo `1607869861980-da5f9b8b4969`                       | Unsplash License                                 |
-| `offers/beach.webp`            | Unsplash photo `1519046904884-53103b34b206`                       | Unsplash License                                 |
-| `offers/passport-map.webp`     | Unsplash photo `1488646953014-85cb44e25828`                       | Unsplash License                                 |
+Every photo is from [Unsplash](https://unsplash.com) under the [Unsplash License](https://unsplash.com/license) (free to
+use, no permission needed; credit given here as a courtesy).
 
-The destination photos are the ones the Ahlan Trips site already uses, or Unsplash photos of the same kind, downloaded at
-640 × 800 (destinations) or 800 × 520 (offers), as WebP, so the page never loads third-party images (CSP). `../brand/ahlan-trips-logo.png` is the Ahlan Trips logo
-(`ahlan-trips.com/assets/logo-mark.png`).
+| File                                               | Photo                                                                                                                        | Photographer          |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `hero/flights-1280.webp`, `hero/flights-2000.webp` | [Island resort and seaplane, Maldives](https://unsplash.com/photos/qtbV_8P_Ksk) (cropped to its middle band)                 | Shifaaz Shamoon       |
+| `hero/hotels-1280.webp`, `hero/hotels-2000.webp`   | [Plane over palm trees at sunset](https://unsplash.com/photos/Nukqi6L_5DU)                                                   | Eduardo Velazco Guart |
+| `hotels/room-2.webp`                               | [Suite with a tufted headboard](https://unsplash.com/photos/white-bed-linen-with-white-pillows-nclN_J0UtJ8)                  | Adam Winger           |
+| `offers/aircraft-wing.webp`                        | [Aircraft wing above the clouds](https://unsplash.com/photos/white-airplane-wing-across-clouds-during-daytime-PJlkDMPtFEE)   | Lee Robinson          |
+| `offers/beach-hotel.webp`                          | [Beachside resort on a sunny day](https://unsplash.com/photos/beautiful-beachside-resort-on-a-sunny-day-4VBZJ2JV54U)         | Adventure Albania     |
+| `offers/tunis-medina.webp`                         | [Tunis medina street](https://unsplash.com/photos/3qTCHot3JFA)                                                               | Alex Vasey            |
+| `offers/visa-flatlay.webp`                         | [Map, camera and passport flatlay](https://unsplash.com/photos/a-map-camera-passport-and-other-items-on-a-table-4TpfD3xrYKw) | Amy Vann              |
+| `destinations/paris.webp`                          | [Eiffel Tower under a blue sky](https://unsplash.com/photos/eiffel-tower-under-blue-sky-during-daytime-E7yulEz5p7U)          | Guillaume Bleyer      |
+| `destinations/istanbul.webp`                       | [Blue Mosque and Hagia Sophia](https://unsplash.com/photos/photography-of-mosque-buildings-oR9ZisoF_NE)                      | Daniel Burka          |
+| `destinations/dubai.webp`                          | [Dubai skyline with the Burj Khalifa](https://unsplash.com/photos/dubais-skyline-featuring-the-burj-khalifa-lMo2HjtoUpM)     | Sirav Talwar          |
+| `destinations/casablanca.webp`                     | [Hassan II Mosque courtyard](https://unsplash.com/photos/beige-concrete-building-under-blue-sky-during-daytime-XWN79nmyS44)  | Hans-Jurgen Weinhardt |
+
+The photos were downloaded once, cropped and encoded as WebP by Unsplash's image service (hero 1280 and
+2000 wide, hotel rooms 1200 × 800, offers 800 × 560, destinations 640 × 800), and are served from this app, so the
+page never loads a third-party image (privacy, reliability and the CSP). Hotel room photos illustrate the hotels page and
+its offers only, never a specific hotel's result card: the supplier gives no property photos. `../brand/ahlan-trips-logo.png`
+is the Ahlan Trips logo (`ahlan-trips.com/assets/logo-mark.png`).

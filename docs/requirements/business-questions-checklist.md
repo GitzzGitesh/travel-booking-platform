@@ -43,6 +43,7 @@ Last updated: 2026-12-27.
 | 20 | **Languages** besides English | — | English only |
 | 21 | **Customer self-service cancellation:** may customers cancel at the supplier themselves, without staff, and for which products and fare types? | **Q22** | Customers only ask; staff cancel. Customers see an indicative refund quote first, which binds nothing |
 | 22 | **Itinerary receipt content:** what must the itinerary and e-ticket email legally contain (IATA Resolution 722f, carrier notices, baggage and conditions of carriage)? Is a PDF attachment required, and French and Arabic versions? | **Q23** | An English HTML itinerary and email, labelled "Itinerary"; the airline's e-ticket record is authoritative; no PDF |
+| 23 | **Device storage consent:** does the decorative logo intro's `localStorage` flag (`ahlan.intro.v1`, no PII, never sent to the server) need consent in the target markets (ePrivacy, EU/UK), or does it count as strictly necessary? | Q2, ADR 0041 | The flag is written after the first visit's intro; if consent is needed, the intro falls back to `sessionStorage` or is not shown |
 
 ## 4. Supplier facts to confirm with Amadeus
 

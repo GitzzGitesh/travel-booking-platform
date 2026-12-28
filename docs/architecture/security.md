@@ -40,6 +40,8 @@ Tokens: the Api validates JWTs from both issuers with separate authentication sc
 | Payment | PaymentIntent IDs, last4, brand | No PAN/CVV ever. Tokens only |
 | Secrets | Supplier keys, Stripe secret keys, webhook secrets | Key Vault only, managed identity, rotation |
 
+**Browser storage (customer-web).** Besides the HttpOnly session cookie (Identity above), customer-web writes one device-storage key: `localStorage` `ahlan.intro.v1` = `"1"`, set once the first visit's decorative logo intro has played, so it is not shown again (ADR 0041). It holds no PII, no identifier and no token, and is never sent to the server. Whether a purely decorative flag needs consent in the target markets (ePrivacy) is open: business-questions checklist #23; until then it stays, and dropping it (no intro, or `sessionStorage`) is a one-line change in `app.ts`.
+
 ## Threat outline (to be expanded into a full threat model before Phase 3)
 | Threat | Mitigation |
 |---|---|

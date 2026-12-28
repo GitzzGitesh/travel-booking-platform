@@ -74,7 +74,7 @@ const passengerNames: Record<PassengerType, readonly [string, string]> = {
     }
     .total {
       padding-block-start: var(--space-1);
-      border-block-start: 1px solid currentColor;
+      border-block-start: 1px solid var(--color-hairline);
       font-weight: 700;
     }
   `,

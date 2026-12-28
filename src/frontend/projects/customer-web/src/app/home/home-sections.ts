@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FlightPath } from '../ui/flight-path';
+import { Reveal } from '../ui/reveal';
+import { SharedPhoto } from '../ui/shared-photo';
 import { offers, type OfferKind } from './offers';
 import { photoDestinations, popularDestinations } from './popular-routes';
 
@@ -7,18 +10,19 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
 
 /**
  * What the home page shows below the search before anyone searches: offers (what Ahlan Trips really offers, no invented
- * discounts), why book here, routes from Tunisia to start from (a departure board), and places to go (photographs). A
- * route's price is only known once the airline is asked, so none is shown.
+ * discounts), why book here, routes from Tunisia to start from (an inset-grouped list), and places to go (photo cards).
+ * A route's price is only known once the airline is asked, so none is shown. On the hotels page the hotel offers show a
+ * hotel room photo (never on a specific hotel's result: the supplier gives no property photos).
  */
 @Component({
   selector: 'app-home-sections',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [FlightPath, RouterLink, Reveal],
   template: `
-    <section class="panel offers" aria-labelledby="offers-heading">
+    <section class="offers" aria-labelledby="offers-heading">
       <div class="section-head">
         <h2 id="offers-heading">Offers for you</h2>
-        <div class="filters" role="group" aria-label="Show offers for">
+        <div class="filters pill-tabs" role="group" aria-label="Show offers for">
           @for (filter of filters; track filter.id) {
             <button
               type="button"
@@ -31,10 +35,17 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
         </div>
       </div>
       <ul class="offer-list">
-        @for (offer of shownOffers(); track offer.title) {
-          <li class="offer">
+        @for (offer of shownOffers(); track offer.title; let i = $index) {
+          <li class="offer card lift" [appReveal]="i" appRevealPhoto=".offer-photo img">
             <div class="offer-photo">
-              <img [src]="offer.image" alt="" width="800" height="520" loading="lazy" />
+              <img
+                [src]="(product() === 'hotels' && offer.roomImage) || offer.image"
+                alt=""
+                width="800"
+                height="560"
+                loading="lazy"
+                decoding="async"
+              />
             </div>
             <div class="offer-body">
               <p class="offer-label">{{ offer.label }}</p>
@@ -45,6 +56,7 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
                   class="offer-action"
                   [routerLink]="offer.link.route"
                   [queryParams]="offer.link.query"
+                  (click)="sharedPhoto.mark($event, '.offer-photo')"
                   >{{ offer.action }}<span class="visually-hidden">: {{ offer.title }}</span></a
                 >
               } @else {
@@ -59,7 +71,7 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       </ul>
     </section>
 
-    <section class="panel promises" aria-labelledby="promises-heading">
+    <section class="promises card" aria-labelledby="promises-heading">
       <h2 id="promises-heading" class="visually-hidden">Why travellers book with Ahlan Trips</h2>
       <div class="promise">
         <span class="promise-icon" aria-hidden="true">
@@ -111,7 +123,7 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
         <h2 id="routes-heading">Flights from Tunisia</h2>
         <p>Choose a route, then pick your dates.</p>
       </div>
-      <ul class="board">
+      <ul class="board card">
         @for (destination of destinations; track destination.to.code) {
           <li>
             <a
@@ -130,7 +142,7 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
                 }
               </span>
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
+                <path d="m9 6 6 6-6 6" />
               </svg>
             </a>
           </li>
@@ -142,15 +154,28 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       <div class="section-head">
         <h2 id="destinations-heading">Where to next</h2>
       </div>
+      <app-flight-path />
       <ul class="places">
-        @for (place of places; track place.to.code) {
-          <li>
-            <a routerLink="/" [queryParams]="{ to: place.to.code }">
+        @for (place of places; track place.to.code; let i = $index) {
+          <li [appReveal]="i" appRevealPhoto=".place-photo img">
+            <a
+              class="lift"
+              routerLink="/"
+              [queryParams]="{ to: place.to.code }"
+              (click)="sharedPhoto.mark($event, '.place-photo')"
+            >
               <span class="place-photo">
-                <img [src]="place.image" alt="" width="640" height="800" loading="lazy" />
+                <img
+                  [src]="place.image"
+                  alt=""
+                  width="640"
+                  height="800"
+                  loading="lazy"
+                  decoding="async"
+                />
               </span>
               <span class="place-name">
-                {{ place.to.city }} <span class="code">{{ place.to.code }}</span>
+                {{ place.to.city }}&ngsp;<span class="code">{{ place.to.code }}</span>
               </span>
             </a>
           </li>
@@ -161,19 +186,19 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
   styles: `
     :host {
       display: grid;
-      gap: var(--space-8);
+      gap: var(--section-gap);
     }
 
     h2 {
-      font-family: var(--font-display);
-      font-size: var(--text-3xl);
-      font-weight: 400;
+      font-size: var(--text-title);
+      font-weight: 700;
+      letter-spacing: -0.02em;
       line-height: 1.15;
     }
 
     h3 {
-      font-size: var(--text-base);
-      font-weight: 700;
+      font-size: var(--text-headline);
+      font-weight: 600;
       line-height: 1.3;
     }
 
@@ -197,123 +222,66 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
     }
 
     .section-head p {
-      font-size: var(--text-sm);
+      font-size: var(--text-subhead);
     }
 
-    /* A flat white panel on the canvas: only the search pass floats. */
-    .panel {
-      padding: var(--space-6);
-      border: 1px solid var(--color-line);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-    }
-
-    /* Offers: a filter row beside the heading, then cards with a photo beside the words. */
+    /* Offers: pill filters beside the heading, then white cards with the photo on top. */
     .offers .section-head {
       justify-content: flex-start;
     }
 
-    .filters {
-      display: flex;
-      gap: var(--space-1);
-      border-block-end: 1px solid var(--color-line);
-    }
-
-    .filters button {
-      min-height: var(--tap);
-      padding: 0 var(--space-3);
-      border: 0;
-      border-block-end: 3px solid transparent;
-      background: none;
-      color: var(--color-muted);
-      font: inherit;
-      font-size: var(--text-sm);
-      font-weight: 600;
-      cursor: pointer;
-      transition:
-        color var(--duration-quick) var(--ease-out),
-        border-color var(--duration-quick) var(--ease-out);
-    }
-
-    .filters button:hover {
-      color: var(--color-ink);
-    }
-
-    .filters button[aria-pressed='true'] {
-      border-block-end-color: var(--color-brand);
-      color: var(--color-accent-text);
-      font-weight: 700;
-    }
-
     .offer-list {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: var(--space-5);
     }
 
     .offer {
-      position: relative;
       display: grid;
-      grid-template-columns: 10rem minmax(0, 1fr);
-      gap: var(--space-4);
-      padding: var(--space-3);
-      border: 1px solid var(--color-line);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-      transition: border-color var(--duration-base) var(--ease-out);
+      grid-template-rows: auto 1fr;
     }
 
-    .offer:hover {
-      border-color: var(--color-brand);
-    }
-
-    .offer-photo,
-    .place-photo {
+    .offer-photo {
       display: block;
       overflow: hidden;
-      border-radius: var(--radius-md);
-      background: var(--color-line);
+      border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
+      background: var(--color-fill);
     }
 
     .offer-photo img {
       display: block;
       width: 100%;
-      height: 100%;
-      min-height: 9rem;
+      height: auto;
+      aspect-ratio: 16 / 10;
       object-fit: cover;
-      transition: transform var(--duration-enter) var(--ease-out);
-    }
-
-    .offer:hover .offer-photo img,
-    .places a:hover img {
-      transform: scale(1.05);
     }
 
     .offer-body {
       display: grid;
       align-content: start;
       gap: var(--space-2);
-      padding-block: var(--space-1);
+      padding: var(--space-4) var(--space-5) var(--space-5);
     }
 
     .offer-label {
-      font-size: var(--text-xs);
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--color-accent-text);
+      font-size: var(--text-footnote);
+      font-weight: 600;
+      color: var(--color-muted);
     }
 
     .offer-text {
-      font-size: var(--text-sm);
+      font-size: var(--text-subhead);
     }
 
     /* The whole card is the action's target; the link itself names it. */
     .offer-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
       justify-self: start;
       margin-block-start: var(--space-1);
-      font-size: var(--text-sm);
-      font-weight: 700;
+      font-size: var(--text-subhead);
+      font-weight: 600;
       color: var(--color-accent-text);
       text-decoration: none;
     }
@@ -322,18 +290,15 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       content: '';
       position: absolute;
       inset: 0;
-      border-radius: var(--radius-lg);
+      border-radius: var(--radius-card);
     }
 
-    .offer:hover .offer-action {
-      text-decoration: underline;
-    }
-
-    /* Why book: three statements in one white strip, each with its icon. */
+    /* Why book: three quiet statements on one white card, each led by a small ink line icon. */
     .promises {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--space-6);
+      padding: var(--space-6);
     }
 
     .promise {
@@ -346,69 +311,56 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       display: grid;
       flex: none;
       place-items: center;
-      width: 3rem;
-      height: 3rem;
-      border-radius: var(--radius-pill);
-      background: var(--color-brand-soft);
-      color: var(--color-accent-text);
-    }
-
-    .promise-icon .icon {
-      width: 1.5rem;
-      height: 1.5rem;
+      padding-block-start: 2px;
+      color: var(--color-ink-2);
     }
 
     .promise p {
       margin-block-start: var(--space-1);
-      font-size: var(--text-sm);
+      font-size: var(--text-subhead);
     }
 
-    /* The departure board: routes as type, two columns of rows on one white surface. */
+    /* Routes from Tunisia: an inset-grouped list, rows divided by hairlines inset from the codes. */
     .board {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: var(--space-6);
-      padding: var(--space-2) var(--space-5);
-      border: 1px solid var(--color-line);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
+      padding: var(--space-2) var(--space-4);
     }
 
     .board li {
-      border-block-end: 1px solid var(--color-line);
+      position: relative;
     }
 
-    .board li:nth-last-child(-n + 2) {
-      border-block-end: 0;
+    .board li:nth-child(n + 3)::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto var(--space-3);
+      border-block-start: 1px solid var(--color-hairline);
     }
 
     .board a {
       display: flex;
       align-items: center;
       gap: var(--space-4);
-      min-height: 4rem;
-      padding: var(--space-3) var(--space-2);
-      border-radius: var(--radius-sm);
+      min-height: 60px;
+      padding: var(--space-3);
+      border-radius: var(--radius-md);
       color: var(--color-ink);
       text-decoration: none;
       transition: background-color var(--duration-quick) var(--ease-out);
     }
 
     .board a:hover {
-      background: var(--color-brand-soft);
-    }
-
-    .board a:hover .city {
-      color: var(--color-accent-text);
+      background: var(--color-canvas);
     }
 
     .codes {
       flex: none;
-      width: 7.5rem;
-      font-family: var(--font-numeric);
-      font-size: var(--text-xl);
-      font-weight: 800;
-      font-stretch: var(--stretch-condensed);
+      width: 7rem;
+      font-size: var(--text-lg);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
 
@@ -429,17 +381,12 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
 
     .board .icon {
       flex: none;
-      width: 1.25rem;
-      height: 1.25rem;
-      color: var(--color-accent-text);
-      transition: transform var(--duration-quick) var(--ease-out);
+      width: 1.125rem;
+      height: 1.125rem;
+      color: var(--color-muted);
     }
 
-    .board a:hover .icon {
-      transform: translateX(3px);
-    }
-
-    /* Places: photographs in a row of tall cards; the city and its code below each. */
+    /* Places: tall photo cards; the city in white over a dark scrim at the foot (at least 5.7:1). */
     .places {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -447,14 +394,30 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
     }
 
     .places a {
-      display: grid;
-      gap: var(--space-3);
-      color: var(--color-ink);
+      display: block;
+      border-radius: var(--radius-card);
+      color: var(--color-on-photo);
       text-decoration: none;
     }
 
     .place-photo {
-      border-radius: var(--radius-lg);
+      position: relative;
+      display: block;
+      overflow: hidden;
+      border-radius: inherit;
+      background: var(--color-fill);
+    }
+
+    .place-photo::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to top,
+        rgb(0 0 0 / 0.6) 0,
+        rgb(0 0 0 / 0.15) 45%,
+        transparent 70%
+      );
     }
 
     .places img {
@@ -463,33 +426,47 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       height: auto;
       aspect-ratio: 4 / 5;
       object-fit: cover;
-      transition: transform var(--duration-enter) var(--ease-out);
-    }
-
-    .places a:hover .place-name {
-      color: var(--color-accent-text);
     }
 
     .place-name {
-      font-size: var(--text-lg);
+      position: absolute;
+      inset: auto var(--space-4) var(--space-4);
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: var(--text-xl);
       font-weight: 700;
+      line-height: 1.2;
     }
 
     .place-name .code {
-      font-family: var(--font-numeric);
-      font-weight: 800;
-      font-stretch: var(--stretch-condensed);
-      color: var(--color-accent-text);
+      padding: 2px var(--space-2);
+      border-radius: var(--radius-pill);
+      background: var(--color-photo-chip);
+      font-size: var(--text-xs);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    @media (max-width: 1199.98px) {
+      .offer-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
 
     @media (max-width: 1023.98px) {
-      .offer-list,
-      .board {
+      .board,
+      .promises {
         grid-template-columns: minmax(0, 1fr);
       }
 
-      .board li:nth-last-child(2) {
-        border-block-end: 1px solid var(--color-line);
+      .board li:nth-child(2)::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto var(--space-3);
+        border-block-start: 1px solid var(--color-hairline);
       }
 
       .places {
@@ -497,39 +474,26 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       }
 
       .promises {
-        grid-template-columns: minmax(0, 1fr);
         gap: var(--space-5);
       }
     }
 
     @media (max-width: 639.98px) {
-      :host {
-        gap: var(--space-7);
+      .offer-list {
+        grid-template-columns: minmax(0, 1fr);
       }
 
-      h2 {
-        font-size: var(--text-2xl);
-      }
-
-      .panel {
-        padding: var(--space-4);
-      }
-
-      .offer {
-        grid-template-columns: 6.5rem minmax(0, 1fr);
-      }
-
-      .offer-photo img {
-        min-height: 7rem;
+      .promises {
+        padding: var(--space-5);
       }
 
       .board {
-        padding-inline: var(--space-3);
+        padding-inline: var(--space-2);
       }
 
       .codes {
-        width: 6rem;
-        font-size: var(--text-lg);
+        width: 5.5rem;
+        font-size: var(--text-base);
       }
 
       .places {
@@ -537,12 +501,19 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       }
 
       .place-name {
-        font-size: var(--text-base);
+        inset: auto var(--space-3) var(--space-3);
+        font-size: var(--text-lg);
       }
     }
   `,
 })
 export class HomeSections {
+  /** The search page these sections sit under. */
+  readonly product = input<'flights' | 'hotels'>('flights');
+
+  /** Hands a card's photo to the search page it opens (a view transition; presentation only). */
+  protected readonly sharedPhoto = inject(SharedPhoto);
+
   protected readonly destinations = popularDestinations;
   protected readonly places = photoDestinations;
 
