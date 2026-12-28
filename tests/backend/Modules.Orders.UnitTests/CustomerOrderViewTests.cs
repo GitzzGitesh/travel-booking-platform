@@ -78,9 +78,19 @@ public sealed class CustomerOrderViewTests
         var json = JsonSerializer.Serialize(summaries, JsonSerializerOptions.Web);
         json.ShouldNotContain("TICKET"); // the staff reasons
         json.ShouldNotContain("staff-");
-        json.ShouldNotContain("fee", Shouldly.Case.Insensitive);
-        json.ShouldNotContain("supplier", Shouldly.Case.Insensitive);
+        // Field names, not the whole text: the refund ids are random GUIDs, whose hex digits can spell "fee".
+        var fields = PropertyNamesOf(JsonDocument.Parse(json).RootElement).ToList();
+        fields.ShouldNotBeEmpty();
+        fields.ShouldNotContain(name => name.Contains("fee", StringComparison.OrdinalIgnoreCase));
+        fields.ShouldNotContain(name => name.Contains("supplier", StringComparison.OrdinalIgnoreCase));
     }
+
+    private static IEnumerable<string> PropertyNamesOf(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(p => PropertyNamesOf(p.Value).Prepend(p.Name)),
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(PropertyNamesOf),
+        _ => [],
+    };
 
     [Fact]
     public void Refund_failed_is_delayed()
