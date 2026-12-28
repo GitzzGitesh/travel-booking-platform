@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using TravelBooking.BuildingBlocks;
@@ -117,6 +118,44 @@ public sealed class SupplierAdapterTests
         var handler = new FakeHandler { Delay = TimeSpan.FromSeconds(5) }.Respond(HttpStatusCode.OK, """{"data":{"id":"orq_1","offers":[]}}""");
 
         (await Duffel(handler, searchTimeout: TimeSpan.FromMilliseconds(100)).SearchAsync(_oneWayWithInfant, Ct)).Error.Kind.ShouldBe(ProviderErrorKind.Unavailable);
+    }
+
+    // ---------- F-81: supplier traffic redaction (FLT-07, ADR 0040) ----------
+
+    // Synthetic traveller data echoed back in error bodies, as suppliers do for validation errors.
+    private const string _amadeusEcho = """
+        {"errors":[{"status":400,"code":477,"title":"Testina Examplesson","detail":"travelers[0] testina.examplesson@example.test +44 20 7946 0958 born 1990-04-01 passport XX1234567",
+          "source":{"pointer":"/data/travelers/0","example":"1 Test Street TE5 7ST"}}]}
+        """;
+
+    private const string _duffelEcho = """
+        {"errors":[{"type":"validation_error","code":"invalid_passenger","title":"Testina Examplesson","message":"testina.examplesson@example.test +44 20 7946 0958 1990-04-01 XX1234567"}]}
+        """;
+
+    [Theory]
+    [InlineData("Amadeus", HttpStatusCode.BadRequest)]
+    [InlineData("Amadeus", HttpStatusCode.InternalServerError)]
+    [InlineData("Duffel", HttpStatusCode.BadRequest)]
+    [InlineData("Duffel", HttpStatusCode.InternalServerError)]
+    public async Task F81_failures_log_no_traveller_data(string supplier, HttpStatusCode status)
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = supplier == "Amadeus"
+            ? new FakeHandler().Respond(HttpStatusCode.OK, _token).Respond(status, _amadeusEcho).Respond(status, _amadeusEcho)
+            : new FakeHandler().Respond(status, _duffelEcho).Respond(status, _duffelEcho);
+        var provider = Composed(supplier, supplier == "Amadeus" ? _amadeusSettings : _duffelSettings, handler, logs)!;
+
+        var search = await provider.SearchAsync(_oneWayWithInfant, Ct);
+        var revalidation = await provider.RevalidateAsync(new ProviderOfferRef(provider.Id, "off_0001"), Ct);
+
+        foreach (var value in CapturingLoggerProvider.SyntheticPii)
+        {
+            search.Error.Message.ShouldNotContain(value);
+            revalidation.Error.Message.ShouldNotContain(value);
+        }
+
+        logs.Leaks().ShouldBeEmpty();
+        logs.Entries.ShouldNotContain(e => e.Category.StartsWith("System.Net.Http.HttpClient", StringComparison.Ordinal)); // default request logs removed
     }
 
     // ---------- Amadeus ----------
@@ -359,10 +398,16 @@ public sealed class SupplierAdapterTests
     private static IFlightProvider Amadeus(FakeHandler handler) => Composed("Amadeus", _amadeusSettings, handler)!;
 
     /// <summary>The adapter as its registration composes it, with a fake transport; null when it is not composed.</summary>
-    private static IFlightProvider? Composed(string supplier, Dictionary<string, string?> settings, FakeHandler? handler = null)
+    private static IFlightProvider? Composed(string supplier, Dictionary<string, string?> settings, FakeHandler? handler = null, CapturingLoggerProvider? logs = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        var services = new ServiceCollection().AddLogging().AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
+        var services = new ServiceCollection().AddLogging(logging =>
+        {
+            if (logs is not null)
+            {
+                logging.AddProvider(logs).SetMinimumLevel(LogLevel.Trace);
+            }
+        }).AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
         _ = supplier switch
         {
             "Amadeus" => services.AddAmadeusFlightProvider(configuration),

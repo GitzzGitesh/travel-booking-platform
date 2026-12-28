@@ -23,6 +23,9 @@ internal sealed class StubBookings : IFlightBookings
 
     public bool LookupThrows { get; set; }
 
+    /// <summary>Runs while a lookup is in flight (for example, the item concluded not booked by another request meanwhile).</summary>
+    public Action? DuringLookup { get; set; }
+
     public Task<FlightBookingResult> BookAsync(FlightBookingRequest request, CancellationToken cancellationToken)
     {
         Booked.Add(request);
@@ -78,6 +81,7 @@ internal sealed class StubBookings : IFlightBookings
     {
         LookedUp.Add(clientReference);
         LookupPrices.Add(agreedPrice);
+        DuringLookup?.Invoke();
         return LookupThrows ? throw new HttpRequestException("supplier down") : Task.FromResult(NextLookup);
     }
 }

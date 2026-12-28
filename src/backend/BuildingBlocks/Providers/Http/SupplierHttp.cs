@@ -64,6 +64,7 @@ public static class SupplierHttp
     /// <param name="describeFailure">
     /// Optional: a diagnostic suffix for an error response, from its body (e.g. the supplier's error code), or null. It
     /// only adds to the message: the kind always comes from <see cref="Classify"/>, so a write's Unknown stays Unknown.
+    /// It is redacted (<see cref="SupplierRedaction.Redact"/>) before it is added.
     /// </param>
     public static async Task<Result<SupplierResponse, ProviderError>> SendAsync(
         HttpClient client,
@@ -87,10 +88,13 @@ public static class SupplierHttp
                 return Result<SupplierResponse, ProviderError>.Success(new SupplierResponse(response.StatusCode, body));
             }
 
+            // FLT-07: the suffix comes from the supplier's body, so it is redacted before any message exists (ADR 0040).
             var error = new ProviderError(Classify(response.StatusCode, kind), $"HTTP {(int)response.StatusCode}");
-            return Result<SupplierResponse, ProviderError>.Failure(describeFailure?.Invoke(new SupplierResponse(response.StatusCode, body)) is { Length: > 0 } suffix
-                ? error with { Message = $"{error.Message}, {suffix}" }
-                : error);
+            return Result<SupplierResponse, ProviderError>.Failure(
+                describeFailure?.Invoke(new SupplierResponse(response.StatusCode, body)) is { Length: > 0 } suffix
+                    && SupplierRedaction.Redact(suffix).Value is { Length: > 0 } redacted
+                    ? error with { Message = $"{error.Message}, {redacted}" }
+                    : error);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

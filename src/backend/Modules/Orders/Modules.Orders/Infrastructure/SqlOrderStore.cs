@@ -68,12 +68,14 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
         where TEvent : IIntegrationEvent =>
         db.Set<OutboxMessage>().Add(OutboxMessage.From(integrationEvent, correlationId));
 
+    // Messages hold the declared event name; ones written before names were declared hold the CLR full name.
     public Task<bool> IsReleaseRequestPendingAsync(Guid paymentId, CancellationToken cancellationToken)
     {
-        var type = typeof(OrderPaymentReleaseRequested).FullName!;
+        var type = IntegrationEventNames.Of<OrderPaymentReleaseRequested>();
+        var legacyType = typeof(OrderPaymentReleaseRequested).FullName!;
         var payment = paymentId.ToString();
         return db.Set<OutboxMessage>().AnyAsync(
-            m => m.Type == type && m.ProcessedAt == null && m.FailedAt == null && m.Payload.Contains(payment), cancellationToken);
+            m => (m.Type == type || m.Type == legacyType) && m.ProcessedAt == null && m.FailedAt == null && m.Payload.Contains(payment), cancellationToken);
     }
 
     public async Task<IReadOnlyList<Guid>> FindWithExpiredUnpaidItemsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
@@ -121,6 +123,15 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
         OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
         await db.Orders.AsNoTracking().Include(o => o.Items)
             .Where(o => o.Items.Any(i => i.Status == status))
+            .Where(o => after == null || o.CreatedAt > after.Value.CreatedAt || (o.CreatedAt == after.Value.CreatedAt && o.Id.CompareTo(after.Value.Id) > 0))
+            .OrderBy(o => o.CreatedAt).ThenBy(o => o.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Order>> FindBookedAfterReleaseAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
+        await db.Orders.AsNoTracking().Include(o => o.Items)
+            .Where(o => o.Items.Any(i => i.BookedAfterReleaseAt != null
+                && (i.Status == OrderItemStatus.ManualReview || i.Status == OrderItemStatus.CancellationPending)))
             .Where(o => after == null || o.CreatedAt > after.Value.CreatedAt || (o.CreatedAt == after.Value.CreatedAt && o.Id.CompareTo(after.Value.Id) > 0))
             .OrderBy(o => o.CreatedAt).ThenBy(o => o.Id)
             .Take(limit)

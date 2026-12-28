@@ -139,6 +139,9 @@ internal abstract record OrderTransitionError
 
     /// <summary>F-01: a different price without new consent evidence (or in another currency) is never adopted.</summary>
     internal sealed record PriceNotAccepted(Guid ItemId) : OrderTransitionError;
+
+    /// <summary>ADR 0040: a booking found after the payment hold was released is never confirmed (nothing can be charged for it).</summary>
+    internal sealed record HoldReleased(Guid ItemId) : OrderTransitionError;
 }
 
 /// <summary>
@@ -190,7 +193,7 @@ internal sealed class Order
 
     public Money Total => _items.Select(i => i.AgreedPrice).Aggregate((sum, price) => sum + price);
 
-    public OrderStatus Status => Derive(_items.Select(Effective).ToList());
+    public OrderStatus Status => Derive([.. _items.Select(Effective)]);
 
     /// <summary>
     /// An order for one confirmed flight selection. The price is the one Flights confirmed with the supplier and the
@@ -419,15 +422,80 @@ internal sealed class Order
             return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ConflictingReference(nameof(supplierLocator)));
         }
 
+        // ADR 0040: a booking found after the hold was released can never be charged, so it is never confirmed.
+        if (Find(itemId) is { } late && IsUnchargedLateBooking(late))
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.HoldReleased(itemId));
+        }
+
         var result = Transition(itemId, OrderItemStatus.Confirmed, "Supplier booking confirmed", context, $"{providerId}:{supplierLocator}",
             OrderItemStatus.Booking, OrderItemStatus.PendingConfirmation, OrderItemStatus.ManualReview);
         if (result.IsSuccess)
         {
+            // A late booking confirmed with its hold intact is an ordinary booking from now on (the timeline keeps its history).
             Find(itemId)!.RecordSupplierBooking(providerId, supplierLocator, ticketing, ticketingDeadline);
+            Find(itemId)!.ClearBookedAfterRelease();
         }
 
         return result;
     }
+
+    /// <summary>
+    /// ADR 0040: the supplier holds a booking for an item already concluded not booked (Failed), so its hold may be
+    /// released already. The only way out of Failed: to ManualReview, with the booking as <c>provider:locator</c> on the
+    /// timeline (ADR 0025's mismatch path) and its tickets recorded if any (so it never "lapses" while ticketed). It is
+    /// never charged or ticketed until a person decides: cancelled at the supplier, or accepted while the hold is held.
+    /// A repeat with the same booking is a no-op; another booking is a conflict.
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> FoundBookedAfterFailure(
+        Guid itemId, string providerId, string supplierLocator, TicketingStatus? ticketing, IReadOnlyList<string>? ticketNumbers, TransitionContext context,
+        DateTimeOffset? ticketingDeadline = null)
+    {
+        if (string.IsNullOrWhiteSpace(providerId) || string.IsNullOrWhiteSpace(supplierLocator))
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference(nameof(supplierLocator)));
+        }
+
+        if (Find(itemId) is not { } item)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ItemNotFound(itemId));
+        }
+
+        if (item.BookedAfterReleaseAt is not null)
+        {
+            return item.ProviderId == providerId && item.SupplierLocator == supplierLocator
+                ? Result<OrderItemStatus, OrderTransitionError>.Success(item.Status) // already recorded: a no-op
+                : Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ConflictingReference(nameof(supplierLocator)));
+        }
+
+        if (item.Status is not OrderItemStatus.Failed)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, OrderItemStatus.ManualReview));
+        }
+
+        item.RecordSupplierBooking(providerId, supplierLocator, ticketing, ticketingDeadline);
+        var numbers = (ticketNumbers ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList();
+        if (item.Product is OrderProduct.Flight && numbers.Count > 0
+            && numbers.All(n => n.Length <= OrderItem.MaxTicketNumberLength && !n.Contains(',', StringComparison.Ordinal))
+            && string.Join(',', numbers) is { Length: <= OrderItem.MaxTicketNumbersLength } joined)
+        {
+            item.RecordTickets(joined);
+        }
+
+        item.MarkBookedAfterRelease(context.At);
+        var hold = PaymentSettlementRequestedAt is null ? "is still held" : "was released";
+        Move(item, OrderItemStatus.ManualReview,
+            $"Alert: booked at the supplier after it was concluded not booked; the payment hold {hold}; never charged until a person decides",
+            context, $"{providerId}:{supplierLocator}");
+        return Result<OrderItemStatus, OrderTransitionError>.Success(OrderItemStatus.ManualReview);
+    }
+
+    /// <summary>
+    /// ADR 0040: a booking found after its item was concluded not booked, once the order's payment was settled (the hold
+    /// released, or the rest charged): it can never be charged, so it counts as Failed for the order and the customer,
+    /// whatever staff do with it at the supplier.
+    /// </summary>
+    public bool IsUnchargedLateBooking(OrderItem item) => item.BookedAfterReleaseAt is not null && PaymentSettlementRequestedAt is not null;
 
     /// <summary>
     /// ADR 0036: the tickets of a booked flight are about to be asked for. Saved BEFORE the issue call (with the row
@@ -648,8 +716,10 @@ internal sealed class Order
             return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ItemNotFound(itemId));
         }
 
+        // ADR 0040: also a flight found booked after it was concluded not booked, from its review.
         if (item.Product is not OrderProduct.Flight || item.ProviderId is null || item.SupplierLocator is null
-            || item.Status is not (OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled))
+            || !(item.Status is OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled
+                || (item.Status is OrderItemStatus.ManualReview && item.BookedAfterReleaseAt is not null)))
         {
             return Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, OrderItemStatus.CancellationPending));
         }
@@ -800,6 +870,9 @@ internal sealed class Order
             ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference(nameof(deskReference)))
             : MismatchedBooking(itemId) is null
             ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference("supplierBooking"))
+            // ADR 0040: a late flight booking is cancelled through the supplier first; its desk record only after a refusal.
+            : Find(itemId) is { Product: OrderProduct.Flight, BookedAfterReleaseAt: not null } late && !late.SupplierRefusedCancellation
+            ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(late.Status, OrderItemStatus.Failed))
             : Transition(itemId, OrderItemStatus.Failed, "Cancelled at the supplier by operations; nothing is booked", context, deskReference,
                 OrderItemStatus.ManualReview);
 
@@ -813,9 +886,19 @@ internal sealed class Order
             ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.ItemNotFound(itemId))
             : item.Status is not OrderItemStatus.ManualReview
             ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.Illegal(item.Status, OrderItemStatus.Confirmed))
+            : IsUnchargedLateBooking(item)
+            ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.HoldReleased(itemId))
             : MismatchedBooking(itemId) is not { } booking
                 ? Result<OrderItemStatus, OrderTransitionError>.Failure(new OrderTransitionError.MissingReference("supplierBooking"))
-                : Confirm(itemId, booking.ProviderId, booking.Locator, context);
+                : ConfirmSeen(item, booking, context);
+
+    // A late booking found ticketed (ADR 0040) keeps its tickets: confirmed and fulfilled in the same change.
+    private Result<OrderItemStatus, OrderTransitionError> ConfirmSeen(OrderItem item, (string ProviderId, string Locator) booking, TransitionContext context)
+    {
+        var tickets = item.TicketNumbers;
+        var result = Confirm(item.Id, booking.ProviderId, booking.Locator, context, tickets is null ? TicketingStatus.Pending : TicketingStatus.Issued);
+        return result.IsSuccess && tickets is not null ? Fulfil(item.Id, tickets.Split(","), context) : result;
+    }
 
     /// <summary>
     /// Once every item's booking is settled (none booking, pending, in review, or a flight still awaiting its tickets):
@@ -837,7 +920,7 @@ internal sealed class Order
         var confirmed = _items.Where(i => i.IsChargeable).ToList();
         if (confirmed.Count == 0)
         {
-            var why = _items.Any(i => i.Status is OrderItemStatus.Cancelled)
+            var why = _items.Any(i => i.Status is OrderItemStatus.Cancelled && i.BookedAfterReleaseAt is null)
                 ? "The booking was cancelled before it was charged: the payment hold is to be released"
                 : "Nothing was booked: the payment hold is to be released";
             foreach (var item in _items)
@@ -885,9 +968,12 @@ internal sealed class Order
         !string.IsNullOrWhiteSpace(customerId) && customerId.Length <= MaxCustomerIdLength;
 
     // ADR 0036: what an item counts as for the order's status. A flight awaiting or in ticketing is still pending; a
-    // ticketed one is confirmed; one whose tickets failed is failed.
-    private static OrderItemStatus Effective(OrderItem item) => item switch
+    // ticketed one is confirmed; one whose tickets failed is failed. ADR 0040: a late booking that can no longer be
+    // charged is failed, whatever happens to it at the supplier; with the hold still held it is in review until decided.
+    private OrderItemStatus Effective(OrderItem item) => item switch
     {
+        _ when IsUnchargedLateBooking(item) => OrderItemStatus.Failed,
+        { BookedAfterReleaseAt: not null, Status: OrderItemStatus.ManualReview or OrderItemStatus.CancellationPending } => OrderItemStatus.ManualReview,
         { AwaitsTickets: true } or { AwaitsSupplierCancel: true } => OrderItemStatus.Ticketing,
         // ADR 0037: the booking stands until the supplier cancels it, so it counts as what it was (a flight awaiting its
         // tickets is still pending).
@@ -1183,18 +1269,37 @@ internal sealed class OrderItem
 
     public DateTimeOffset? CancellationEscalatedAt { get; private set; }
 
+    /// <summary>
+    /// ADR 0040: when the supplier was found to hold a booking for this item after it was concluded not booked (Failed).
+    /// Cleared once the booking is confirmed with its hold intact; the timeline keeps the history.
+    /// </summary>
+    public DateTimeOffset? BookedAfterReleaseAt { get; private set; }
+
+    internal void MarkBookedAfterRelease(DateTimeOffset at) => BookedAfterReleaseAt = at;
+
+    internal void ClearBookedAfterRelease() => BookedAfterReleaseAt = null;
+
     /// <summary>When a lookup first showed tickets for this never-ticketed flight after its cancellation was requested (ADR 0037).</summary>
     public DateTimeOffset? LateTicketsSeenAt { get; private set; }
 
-    /// <summary>A flight that needs tickets and never had any: never charged (ADR 0036).</summary>
-    public bool NeverTicketed => TicketsRequired && Product is OrderProduct.Flight && TicketNumbers is null;
+    /// <summary>
+    /// A flight that needs tickets and never had any: never charged (ADR 0036). A booking found after its item was
+    /// concluded not booked (ADR 0040) that the supplier reported ticketed is treated as ticketed even without numbers, as
+    /// a lookup showing tickets is elsewhere: the airline may hold a ticket, so it never lapses.
+    /// </summary>
+    public bool NeverTicketed =>
+        TicketsRequired && Product is OrderProduct.Flight && TicketNumbers is null
+        && !(BookedAfterReleaseAt is not null && Ticketing is TicketingStatus.Issued);
 
     /// <summary>What a cancellation-pending flight was, and goes back to if the supplier refuses: Fulfilled once ticketed.</summary>
-    public OrderItemStatus CancellingFrom => TicketNumbers is not null ? OrderItemStatus.Fulfilled : OrderItemStatus.Confirmed;
+    public OrderItemStatus CancellingFrom =>
+        BookedAfterReleaseAt is not null ? OrderItemStatus.ManualReview // ADR 0040: a late booking goes back to review
+        : TicketNumbers is not null ? OrderItemStatus.Fulfilled : OrderItemStatus.Confirmed;
 
     /// <summary>The supplier refused the staff cancellation of this flight (ADR 0037): staff may now record a desk cancellation.</summary>
     public bool SupplierRefusedCancellation =>
-        CancellationRequestedAt is not null && SupplierCancelOutcome is Domain.SupplierCancelOutcome.Refused && Status is OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled;
+        CancellationRequestedAt is not null && SupplierCancelOutcome is Domain.SupplierCancelOutcome.Refused
+        && (Status is OrderItemStatus.Confirmed or OrderItemStatus.Fulfilled || (Status is OrderItemStatus.ManualReview && BookedAfterReleaseAt is not null));
 
     /// <summary>
     /// A booked flight still waiting for its tickets (ADR 0036): not chargeable yet, until it has ticket numbers. A

@@ -184,6 +184,9 @@ public sealed class ExpireUnpaidOrderHandlerTests
         public Task<IReadOnlyList<Order>> FindWithItemStatusAsync(OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<Order>> FindBookedAfterReleaseAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public void Audit(TravelBooking.BuildingBlocks.Audit.AuditEntry entry)
         {
         }

@@ -173,8 +173,8 @@ Each table below has two parts, matched by ID:
 | ADM-14 | Customer lookup and support notes | Customer id only | Not implemented |
 | ADM-15 | Supplier and gateway health | none | Not implemented |
 | ADM-16 | Ticketing operations | Ticket numbers, deadline and the ticketing states in the order detail; four alerts with a runbook (ADR 0036). No staff action to record or reissue tickets yet | Partly implemented |
-| ADM-17 | Outbox dead-letter replay | `BackgroundProcessing.cs:103` (MaxAttempts 10, FailedAt only) | Not implemented |
-| ADM-18 | Booked-after-release queue | `BookingOrchestrator.cs:314-318` logs only | Not implemented |
+| ADM-17 | Outbox dead-letter replay | Batch 5 (ADR 0040, F-80): `OutboxDeadLetters` (BuildingBlocks), `GET`/`POST /api/admin/v1/outbox/{orders|payments}/dead-letters[/{id}/replay]` (`outbox.read`, `outbox.replay`; no payload returned; one conditional update plus its audit row, so one replay per dead letter); admin-web "Undelivered messages". Deferred: bulk replay; Payments webhook dead letters (`PaymentNotificationHandling`, not the outbox) | Done |
+| ADM-18 | Booked-after-release queue | Batch 5 (ADR 0040, F-28): `Order.FoundBookedAfterFailure` (Failed → ManualReview, `BookedAfterReleaseAt`), the "Booked after release" queue, a supplier cancel for late flights (`.../supplier-cancellations`), accept only while the hold is held; admin-web banner and action. (The old reference `BookingOrchestrator.cs:314-318` was stale: the alert is `LogBookingFoundAfterFailure`.) Deferred: re-authorizing payment (Q24; the default is cancel); a supplier cancel for hotels (`IHotelBookings` has none: desk record) | Done (resolved by cancel; re-authorize deferred to Q24) |
 | ADM-19 | Unit specs for untested pages | 5 admin pages lack specs | Partial |
 
 ### What to do
@@ -247,7 +247,7 @@ Each table below has two parts, matched by ID:
 | FLT-04 | Supplier cancellation and void | `CancelBookingAsync` on the port and mock (cancel, void the same day, refund later), used to cancel a failed ticketing (F-45, ADR 0036) and by staff to cancel a flight in the refund flow: `CancellationPending`, the refund computed from what the supplier states, and the supplier's refund quote (ADR 0037, F-40 to F-42, F-46 to F-49). Waits for the Amadeus sandbox (FLT-08) | Implemented with the mock |
 | FLT-05 | Supplier error codes and offer validity | Codes recorded, not mapped (R12/R13) | External |
 | FLT-06 | Schedule changes | none | Not implemented |
-| FLT-07 | Supplier traffic redaction | none | Not implemented |
+| FLT-07 | Supplier traffic redaction | Batch 5 (ADR 0040, F-81): `SupplierRedaction` and `RedactedText` (BuildingBlocks), `SupplierHttp` redacts every failure description, `RemoveAllLoggers()` on the Amadeus, Duffel and Stripe clients, architecture tests against untyped or free-text supplier logging, contract-suite log assertions. Deferred: a supplier-call capture store (retention TBD) | Done (capture store deferred) |
 | FLT-08 | Commercial: contract, Office ID, ticketing party, BSP | ADR 0019 R1–R4 open | External |
 
 ### What to do

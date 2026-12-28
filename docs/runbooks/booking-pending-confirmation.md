@@ -1,6 +1,6 @@
 # Booking stuck in PendingConfirmation or ManualReview
 
-**Alert:** `BookingUnresolved` (a booking still unknown 24 hours after it started), `BookingMismatch` (a supplier booking not as agreed), `BookingFoundAfterFailure` (a booking found after it was concluded absent); or the Worker job `orders.reconcile-bookings` not completing.
+**Alert:** `BookingUnresolved` (a booking still unknown 24 hours after it started), `BookingMismatch` (a supplier booking not as agreed), `BookingFoundAfterFailure` (a booking found after it was concluded absent; ADR 0040); or the Worker job `orders.reconcile-bookings` not completing.
 **Severity:** P2 (the customer's funds are held and they do not know whether they are booked); P1 for `BookingFoundAfterFailure` (booked, but the hold may already be released).  **Owner:** booking operations
 **Customer impact:** the order shows as pending. Nothing is charged, and the hold stays on the card until the booking is settled.
 
@@ -31,7 +31,14 @@ All queries are read-only.
   - The customer gets the matching notice (ADR 0024).
 
   **Deadline:** the payment hold lapses about 7 days after authorization (`payments.PaymentAttempts.CreatedAt`). A confirmed booking must be charged before then.
-- **`BookingFoundAfterFailure`:** the customer is booked, but the hold may already be released. Check `payments.PaymentAttempts`, and escalate to payments operations at once: re-authorize, or cancel the booking with the supplier within its free period.
+- **`BookingFoundAfterFailure` (ADR 0040):** the supplier holds a booking for an item we had concluded not booked. The item is back in `ManualReview` with the supplier booking on the timeline, and admin-web lists it in the **Booked after release** queue (`GET /api/admin/v1/orders?itemStatus=BookedAfterRelease`). It is never charged or ticketed, and the customer still sees "not booked, not charged". The order page shows a banner saying whether the payment hold was released.
+  1. **Hold released** (the usual case; Q24 default: cancel it, since it cannot be charged):
+     - **Flight:** **Cancel at the supplier** on the order page, with a ticket reference (`POST /api/admin/v1/orders/{orderId}/items/{itemId}/supplier-cancellations`, permission `bookings.review.resolve`). The item is saved `CancellationPending` and audited before anything is sent. The answer is 202 while the supplier's answer is awaited (the Worker's `orders.watch-ticketing` looks it up by our reference), or 200 once settled. Once cancelled, the timeline says "never charged; no refund due", and no customer notice is sent. A repeat gets 409 `not-booked-after-release` with where the item stands.
+     - **Refused by the supplier** (`SupplierCancellationRefused`): a ticketed booking returns to review. Cancel it at the supplier's desk, then **Record an outcome** `CancelledAtSupplier` with the desk reference. An unticketed one lapses to `Cancelled` by itself.
+     - **Hotel:** there is no supplier cancel. Cancel it at the supplier's desk, then record `CancelledAtSupplier` with the desk reference.
+     - **Accept as booked** is refused (409 `hold-released`) and not offered in admin-web. A desk record for a late flight before the supplier refused is 409 `supplier-cancel-first`.
+  2. **Hold still held:** decide as for any review: accept it (charged at the agreed price, after both confirmations) or cancel it as above.
+  3. **Residual case:** if the late outcome could not be saved at all, the Worker logs "Booking outcomes for order … could not be saved after concurrent changes" (Warning) and the item stays `Failed` with no queue entry. Cancel the booking at the supplier's desk by our reference, and escalate to engineering with the order and item ids.
 
 ## Do NOT
 - Do not book again at the supplier for a pending item. The first booking may exist; a second one would double-book the customer.

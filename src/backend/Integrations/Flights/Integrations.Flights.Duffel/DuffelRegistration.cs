@@ -98,7 +98,7 @@ public static class DuffelRegistration
             var options = provider.GetRequiredService<IOptions<DuffelOptions>>().Value;
             client.BaseAddress = options.BaseUrl;
             client.Timeout = TimeSpan.FromMinutes(5);
-        });
+        }).RemoveAllLoggers(); // FLT-07 (ADR 0040): no default request logs (URIs, headers); our own logs are redacted
 
         var capabilities = Declared.WithOverrides(section.GetSection("Capabilities").AsEnumerable(makePathsRelative: true));
         services.TryAddSingleton(TimeProvider.System);

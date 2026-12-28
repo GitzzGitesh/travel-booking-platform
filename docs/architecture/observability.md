@@ -26,6 +26,8 @@
 | Supplier degraded | Error rate > TBD% or circuit open | `runbooks/provider-outage.md` (planned) |
 | Webhook backlog | Inbox lag > TBD min | `runbooks/webhook-backlog.md` (planned) |
 | Outbox backlog | Oldest undispatched > TBD min | (planned) |
+| Outbox dead letter | A message given up after 10 attempts (`FailedAt` set, Orders or Payments); staff list and replay it in admin-web (ADR 0040) | `runbooks/outbox-dead-letters.md` |
+| Booked after release | `BookingFoundAfterFailure` (Error): a supplier booking found for an item concluded not booked; it is queued for review, never charged | `runbooks/booking-pending-confirmation.md` |
 | API errors | 5xx rate > TBD% | (planned) |
 | Security | Webhook signature failures, authorization-failure spikes | (planned) |
 

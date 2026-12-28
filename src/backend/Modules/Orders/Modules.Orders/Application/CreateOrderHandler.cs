@@ -72,6 +72,13 @@ internal interface IOrderStore
     /// </summary>
     Task<IReadOnlyList<Order>> FindWithItemStatusAsync(OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// ADR 0040, the "booked after release" queue: orders with an item found booked after it was concluded not booked and
+    /// not decided yet (in review, or its supplier cancellation pending), in the same order and cursor as
+    /// <see cref="FindWithItemStatusAsync"/>.
+    /// </summary>
+    Task<IReadOnlyList<Order>> FindBookedAfterReleaseAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken);
+
     /// <summary>Adds an audit entry, saved atomically with the next <see cref="TrySaveAsync"/> (ADR 0022).</summary>
     void Audit(BuildingBlocks.Audit.AuditEntry entry);
 }

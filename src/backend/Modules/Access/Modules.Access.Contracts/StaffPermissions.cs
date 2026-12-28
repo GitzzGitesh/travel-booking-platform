@@ -50,11 +50,18 @@ public static class StaffPermissions
     /// <summary>Approve or reject another staff member's pricing change (checker, ADR 0038): never one's own.</summary>
     public const string PricingApprove = "pricing.approve";
 
+    /// <summary>See outbox messages given up on after too many attempts (ADR 0040): ids, types and errors, never their payload.</summary>
+    public const string OutboxRead = "outbox.read";
+
+    /// <summary>Re-deliver a given-up outbox message (ADR 0040): audited with a ticket reference; no maker-checker, as it creates no new intent.</summary>
+    public const string OutboxReplay = "outbox.replay";
+
     public static IReadOnlyList<string> All { get; } =
     [
         OrdersRead, BookingsReviewResolve, PaymentsRead, PaymentsReviewResolve, PersonalDataLegalHold, PersonalDataLegalHoldApprove,
         RefundsRequest, RefundsApprove,
         AccessGrantsRead, AccessGrantsRequest, AccessGrantsApprove,
         PricingRead, PricingPropose, PricingApprove,
+        OutboxRead, OutboxReplay,
     ];
 }

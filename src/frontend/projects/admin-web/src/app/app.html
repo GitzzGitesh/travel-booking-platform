@@ -56,6 +56,13 @@
             >
           </li>
         }
+        @if (session.can('outbox.read')) {
+          <li>
+            <a routerLink="/outbox" routerLinkActive="active" ariaCurrentWhenActive="page"
+              >Undelivered messages</a
+            >
+          </li>
+        }
         @if (session.can('access.grants.read')) {
           <li>
             <a routerLink="/access" routerLinkActive="active" ariaCurrentWhenActive="page"

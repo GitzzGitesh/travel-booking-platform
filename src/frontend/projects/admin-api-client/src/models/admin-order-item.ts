@@ -5,6 +5,7 @@ import { AdminItemPriceResponse } from '../models/admin-item-price-response';
 import { OrderAmountResponse } from '../models/order-amount-response';
 export interface AdminOrderItem {
   agreedPrice: OrderAmountResponse;
+  bookedAfterReleaseAt?: (string | null);
   bookingReference: (string | null);
   bookingStartedAt: (string | null);
   cancellationKind?: (string | null);

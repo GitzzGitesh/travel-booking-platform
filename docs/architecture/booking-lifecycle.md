@@ -90,6 +90,9 @@ stateDiagram-v2
   CancellationPending --> Fulfilled: supplier refused (ticketed)
   CancellationPending --> Confirmed: supplier refused (an item from before ADR 0036, which needs no tickets)
   Confirmed --> Cancelled: hotel desk record, or a flight after its supplier refused (ADR 0027)
+  Failed --> ManualReview: supplier booking found after it was concluded not booked (ADR 0040)
+  ManualReview --> CancellationPending: staff cancel a late flight at the supplier (ADR 0040)
+  CancellationPending --> ManualReview: supplier refused a ticketed late flight (ADR 0040)
   Cancelled --> [*]
   Failed --> [*]
 ```
@@ -100,6 +103,10 @@ Notes:
 - The **Order status is derived** from its items: all confirmed → `Confirmed`; mixed → `PartiallyConfirmed`; any pending → `Pending`; all failed → `Failed`. For this, a flight awaiting or in ticketing counts as pending, `Fulfilled` as confirmed, and `FulfilmentFailed` as failed (ADR 0036).
 - **As built (ADR 0036):** `Ticketing`, `Fulfilled` and `FulfilmentFailed` are flight-only. A hotel stays `Confirmed`. Supplier cancellation of a failed item is a set of timeline notes, not a state: `SupplierCancelStartedAt`, then `SupplierCancelSettledAt` with `SupplierCancelOutcome` (`Cancelled`, `Refused` or `Unresolved`). The hold is released only once it has settled. A flight awaits tickets until it has ticket numbers; only items with `TicketsRequired` (flights ordered since ADR 0036) wait, so older orders keep their meaning. The agreed price is the ticketing ceiling (`MaximumTotalPrice`).
 - **As built (ADR 0037):** a staff cancellation of a flight is the state `CancellationPending`, with its refund case `AwaitingSupplier`. The supplier's answer sets `SupplierCancellationKind` and `SupplierRefundAmount` and makes the case `PendingApproval` (or `NoRefund`). A refusal reverts the item and closes the case `Rejected`; a never-ticketed flight is `Cancelled` (it lapses), unless the supplier showed tickets for it after the request, when it stays `CancellationPending`, escalated, with the hold kept. Customers and the order status see the from-state. Payment settlement waits while any item is `CancellationPending`.
+- **As built (ADR 0040): booked after release.** `Failed` is terminal except for one exit: when a later lookup or answer finds a supplier booking for a `Failed` item, `Order.FoundBookedAfterFailure` moves it to `ManualReview`, records the booking (`provider:locator`) and any tickets, and sets `BookedAfterReleaseAt`. A repeat with the same booking is a no-op; another booking is a conflict.
+  - It is never charged or ticketed. Once the order's settlement was requested (the hold released), the item counts as `Failed` for the order status in every later state, so the customer still reads "not booked, not charged". While the hold is still held it counts as `ManualReview`, which blocks settlement.
+  - Staff see it in the "Booked after release" queue. A flight is cancelled through the supplier from review (`ManualReview → CancellationPending`, saved and audited before the call, no refund case); the Worker's lookup settles it, and the timeline notes "never charged; no refund due". A refusal returns a ticketed one to review for a desk record; an unticketed one lapses to `Cancelled` (the timeline says the supplier refused and the booking lapses at its ticketing deadline, never that it was cancelled). A hotel keeps the desk record.
+  - Accept as booked is allowed only while the hold is held (otherwise `hold-released`), and clears `BookedAfterReleaseAt`. A desk record for a late flight needs the supplier's refusal first (`supplier-cancel-first`). Re-authorizing is not built (Q24).
 - **What the customer sees (batch 4, CUS-16, CUS-18, CUS-19):** read-only views, with no new state or transition.
   - **Ticket numbers:** `ticketNumbers` on an order item come from `OrderItem.IssuedTicketNumbers`. They are filled only for a `Fulfilled` flight, or a `CancellationPending` one that has tickets, and are empty for cancelled or failed items and for hotels. Staff still see every recorded ticket number.
   - **E-ticket confirmation:** `OrderBookingSettled` carries each flight's ticket numbers. Since ADR 0036 it is published only after ticketing, so the booking confirmation is the e-ticket email (template version 2, with the flights in local times and their zones).
@@ -109,7 +116,7 @@ Notes:
 
 ## Invariants
 1. Only aggregate methods change state. Every change appends to the **timeline** (actor, timestamp, from→to, reason, correlation ID, provider reference).
-2. `Booking → Failed` only on a **definitive** supplier rejection. Timeouts and ambiguous errors go to `PendingConfirmation`.
+2. `Booking → Failed` only on a **definitive** supplier rejection. Timeouts and ambiguous errors go to `PendingConfirmation`. The only exit from `Failed` is to `ManualReview`, when a supplier booking is found afterwards (ADR 0040); it is never charged once the hold was released.
 3. Reconciliation queries the supplier by our client reference. **The book call is never resubmitted.**
 4. Payment is voided only once the booking is known not to exist (`Failed`), never from `PendingConfirmation`.
 5. Capture happens only for chargeable items: `Fulfilled` flights (tickets issued, ADR 0036) and `Confirmed` hotels. Capture amount = sum of their prices (partial capture otherwise). A flight is never charged for a PNR alone.

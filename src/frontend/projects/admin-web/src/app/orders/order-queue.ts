@@ -9,12 +9,14 @@ import {
 import type { AdminOrderSummary } from '@travel-booking/admin-api-client';
 import { StatusBadge } from '../shared/status';
 
-/** The operations queues the server offers (item status), first the one needing a person. */
+/** The operations queues the server offers (item status, or BookedAfterRelease), first the one needing a person. */
 export const queues = [
   { status: 'ManualReview', label: 'Manual review' },
   { status: 'PendingConfirmation', label: 'Awaiting supplier confirmation' },
   { status: 'Booking', label: 'Booking in progress' },
   { status: 'CancellationPending', label: 'Cancelling at the supplier' },
+  // ADR 0040: found booked at the supplier after it was concluded not booked; never charged until a person decides.
+  { status: 'BookedAfterRelease', label: 'Booked after release' },
 ] as const;
 
 type QueueStatus = (typeof queues)[number]['status'];

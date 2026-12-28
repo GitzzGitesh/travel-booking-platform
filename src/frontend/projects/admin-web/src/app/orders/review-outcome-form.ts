@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import type { BookingReviewOutcomeRequest } from '@travel-booking/admin-api-client';
 import { reasonPattern } from '../shared/reason-form';
 
@@ -8,6 +8,8 @@ let nextId = 0;
  * A person's outcome for a booking in review (ADR 0025): cancelled at the supplier's desk (its reference is the
  * evidence), or accepted as booked, only after comparing the supplier's booking with the order (both confirmations).
  * Never sent incomplete; the server checks everything again and refuses an acceptance when no supplier booking was seen.
+ * ADR 0040: for a booking found after the payment hold was released, acceptance is not offered (the server refuses it),
+ * and a late flight is cancelled through the supplier first: the desk record is offered only after the supplier refused.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -16,29 +18,33 @@ let nextId = 0;
     <form class="outcome-form" (submit)="submit($event)" novalidate>
       <fieldset>
         <legend>Outcome</legend>
-        <label>
-          <input
-            type="radio"
-            [name]="id + '-outcome'"
-            [checked]="outcome() === 'CancelledAtSupplier'"
-            [disabled]="busy()"
-            (change)="outcome.set('CancelledAtSupplier')"
-          />
-          Cancelled at the supplier
-        </label>
-        <label>
-          <input
-            type="radio"
-            [name]="id + '-outcome'"
-            [checked]="outcome() === 'AcceptAsBooked'"
-            [disabled]="busy()"
-            (change)="outcome.set('AcceptAsBooked')"
-          />
-          Accept as booked
-        </label>
+        @if (allowDeskCancel()) {
+          <label>
+            <input
+              type="radio"
+              [name]="id + '-outcome'"
+              [checked]="chosen() === 'CancelledAtSupplier'"
+              [disabled]="busy()"
+              (change)="outcome.set('CancelledAtSupplier')"
+            />
+            Cancelled at the supplier
+          </label>
+        }
+        @if (allowAccept()) {
+          <label>
+            <input
+              type="radio"
+              [name]="id + '-outcome'"
+              [checked]="chosen() === 'AcceptAsBooked'"
+              [disabled]="busy()"
+              (change)="outcome.set('AcceptAsBooked')"
+            />
+            Accept as booked
+          </label>
+        }
       </fieldset>
 
-      @if (outcome() === 'CancelledAtSupplier') {
+      @if (chosen() === 'CancelledAtSupplier') {
         <label [for]="id + '-supplier'">Supplier's cancellation reference</label>
         <input
           [id]="id + '-supplier'"
@@ -113,11 +119,21 @@ let nextId = 0;
 })
 export class ReviewOutcomeForm {
   readonly busy = input(false);
+  /** False once the payment hold was released (the order's settlement was requested): nothing could be charged. */
+  readonly allowAccept = input(true);
+  /** False for a late flight until the supplier refused its cancellation (ADR 0040). */
+  readonly allowDeskCancel = input(true);
   readonly submitted = output<BookingReviewOutcomeRequest>();
 
   protected readonly id = `outcome-${++nextId}`;
   protected readonly outcome = signal<'CancelledAtSupplier' | 'AcceptAsBooked'>(
     'CancelledAtSupplier',
+  );
+  /** The outcome sent: the one picked, unless only one is offered. */
+  protected readonly chosen = computed(() =>
+    !this.allowDeskCancel() || (this.allowAccept() && this.outcome() === 'AcceptAsBooked')
+      ? 'AcceptAsBooked'
+      : 'CancelledAtSupplier',
   );
   protected readonly supplierReference = signal('');
   protected readonly sameTravellersAndFlights = signal(false);
@@ -129,7 +145,7 @@ export class ReviewOutcomeForm {
     event.preventDefault();
     const reason = this.reason().trim();
     const supplierReference = this.supplierReference().trim();
-    const cancelling = this.outcome() === 'CancelledAtSupplier';
+    const cancelling = this.chosen() === 'CancelledAtSupplier';
     const errors = {
       reason: !reasonPattern.test(reason),
       supplier: cancelling && !reasonPattern.test(supplierReference),

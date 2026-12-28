@@ -127,7 +127,7 @@ internal sealed partial class AmadeusFlightProvider : IFlightProvider
             var token = await _tokens.GetAsync(cancellationToken);
             if (!token.IsSuccess)
             {
-                LogFailure(_logger, ProviderId, "authenticate", token.Error.Kind, token.Error.Message);
+                LogFailure(_logger, ProviderId, "authenticate", token.Error.Kind, SupplierRedaction.Redact(token.Error.Message));
                 return Result<SupplierResponse, ProviderError>.Failure(token.Error);
             }
 
@@ -142,7 +142,7 @@ internal sealed partial class AmadeusFlightProvider : IFlightProvider
 
             if (!response.IsSuccess)
             {
-                LogFailure(_logger, ProviderId, operation, response.Error.Kind, response.Error.Message);
+                LogFailure(_logger, ProviderId, operation, response.Error.Kind, SupplierRedaction.Redact(response.Error.Message));
             }
 
             return response;
@@ -206,14 +206,14 @@ internal sealed partial class AmadeusFlightProvider : IFlightProvider
         }
         catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
-            LogUnmappable(_logger, ProviderId, exception.GetType().Name);
+            LogUnmappable(_logger, ProviderId, exception.GetType());
             return Result<T, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unavailable, "Unexpected Amadeus response shape."));
         }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Flight provider {ProviderId} {Operation} failed: {ErrorKind} ({Detail})")]
-    private static partial void LogFailure(ILogger logger, string providerId, string operation, ProviderErrorKind errorKind, string detail);
+    private static partial void LogFailure(ILogger logger, string providerId, string operation, ProviderErrorKind errorKind, RedactedText detail);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Flight provider {ProviderId} returned a response the adapter cannot map ({ExceptionType})")]
-    private static partial void LogUnmappable(ILogger logger, string providerId, string exceptionType);
+    private static partial void LogUnmappable(ILogger logger, string providerId, Type exceptionType);
 }

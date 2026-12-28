@@ -378,6 +378,64 @@ public sealed class BookingOrchestratorTests
         return order;
     }
 
+    [Fact]
+    public async Task F28_booked_outcome_for_failed_item_is_queued_not_logged_only()
+    {
+        Pending();
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LATE01", FlightTicketingStatus.Pending);
+        // Meanwhile another request concluded "not booked" and released the hold.
+        _bookings.DuringLookup = () =>
+        {
+            var elsewhere = new TransitionContext(_clock.GetUtcNow(), "system:booking-reconciliation");
+            _order.Fail(ItemId, "Not found after the consistency window", elsewhere).IsSuccess.ShouldBeTrue();
+            _order.SettlePayment(elsewhere).ShouldBeOfType<PaymentSettlement.Release>();
+        };
+
+        await Reconcile();
+
+        var item = _order.Items[0];
+        (item.Status, item.SupplierLocator, item.BookedAfterReleaseAt).ShouldBe((OrderItemStatus.ManualReview, "LATE01", _clock.GetUtcNow()));
+        _order.Status.ShouldBe(OrderStatus.Failed); // never charged: the customer still reads "not booked"
+        _order.Timeline.Last().ProviderReference.ShouldBe("mock:LATE01");
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldBeEmpty();
+        _bookings.Booked.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task F28_found_after_failure_with_the_hold_held_holds_settlement()
+    {
+        Pending();
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LATE01", FlightTicketingStatus.Pending);
+        _bookings.DuringLookup = () => _order.Fail(ItemId, "Refused", new TransitionContext(_clock.GetUtcNow(), "system")).IsSuccess.ShouldBeTrue();
+
+        await Reconcile();
+
+        _order.Items[0].Status.ShouldBe(OrderItemStatus.ManualReview);
+        _order.PaymentSettlementRequestedAt.ShouldBeNull(); // neither charged nor released until a person decides
+        _store.Published.ShouldBeEmpty();
+        _order.Status.ShouldBe(OrderStatus.Pending);
+    }
+
+    [Fact]
+    public async Task F28_a_review_check_never_confirms_a_late_booking_after_release()
+    {
+        Pending();
+        _bookings.NextLookup = new FlightBookingResult(FlightBookingStatus.Booked, "mock", "LATE01", FlightTicketingStatus.Pending);
+        _bookings.DuringLookup = () =>
+        {
+            var elsewhere = new TransitionContext(_clock.GetUtcNow(), "system");
+            _order.Fail(ItemId, "Refused", elsewhere).IsSuccess.ShouldBeTrue();
+            _order.SettlePayment(elsewhere).ShouldNotBeNull();
+        };
+        await Reconcile();
+        _bookings.DuringLookup = null;
+
+        (await CheckReview()).ShouldBe(OrderItemStatus.ManualReview);
+
+        _order.Timeline.Last().Reason.ShouldContain("never confirmed");
+        _store.Pending.ShouldBeEmpty();
+    }
+
     private void InReview()
     {
         Pending();
@@ -472,6 +530,9 @@ public sealed class BookingOrchestratorTests
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<Order>> FindWithItemStatusAsync(OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Order>> FindBookedAfterReleaseAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
         public void Audit(TravelBooking.BuildingBlocks.Audit.AuditEntry entry)

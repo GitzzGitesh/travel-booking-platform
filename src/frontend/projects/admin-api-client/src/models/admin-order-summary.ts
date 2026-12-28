@@ -8,5 +8,6 @@ export interface AdminOrderSummary {
   items: Array<AdminOrderItem>;
   orderId: string;
   paymentId: (string | null);
+  paymentSettlementRequestedAt?: (string | null);
   status: string;
 }

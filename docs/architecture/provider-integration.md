@@ -84,7 +84,12 @@ Every mock must pass the same **provider contract suite** as the real adapters (
 
 ## Observability and records
 - Each supplier call gets a span with provider ID, operation, client reference, outcome category, and latency.
-- Request/response payloads are captured **after redaction** (PII, card data) to a supplier-call log with a retention limit (TBD), for dispute evidence and debugging.
+- **Redaction layer (built, ADR 0040, FLT-07):** supplier free text reaches logs, `ProviderError.Message` and the timeline only through `SupplierRedaction` (BuildingBlocks `Providers/Http`).
+  - `SupplierHttp` redacts every failure description before it becomes a `ProviderError.Message`. JSON values under personal or card keys (names, emails, phones, dates of birth, documents, addresses, travellers, passengers, guests, card and billing fields) become `[redacted]`; emails, card-like digit runs, phone numbers and ISO dates in the remaining text are masked; the result is clipped to 500 characters.
+  - Free-text log parameters in Integrations are a `RedactedText`, made only by `SupplierRedaction.Redact` or `SupplierRedaction.Code` (adapter-built codes such as "HTTP 400, Stripe card_error/…").
+  - Supplier `HttpClient`s call `RemoveAllLoggers()`: no factory logs of URIs or headers.
+  - Architecture tests fail the build on untyped `LoggerExtensions` calls in Integrations and on free-text string parameters of supplier log methods; the provider contract suites assert that no synthetic traveller or billing data reaches any captured log category (F-81).
+- **Supplier-call capture store: deferred.** Request/response payloads are to be captured, after the redaction above, to a supplier-call log with a retention limit (TBD), for dispute evidence and debugging. It is not built; until it is, payloads are not stored at all.
 - Metrics: calls, errors by taxonomy category, latency per provider and operation, look-to-book ratio.
 
 ## Flight model as built (supplier-neutral)

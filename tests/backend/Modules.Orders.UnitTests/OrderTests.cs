@@ -281,7 +281,7 @@ public sealed class OrderTests
     };
 
     /// <summary>An order whose item has been driven to <paramref name="status"/> by legal transitions.</summary>
-    private static Order OrderAt(OrderItemStatus status, out Guid item)
+    internal static Order OrderAt(OrderItemStatus status, out Guid item)
     {
         var order = NewOrder();
         item = order.Items[0].Id;

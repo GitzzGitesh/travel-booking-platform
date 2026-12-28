@@ -116,7 +116,7 @@ public static class StripeRegistration
         {
             client.BaseAddress = provider.GetRequiredService<IOptions<StripeOptions>>().Value.BaseUrl;
             client.Timeout = TimeSpan.FromMinutes(5);
-        });
+        }).RemoveAllLoggers(); // FLT-07 (ADR 0040): no default request logs (URIs, headers); our own logs are redacted
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPaymentProvider>(provider => new StripePaymentProvider(

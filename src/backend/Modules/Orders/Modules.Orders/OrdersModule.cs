@@ -57,6 +57,7 @@ public static class OrdersModule
                 sql.EnableRetryOnFailure();
             }));
         services.AddScoped<IOrderStore, SqlOrderStore>();
+        services.AddKeyedScoped<IOutboxDeadLetters, OutboxDeadLetters<OrdersDbContext>>(OutboxKey); // ADR 0040: staff list and replay of given-up messages
         services.AddScoped<IRefundCaseStore, SqlRefundCaseStore>();
         services.AddScoped<ICancellationRequestStore, SqlCancellationRequestStore>();
         services.AddScoped<IOrderHistory, SqlOrderHistory>();
@@ -182,6 +183,18 @@ public static class OrdersModule
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        // ADR 0040: a flight found booked after it was concluded not booked is cancelled through the supplier (no refund case).
+        group.MapPost("/{orderId:guid}/items/{itemId:guid}/supplier-cancellations", AdminOrderEndpoints.CancelLateBooking)
+            .WithName("CancelLateBookingAtSupplier")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.BookingsReviewResolve))
+            .RequireRateLimiting(RateLimitPolicies.SupplierCalls) // a supplier write
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         // ADR 0027: cancellations and refunds; a refund is approved by a different person (maker-checker).
         group.MapPost("/{orderId:guid}/refund-cases", AdminRefundEndpoints.Open)
             .WithName("OpenRefundCase")
@@ -253,6 +266,23 @@ public static class OrdersModule
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        // ADR 0040: the Orders outbox's dead letters (never their payload), and their replay with a ticket reference (audited).
+        var outbox = endpoints.MapGroup("/outbox/orders").WithTags("Outbox (staff)");
+        outbox.MapGet("/dead-letters", OrdersOutboxEndpoints.List)
+            .WithName("ListOrdersOutboxDeadLetters")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OutboxRead))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        outbox.MapPost("/dead-letters/{messageId:guid}/replay", OrdersOutboxEndpoints.Replay)
+            .WithName("ReplayOrdersOutboxDeadLetter")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OutboxReplay))
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         return endpoints;
     }
 
@@ -273,4 +303,7 @@ public static class OrdersModule
     }
 
     internal const string OrdersOutboxJobName = "orders.outbox";
+
+    /// <summary>The key of the Orders outbox's dead letters (ADR 0040).</summary>
+    internal const string OutboxKey = "orders";
 }

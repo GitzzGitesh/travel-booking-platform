@@ -261,6 +261,30 @@ public abstract class FlightProviderSearchContract
         (await Provider.RetrieveBookingAsync(request.ClientReference, TestContext.Current.CancellationToken)).Value.Found.ShouldBeFalse();
     }
 
+    /// <summary>
+    /// The logs the provider writes to, for F-81; an implementation composed with a logger factory returns its capture.
+    /// A provider that writes no logs (the mocks) returns the default, empty capture.
+    /// </summary>
+    protected virtual CapturingLoggerProvider Logs { get; } = new();
+
+    [Fact]
+    public async Task F81_booking_and_failures_log_no_traveller_data()
+    {
+        SkipUnlessBooking();
+        var (request, _) = await BookableOffer("Examplesson");
+        var withPii = request with { Passengers = [new FlightPassenger(PassengerType.Adult, "Testina", "Examplesson")] };
+
+        var booked = await Provider.BookAsync(withPii, TestContext.Current.CancellationToken);
+        var refused = await Provider.BookAsync(
+            withPii with { ClientReference = NewReference(), Passengers = [.. withPii.Passengers, new FlightPassenger(PassengerType.Adult, "Testina", "Examplesson")] },
+            TestContext.Current.CancellationToken);
+
+        booked.IsSuccess.ShouldBeTrue(booked.IsSuccess ? string.Empty : $"Booking failed: {booked.Error.Kind}");
+        refused.Error.Message.ShouldNotContain("Examplesson");
+        refused.Error.Message.ShouldNotContain("Testina");
+        Logs.Leaks().ShouldBeEmpty();
+    }
+
     [Fact]
     public async Task Passengers_that_do_not_match_the_offer_are_an_invalid_request()
     {
