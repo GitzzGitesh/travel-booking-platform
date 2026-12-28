@@ -33,7 +33,7 @@ internal static class StaffRoles
         [Operations] =
         [
             StaffPermissions.OrdersRead, StaffPermissions.BookingsReviewResolve, StaffPermissions.PaymentsRead, StaffPermissions.PaymentsReviewResolve,
-            StaffPermissions.RefundsRequest,
+            StaffPermissions.RefundsRequest, StaffPermissions.OutboxRead, StaffPermissions.OutboxReplay,
         ],
         [Privacy] = [StaffPermissions.OrdersRead, StaffPermissions.PersonalDataLegalHold],
         [Legal] = [StaffPermissions.OrdersRead, StaffPermissions.PersonalDataLegalHoldApprove],

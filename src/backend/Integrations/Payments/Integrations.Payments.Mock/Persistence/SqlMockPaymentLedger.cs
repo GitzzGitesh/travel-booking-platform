@@ -41,7 +41,7 @@ internal sealed partial class SqlMockPaymentLedger(
             {
                 // Nothing is committed before the commit below: the transaction rolls back when it is disposed. This
                 // includes a context that cannot be made (no connection string).
-                LogLedgerFailure(logger, reference.Value, ProviderErrorKind.Unavailable, failure.GetType().Name, SqlNumber(failure));
+                LogLedgerFailure(logger, reference.Value, ProviderErrorKind.Unavailable, failure.GetType(), SqlNumber(failure));
                 throw new MockLedgerException(ProviderErrorKind.Unavailable, "The mock payment state could not be read or kept; nothing was done.", failure);
             }
 
@@ -53,7 +53,7 @@ internal sealed partial class SqlMockPaymentLedger(
             {
                 // The commit may have reached the database before the failure: the outcome is unknown, so the caller
                 // reconciles by our reference instead of resubmitting (booking-and-payments rules).
-                LogLedgerFailure(logger, reference.Value, ProviderErrorKind.Unknown, failure.GetType().Name, SqlNumber(failure));
+                LogLedgerFailure(logger, reference.Value, ProviderErrorKind.Unknown, failure.GetType(), SqlNumber(failure));
                 throw new MockLedgerException(ProviderErrorKind.Unknown, "The mock payment state may or may not have been kept.", failure);
             }
 
@@ -138,5 +138,5 @@ internal sealed partial class SqlMockPaymentLedger(
         (failure as Microsoft.Data.SqlClient.SqlException ?? failure.InnerException as Microsoft.Data.SqlClient.SqlException)?.Number;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Mock payment state unusable for payment {PaymentReference} ({Outcome}): {ExceptionType}, SQL error {SqlNumber}.")]
-    private static partial void LogLedgerFailure(ILogger logger, string paymentReference, ProviderErrorKind outcome, string exceptionType, int? sqlNumber);
+    private static partial void LogLedgerFailure(ILogger logger, string paymentReference, ProviderErrorKind outcome, Type exceptionType, int? sqlNumber);
 }

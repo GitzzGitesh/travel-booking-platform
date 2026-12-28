@@ -165,7 +165,12 @@ internal sealed partial class BookingOrchestrator(
         switch (outcome.Status)
         {
             case ItemBookingStatus.Booked when outcome is { ProviderId: { } providerId, Locator: { } locator }:
-                Confirm(order, itemId, providerId, locator, outcome, context);
+                if (!Confirm(order, itemId, providerId, locator, outcome, context))
+                {
+                    // ADR 0040: a booking found after the hold was released is never confirmed: a person cancels it.
+                    order.NoteReviewCheck(itemId, $"Checked with the supplier (Booked); still in review: the payment hold was released, so it is never confirmed ({reason})", context);
+                }
+
                 break;
             case ItemBookingStatus.NotFound when sinceStart >= options.Value.NotFoundConclusiveAfter && !order.HadSupplierMismatch(itemId):
                 order.Fail(itemId, $"Checked with the supplier: no booking under our reference; nothing was booked ({reason})", context);
@@ -337,9 +342,11 @@ internal sealed partial class BookingOrchestrator(
         switch (outcome.Status)
         {
             case ItemBookingStatus.Booked when outcome is { ProviderId: { } providerId, Locator: { } locator }:
-                if (!Confirm(order, itemId, providerId, locator, outcome, context) && item.Status is OrderItemStatus.Failed)
+                if (!Confirm(order, itemId, providerId, locator, outcome, context) && item.Status is OrderItemStatus.Failed
+                    && order.FoundBookedAfterFailure(itemId, providerId, locator, outcome.Ticketing, outcome.TicketNumbers, context, outcome.TicketingDeadline).IsSuccess)
                 {
-                    // Found after it was concluded absent: its hold may be released already. A person must act now.
+                    // ADR 0040: found after it was concluded absent; its hold may be released already. Queued for a person
+                    // (Booked after release), never charged or ticketed until they decide.
                     LogBookingFoundAfterFailure(logger, order.Id, itemId);
                 }
 
@@ -420,9 +427,10 @@ internal static class OrderSettlement
                             i.CancellationTerms?.FreeUntil, i.CancellationTerms?.PenaltyAmount, i.AgreedPrice.Currency.Value,
                             i.Product is OrderProduct.Flight ? i.IssuedTicketNumbers : null))]), context.CorrelationId);
                 break;
-            case PaymentSettlement.Release release when order.Items.Any(i => i.Status is OrderItemStatus.Cancelled):
+            case PaymentSettlement.Release release when order.Items.Any(i => i.Status is OrderItemStatus.Cancelled && i.BookedAfterReleaseAt is null):
                 // A booking staff cancelled before it was charged (ADR 0037): the customer hears of the cancellation
-                // (OrderCancellationRecorded), never that nothing was booked.
+                // (OrderCancellationRecorded), never that nothing was booked. A late booking cancelled at the supplier
+                // (ADR 0040) was never booked as far as the customer knows: they hear that nothing was booked.
                 PaymentHolds.Publish(store, order.Id, release.PaymentId, "the booking was cancelled before it was charged", context);
                 break;
             case PaymentSettlement.Release release:
@@ -464,7 +472,7 @@ internal sealed partial class BookingOrchestrator
     [LoggerMessage(Level = LogLevel.Error, EventName = "BookingUnresolved", Message = "Alert: order {OrderId} item {ItemId} booking outcome still unknown after its limit; manual review")]
     private static partial void LogUnresolved(ILogger logger, Guid orderId, Guid itemId);
 
-    [LoggerMessage(Level = LogLevel.Error, EventName = "BookingFoundAfterFailure", Message = "Alert: order {OrderId} item {ItemId} was found booked at the supplier after it was concluded not booked; manual action needed")]
+    [LoggerMessage(Level = LogLevel.Error, EventName = "BookingFoundAfterFailure", Message = "Alert: order {OrderId} item {ItemId} was found booked at the supplier after it was concluded not booked; queued for review (booked after release), never charged")]
     private static partial void LogBookingFoundAfterFailure(ILogger logger, Guid orderId, Guid itemId);
 }
 

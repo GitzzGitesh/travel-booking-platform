@@ -43,6 +43,14 @@ public sealed class BookingReviewOutcomeRequest
     public string? Reason { get; init; }
 }
 
+/// <summary>ADR 0040: why staff cancel a late flight booking at the supplier: a ticket reference, never personal data.</summary>
+public sealed class LateBookingCancellationRequest
+{
+    [Required]
+    [StringLength(CheckBookingReview.MaxReasonLength, MinimumLength = 3)]
+    public string? Reason { get; init; }
+}
+
 /// <summary>
 /// Orders for operations staff (ADR 0022). Thin: the staff id comes from the validated staff token only. Staff see our
 /// ids, statuses, amounts, supplier references and the timeline, never travellers' personal data (that stays in Customers).
@@ -74,16 +82,21 @@ internal static class AdminOrderEndpoints
         return TypedResults.Ok(new AdminOrderPage([.. orders.Select(AdminOrderSummary.From)], null));
     }
 
+    /// <summary>ADR 0040: the queue of items found booked after they were concluded not booked, still undecided.</summary>
+    public const string BookedAfterReleaseQueue = "BookedAfterRelease";
+
     // Oldest first; the cursor is the last order's creation time (ticks) and id. itemStatus: ManualReview (default),
-    // PendingConfirmation or Booking.
+    // PendingConfirmation, Booking, CancellationPending or BookedAfterRelease (ADR 0040).
     public static async Task<Results<Ok<AdminOrderPage>, ProblemHttpResult>> Queue(
         IOrderStore store, CancellationToken cancellationToken, string? itemStatus = null, int limit = 20, string? cursor = null)
     {
         var status = OrderItemStatus.ManualReview;
-        if ((itemStatus is not null && (!Enum.TryParse(itemStatus, ignoreCase: false, out status) || !_queues.Contains(status)))
+        var bookedAfterRelease = itemStatus == BookedAfterReleaseQueue;
+        if ((itemStatus is not null && !bookedAfterRelease && (!Enum.TryParse(itemStatus, ignoreCase: false, out status) || !_queues.Contains(status)))
             || limit is < 1 or > MaxPageSize)
         {
-            return Problem(StatusCodes.Status400BadRequest, "invalid-query", $"itemStatus is one of {string.Join(", ", _queues)}; limit is 1 to {MaxPageSize}.");
+            return Problem(StatusCodes.Status400BadRequest, "invalid-query",
+                $"itemStatus is one of {string.Join(", ", _queues)}, {BookedAfterReleaseQueue}; limit is 1 to {MaxPageSize}.");
         }
 
         (DateTimeOffset, Guid)? after = null;
@@ -99,7 +112,9 @@ internal static class AdminOrderEndpoints
             after = (new DateTimeOffset(ticks, TimeSpan.Zero), id);
         }
 
-        var orders = await store.FindWithItemStatusAsync(status, after, limit, cancellationToken);
+        var orders = bookedAfterRelease
+            ? await store.FindBookedAfterReleaseAsync(after, limit, cancellationToken)
+            : await store.FindWithItemStatusAsync(status, after, limit, cancellationToken);
         var next = orders.Count == limit ? $"{orders[^1].CreatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture)}_{orders[^1].Id:N}" : null;
         return TypedResults.Ok(new AdminOrderPage([.. orders.Select(AdminOrderSummary.From)], next));
     }
@@ -155,9 +170,45 @@ internal static class AdminOrderEndpoints
                 BookingReviewFailure.Conflict => Problem(StatusCodes.Status409Conflict, "concurrency-conflict", "The order changed at the same time. Check again."),
                 BookingReviewFailure.NoSupplierBookingSeen => Problem(StatusCodes.Status409Conflict, "no-supplier-booking-seen",
                     "No supplier booking was seen under our reference for this item: there is nothing to accept or cancel. Check it with the supplier instead."),
+                BookingReviewFailure.HoldReleased => Problem(StatusCodes.Status409Conflict, "hold-released",
+                    "This booking was found after the payment hold was released: it cannot be accepted. Cancel it at the supplier."),
+                BookingReviewFailure.SupplierCancelFirst => Problem(StatusCodes.Status409Conflict, "supplier-cancel-first",
+                    "Cancel this flight through the supplier first; a desk cancellation is recorded only after the supplier refused."),
                 _ => Problem(StatusCodes.Status400BadRequest, "invalid-request",
                     "Give a ticket reference; a cancellation needs the supplier's reference, and accepting needs both confirmations."),
             };
+    }
+
+    /// <summary>
+    /// ADR 0040: cancels at the supplier a flight found booked after it was concluded not booked. 202 while the
+    /// cancellation is pending (the Worker looks it up by our reference), 200 once it is settled (Cancelled, or back in
+    /// review after a refusal). A repeat finds it no longer in review: 409 with where it stands.
+    /// </summary>
+    public static async Task<Results<Ok<LateBookingCancellationResponse>, Accepted<LateBookingCancellationResponse>, ProblemHttpResult>> CancelLateBooking(
+        Guid orderId, Guid itemId, LateBookingCancellationRequest request, ClaimsPrincipal user, HttpContext http,
+        ResolveBookingReviewHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.CancelLateBookingAtSupplierAsync(
+            new CancelLateBookingAtSupplier(orderId, itemId, user.StaffId()!, request.Reason!, AuditSources.From(http)), cancellationToken);
+        if (result.IsSuccess && result.Value.AlreadySettled)
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, type: "not-booked-after-release",
+                title: "This item is not a flight booked after release awaiting a decision.",
+                extensions: new Dictionary<string, object?> { ["itemStatus"] = result.Value.Status.ToString() });
+        }
+
+        if (result.IsSuccess)
+        {
+            var response = new LateBookingCancellationResponse(result.Value.OrderId, result.Value.ItemId, result.Value.Status.ToString());
+            return result.Value.Status is OrderItemStatus.CancellationPending ? TypedResults.Accepted((string?)null, response) : TypedResults.Ok(response);
+        }
+
+        return result.Error switch
+        {
+            BookingReviewFailure.NotFound => Problem(StatusCodes.Status404NotFound, "order-item-not-found", "This order item was not found."),
+            BookingReviewFailure.Conflict => Problem(StatusCodes.Status409Conflict, "concurrency-conflict", "The order changed at the same time. Check again."),
+            _ => Problem(StatusCodes.Status400BadRequest, "invalid-request", "Give a ticket reference (3 to 200 letters, digits, spaces or . _ : / # -)."),
+        };
     }
 
     private static ProblemHttpResult Problem(int status, string type, string title) => TypedResults.Problem(statusCode: status, type: type, title: title);
@@ -166,10 +217,14 @@ internal static class AdminOrderEndpoints
 internal sealed record AdminOrderPage(IReadOnlyList<AdminOrderSummary> Orders, string? NextCursor);
 
 /// <param name="CustomerId">Our internal customer id (opaque); never the customer's personal data.</param>
-internal sealed record AdminOrderSummary(Guid OrderId, string Status, DateTimeOffset CreatedAt, string CustomerId, string? PaymentId, IReadOnlyList<AdminOrderItem> Items)
+/// <param name="PaymentSettlementRequestedAt">When the payment's charge or release was requested (once per order); null while unsettled.</param>
+internal sealed record AdminOrderSummary(
+    Guid OrderId, string Status, DateTimeOffset CreatedAt, string CustomerId, string? PaymentId, IReadOnlyList<AdminOrderItem> Items,
+    DateTimeOffset? PaymentSettlementRequestedAt = null)
 {
     public static AdminOrderSummary From(Order order) => new(
-        order.Id, order.Status.ToString(), order.CreatedAt, order.CustomerId, order.PaymentAuthorizationId, [.. order.Items.Select(AdminOrderItem.From)]);
+        order.Id, order.Status.ToString(), order.CreatedAt, order.CustomerId, order.PaymentAuthorizationId, [.. order.Items.Select(AdminOrderItem.From)],
+        order.PaymentSettlementRequestedAt);
 }
 
 /// <param name="Product">Flight or Hotel.</param>
@@ -177,10 +232,11 @@ internal sealed record AdminOrderSummary(Guid OrderId, string Status, DateTimeOf
 /// <param name="TicketingDeadline">When the supplier lets a flight's unticketed booking lapse, when known.</param>
 /// <param name="SupplierCancellationRefused">The supplier refused to cancel this flight (ADR 0037): only then may staff record a desk cancellation.</param>
 /// <param name="CancellationKind">How the supplier cancelled it: BookingCancelled, TicketsVoided or TicketsRefunded.</param>
+/// <param name="BookedAfterReleaseAt">ADR 0040: when the supplier was found to hold a booking for this item after it was concluded not booked; null otherwise.</param>
 internal sealed record AdminOrderItem(
     Guid ItemId, Guid SelectedOfferId, string Status, OrderAmountResponse AgreedPrice, string? ProviderId, string? BookingReference, string? Ticketing, DateTimeOffset? BookingStartedAt,
     string Product = "Flight", IReadOnlyList<string>? TicketNumbers = null, DateTimeOffset? TicketingDeadline = null,
-    bool SupplierCancellationRefused = false, string? CancellationKind = null, AdminItemPriceResponse? Price = null)
+    bool SupplierCancellationRefused = false, string? CancellationKind = null, AdminItemPriceResponse? Price = null, DateTimeOffset? BookedAfterReleaseAt = null)
 {
     public static AdminOrderItem From(OrderItem item) => new(
         item.Id,
@@ -196,7 +252,8 @@ internal sealed record AdminOrderItem(
         item.TicketingDeadline,
         item.SupplierRefusedCancellation,
         item.SupplierCancellationKind,
-        AdminItemPriceResponse.From(item.Price));
+        AdminItemPriceResponse.From(item.Price),
+        item.BookedAfterReleaseAt);
 }
 
 /// <summary>
@@ -253,3 +310,6 @@ internal sealed record AdminTimelineEntry(
 
 /// <param name="Resolved">The check settled the booking (Confirmed or Failed); false when it stays in review.</param>
 internal sealed record BookingReviewCheckResponse(Guid OrderId, Guid ItemId, string ItemStatus, bool Resolved);
+
+/// <param name="Status">The item's status: CancellationPending while the supplier's answer is awaited; Cancelled, or ManualReview after a refusal.</param>
+internal sealed record LateBookingCancellationResponse(Guid OrderId, Guid ItemId, string Status);

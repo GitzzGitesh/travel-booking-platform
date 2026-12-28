@@ -242,7 +242,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
-            LogUnmappable(logger, "lookup", exception.GetType().Name);
+            LogUnmappable(logger, "lookup", exception.GetType());
             return Result<PaymentLookup, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unavailable, "Unexpected Stripe search response."));
         }
 
@@ -309,7 +309,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
     {
         if (ToSnapshot(intent) is not { } snapshot)
         {
-            LogUnmappable(logger, "mapping", intent.Status);
+            LogUnmappableStatus(logger, SupplierRedaction.Code(intent.Status ?? "none"));
             return Result<PaymentSnapshot, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unavailable, "The Stripe payment is not in a state the adapter maps."));
         }
 
@@ -327,7 +327,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
             return Result<PaymentSnapshot, ProviderError>.Success(snapshot);
         }
 
-        LogFailure(logger, "close declined", ProviderErrorKind.Unknown, closed.IsSuccess ? $"HTTP {(int)closed.Value.Status}" : closed.Error.Message);
+        LogFailure(logger, "close declined", ProviderErrorKind.Unknown, closed.IsSuccess ? SupplierRedaction.Code($"HTTP {(int)closed.Value.Status}") : SupplierRedaction.Redact(closed.Error.Message));
         return Result<PaymentSnapshot, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unknown, "Declined, but the PaymentIntent is not closed yet: look it up again."));
     }
 
@@ -419,9 +419,9 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
             _ => SupplierHttp.Classify(answer.Status, kind),
         };
 
-        var detail = $"HTTP {(int)answer.Status}, Stripe {error?.Type ?? "unknown"}/{error?.Code ?? "none"}";
+        var detail = SupplierRedaction.Code($"HTTP {(int)answer.Status}, Stripe {error?.Type ?? "unknown"}/{error?.Code ?? "none"}");
         LogFailure(logger, operation, errorKind, detail);
-        return new ProviderError(errorKind, detail);
+        return new ProviderError(errorKind, detail.Value);
     }
 
     private static StripeErrorDetail? ErrorOf(string body)
@@ -446,7 +446,7 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException)
         {
             // On a write this is still an answer from Stripe, but one we cannot read: the outcome is unknown.
-            LogUnmappable(logger, operation, exception.GetType().Name);
+            LogUnmappable(logger, operation, exception.GetType());
             return Result<T, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unavailable, "Unexpected Stripe response."));
         }
     }
@@ -507,10 +507,13 @@ internal sealed partial class StripePaymentProvider(IHttpClientFactory httpClien
         Result<T, ProviderError>.Failure(new ProviderError(ProviderErrorKind.InvalidRequest, message));
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stripe {Operation} failed: {ErrorKind} ({Detail})")]
-    private static partial void LogFailure(ILogger logger, string operation, ProviderErrorKind errorKind, string detail);
+    private static partial void LogFailure(ILogger logger, string operation, ProviderErrorKind errorKind, RedactedText detail);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Stripe {Operation} returned a response the adapter cannot map ({ExceptionType})")]
-    private static partial void LogUnmappable(ILogger logger, string operation, string exceptionType);
+    private static partial void LogUnmappable(ILogger logger, string operation, Type exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Stripe returned a PaymentIntent status the adapter cannot map ({Status})")]
+    private static partial void LogUnmappableStatus(ILogger logger, RedactedText status);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "{Count} Stripe payments carry our reference {PaymentReference}: manual review required")]
     private static partial void LogSeveralPayments(ILogger logger, string paymentReference, int count);

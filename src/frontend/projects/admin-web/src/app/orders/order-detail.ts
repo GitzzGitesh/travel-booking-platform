@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, effect, inject, input, signal } fro
 import { RouterLink } from '@angular/router';
 import {
   Api,
+  cancelLateBookingAtSupplier,
   checkBookingReview,
   getOrderForOperations,
   declineCancellationRequest,
@@ -26,6 +27,8 @@ import { StatusBadge } from '../shared/status';
 /**
  * One order for operations: its items, the append-only booking timeline, and the staff actions the permissions allow
  * (checking a booking in manual review with the supplier, legal holds). Every action is audited by the server.
+ * ADR 0040: an item found booked at the supplier after it was concluded not booked carries a banner, and a flight is
+ * cancelled through the supplier; it is never charged unless accepted while the payment hold is still held.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -87,6 +90,22 @@ import { StatusBadge } from '../shared/status';
         >
           {{ message.text }}
         </p>
+      }
+
+      @for (item of lateItems(detail.order.items); track item.itemId) {
+        <div class="alert alert-warning late-booking" role="note">
+          <p>
+            @if (detail.order.paymentSettlementRequestedAt) {
+              Item <span class="mono">{{ item.itemId }}</span>: booked at the supplier after the
+              payment hold was released; never charged.
+            } @else {
+              Item <span class="mono">{{ item.itemId }}</span>: booked at the supplier after it was
+              concluded not booked. The payment hold is still held; nothing is charged until a
+              person decides.
+            }
+            Found on {{ item.bookedAfterReleaseAt | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} UTC.
+          </p>
+        </div>
       }
 
       <h2>Items</h2>
@@ -218,15 +237,33 @@ import { StatusBadge } from '../shared/status';
                 [busy]="busy()"
                 (submitted)="checkReview(item.itemId, $event)"
               />
-              <h3>Or record an outcome</h3>
-              <p>
-                When the supplier's desk cancelled it, or after comparing a booking seen not as
-                agreed with this order. The payment follows: released, or the agreed price charged.
-              </p>
-              <adm-review-outcome-form
-                [busy]="busy()"
-                (submitted)="recordOutcome(item.itemId, $event)"
-              />
+              @if (lateFlight(item) && !item.supplierCancellationRefused) {
+                <h3>Cancel at the supplier</h3>
+                <p>
+                  Booked after it was concluded not booked: cancel it through the supplier, by our
+                  reference. It is never charged; the supplier's answer is followed up by the
+                  system.
+                </p>
+                <adm-reason-form
+                  action="Cancel at the supplier"
+                  [busy]="busy()"
+                  (submitted)="cancelAtSupplier(item.itemId, $event)"
+                />
+              }
+              @if (acceptAllowed(detail) || deskCancelAllowed(item)) {
+                <h3>Or record an outcome</h3>
+                <p>
+                  When the supplier's desk cancelled it, or after comparing a booking seen not as
+                  agreed with this order. The payment follows: released, or the agreed price
+                  charged.
+                </p>
+                <adm-review-outcome-form
+                  [busy]="busy()"
+                  [allowAccept]="acceptAllowed(detail)"
+                  [allowDeskCancel]="deskCancelAllowed(item)"
+                  (submitted)="recordOutcome(item.itemId, $event)"
+                />
+              }
             </section>
           }
         }
@@ -313,6 +350,25 @@ export class OrderDetail {
     return items.filter((item) => item.price);
   }
 
+  /** ADR 0040: items the supplier was found to hold after they were concluded not booked. */
+  protected lateItems(items: AdminOrderItem[]): AdminOrderItem[] {
+    return items.filter((item) => item.bookedAfterReleaseAt);
+  }
+
+  protected lateFlight(item: AdminOrderItem): boolean {
+    return !!item.bookedAfterReleaseAt && (item.product ?? 'Flight') === 'Flight';
+  }
+
+  /** Accepting charges the agreed price, so it is offered only while the payment hold is held. */
+  protected acceptAllowed(detail: AdminOrderDetail): boolean {
+    return !detail.order.paymentSettlementRequestedAt;
+  }
+
+  /** A late flight is cancelled through the supplier first; the desk record only after the supplier refused. */
+  protected deskCancelAllowed(item: AdminOrderItem): boolean {
+    return !this.lateFlight(item) || !!item.supplierCancellationRefused;
+  }
+
   protected readonly detail = signal<AdminOrderDetail | null>(null);
   protected readonly state = signal<'loading' | 'loaded' | 'not-found' | 'error'>('loading');
 
@@ -335,6 +391,25 @@ export class OrderDetail {
       (error) =>
         problemType(error) === 'not-in-review'
           ? `This booking is no longer in manual review (now ${problemExtension(error, 'itemStatus') ?? 'changed'}).`
+          : describeProblem(error, { 'order-item-not-found': 'This order item was not found.' }),
+    );
+  }
+
+  protected async cancelAtSupplier(itemId: string, reason: string): Promise<void> {
+    await this.act(
+      async () => {
+        const result = await this.api.invoke(cancelLateBookingAtSupplier, {
+          orderId: this.orderId(),
+          itemId,
+          body: { reason },
+        });
+        return result.status === 'CancellationPending'
+          ? 'Cancellation sent to the supplier. Its answer is looked up by our reference; nothing is charged.'
+          : `The supplier answered: the item is now ${result.status}.`;
+      },
+      (error) =>
+        problemType(error) === 'not-booked-after-release'
+          ? `This booking no longer awaits a decision (now ${problemExtension(error, 'itemStatus') ?? 'changed'}).`
           : describeProblem(error, { 'order-item-not-found': 'This order item was not found.' }),
     );
   }
@@ -371,6 +446,10 @@ export class OrderDetail {
               'no-supplier-booking-seen':
                 'No supplier booking was seen for this item: there is nothing to accept. Check it with the supplier instead.',
               'order-item-not-found': 'This order item was not found.',
+              'hold-released':
+                'Found after the payment hold was released: it cannot be accepted. Cancel it at the supplier.',
+              'supplier-cancel-first':
+                'Cancel this flight through the supplier first; a desk cancellation is recorded only after the supplier refused.',
             }),
     );
   }

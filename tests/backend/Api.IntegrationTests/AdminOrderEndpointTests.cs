@@ -37,6 +37,7 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     [InlineData("GET", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11")]
     [InlineData("POST", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11/items/0b6a4d1e-2c3b-4a55-9f86-2f6d3a0b1c22/review-checks")]
     [InlineData("POST", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11/items/0b6a4d1e-2c3b-4a55-9f86-2f6d3a0b1c22/review-outcomes")]
+    [InlineData("POST", "/9f3c1f0e-5d3b-4a55-9f86-2f6d3a0b1c11/items/0b6a4d1e-2c3b-4a55-9f86-2f6d3a0b1c22/supplier-cancellations")]
     public async Task Only_a_staff_member_with_MFA_and_the_permission_may_use_each_admin_endpoint(string method, string path)
     {
         var url = _orders + path;
@@ -351,6 +352,97 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         }
     }
 
+    // ---------- F-28: booked after release (ADR 0040) ----------
+
+    [Fact]
+    public async Task F28_queue_lists_booked_after_release()
+    {
+        var (orderId, itemId) = await LateBooking(released: true);
+
+        using var page = await Send(HttpMethod.Get, $"{_orders}?itemStatus=BookedAfterRelease&limit=50", Staff());
+
+        page.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var order = (await Read(page)).GetProperty("orders").EnumerateArray().Single(o => o.GetProperty("orderId").GetGuid() == orderId);
+        order.GetProperty("status").GetString().ShouldBe("Failed"); // never charged: as the customer sees it
+        order.GetProperty("paymentSettlementRequestedAt").ValueKind.ShouldBe(JsonValueKind.String);
+        var item = order.GetProperty("items")[0];
+        (item.GetProperty("itemId").GetGuid(), item.GetProperty("status").GetString()).ShouldBe((itemId, "ManualReview"));
+        item.GetProperty("bookedAfterReleaseAt").ValueKind.ShouldBe(JsonValueKind.String);
+        using var unknown = await Send(HttpMethod.Get, $"{_orders}?itemStatus=Failed", Staff());
+        unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest); // Failed is not a queue
+    }
+
+    [Fact]
+    public async Task F28_supplier_cancellation_permission_matrix()
+    {
+        var (orderId, itemId) = await LateBooking(released: true);
+        var url = $"{_orders}/{orderId}/items/{itemId}/supplier-cancellations";
+
+        foreach (var role in new[] { TestStaffTokens.Finance, TestStaffTokens.Commercial, TestStaffTokens.Privacy })
+        {
+            using var forbidden = await Send(HttpMethod.Post, url, TestStaffTokens.For(role), new { reason = "TICKET-28" });
+            forbidden.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        }
+
+        using var customer = await Send(HttpMethod.Post, url, TestCustomerTokens.For($"object-{Guid.NewGuid():N}", DateTimeOffset.UtcNow), new { reason = "TICKET-28" });
+        customer.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await LoadOrder(orderId)).Items[0].Status.ShouldBe(OrderItemStatus.ManualReview); // nothing was sent
+    }
+
+    [Fact]
+    public async Task F28_parallel_cancel_requests_send_once()
+    {
+        var (orderId, itemId) = await LateBooking(released: true);
+        var url = $"{_orders}/{orderId}/items/{itemId}/supplier-cancellations";
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Send(HttpMethod.Post, url, Staff(), new { reason = "TICKET-28" })));
+
+        responses.Count(r => r.IsSuccessStatusCode).ShouldBe(1);
+        responses.Where(r => !r.IsSuccessStatusCode).ShouldAllBe(r => r.StatusCode == HttpStatusCode.Conflict);
+        var order = await LoadOrder(orderId);
+        order.Items[0].Status.ShouldBe(OrderItemStatus.Cancelled);
+        order.Timeline.Count(e => e.Reason.StartsWith("Cancellation sent to the supplier by operations", StringComparison.Ordinal)).ShouldBe(1);
+        (await AuditEntries(itemId)).Count(a => a.Action == "bookings.review.supplier-cancel" && a.After!.StartsWith("CancellationPending", StringComparison.Ordinal)).ShouldBe(1);
+        foreach (var response in responses)
+        {
+            response.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task F28_accept_after_release_is_409_hold_released()
+    {
+        var (orderId, itemId) = await LateBooking(released: true);
+
+        using var accept = await Send(HttpMethod.Post, $"{_orders}/{orderId}/items/{itemId}/review-outcomes", Staff(),
+            new { outcome = "AcceptAsBooked", sameTravellersAndFlights = true, priceNotAboveAgreed = true, reason = "TICKET-28" });
+        using var desk = await Send(HttpMethod.Post, $"{_orders}/{orderId}/items/{itemId}/review-outcomes", Staff(),
+            new { outcome = "CancelledAtSupplier", supplierReference = "DESK-28", reason = "TICKET-28" });
+
+        (await Problem(accept)).ShouldBe((HttpStatusCode.Conflict, "hold-released"));
+        (await Problem(desk)).ShouldBe((HttpStatusCode.Conflict, "supplier-cancel-first"));
+        (await LoadOrder(orderId)).Items[0].Status.ShouldBe(OrderItemStatus.ManualReview);
+    }
+
+    [Fact]
+    public async Task F28_late_booking_cancelled_at_supplier_never_charged()
+    {
+        var (orderId, itemId) = await LateBooking(released: true);
+
+        using var cancel = await Send(HttpMethod.Post, $"{_orders}/{orderId}/items/{itemId}/supplier-cancellations", Staff(), new { reason = "TICKET-28" });
+        using var repeat = await Send(HttpMethod.Post, $"{_orders}/{orderId}/items/{itemId}/supplier-cancellations", Staff(), new { reason = "TICKET-28" });
+
+        cancel.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Read(cancel)).GetProperty("status").GetString().ShouldBe("Cancelled");
+        (await Problem(repeat)).ShouldBe((HttpStatusCode.Conflict, "not-booked-after-release"));
+        await IssueTickets(); // the Worker's ticketing watch: nothing to ticket or look up
+        var order = await LoadOrder(orderId);
+        (order.Items[0].Status, order.Status).ShouldBe((OrderItemStatus.Cancelled, OrderStatus.Failed));
+        order.Timeline.Last().Reason.ShouldBe("Cancelled at the supplier; never charged; no refund due");
+        (await CountOutbox(orderId, nameof(Modules.Orders.Contracts.OrderPaymentCaptureRequested))).ShouldBe(0);
+        (await CountOutbox(orderId, nameof(Modules.Orders.Contracts.OrderCancellationRecorded))).ShouldBe(0);
+    }
+
     // ---------- Helpers ----------
 
     private static string Staff() => TestStaffTokens.For(TestStaffTokens.Operations);
@@ -380,6 +472,43 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     // seenBooking: the "provider:locator" of a supplier booking seen not as agreed (a mismatch), as booking records it.
     private async Task<Guid> OrderInReview(string surname, string? seenBooking = null)
     {
+        var orderId = await PendingOrder(surname);
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        var order = await db.Orders.Include(o => o.Items).Include(o => o.Timeline).SingleAsync(o => o.Id == orderId, Ct);
+        order.RequireManualReview(order.Items[0].Id, seenBooking is null ? "Booking still unknown after its limit (test)" : "Not as agreed (test)",
+            new TransitionContext(api.Clock.GetUtcNow(), "system:test"), seenBooking).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(Ct);
+        return orderId;
+    }
+
+    // F-28: a booking the supplier made (its answer was lost), concluded not booked meanwhile (and the hold released, or
+    // not yet), then found at the supplier, as booking records it (ADR 0040).
+    private async Task<(Guid OrderId, Guid ItemId)> LateBooking(bool released)
+    {
+        var orderId = await PendingOrder(MockBookingScenarios.TimeoutBookedFamilyName);
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+        var order = await db.Orders.Include(o => o.Items).Include(o => o.Timeline).SingleAsync(o => o.Id == orderId, Ct);
+        var item = order.Items[0];
+        var context = new TransitionContext(api.Clock.GetUtcNow(), "system:test");
+        order.Fail(item.Id, "Not found after the consistency window (test)", context).IsSuccess.ShouldBeTrue();
+        if (released)
+        {
+            order.SettlePayment(context).ShouldNotBeNull();
+        }
+
+        var found = await scope.ServiceProvider.GetRequiredService<Modules.Flights.Contracts.IFlightBookings>()
+            .ReconcileAsync(item.SelectedOfferId, order.CustomerId, item.Id.ToString(), item.SupplierPrice, Ct);
+        found.Status.ShouldBe(Modules.Flights.Contracts.FlightBookingStatus.Booked);
+        order.FoundBookedAfterFailure(item.Id, found.ProviderId!, found.Locator!, TicketingStatus.Pending, found.TicketNumbers, context).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(Ct);
+        return (orderId, item.Id);
+    }
+
+    // A checkout whose supplier answer was lost: the item is PendingConfirmation.
+    private async Task<Guid> PendingOrder(string surname)
+    {
         var token = TestCustomerTokens.For($"object-{Guid.NewGuid():N}", DateTimeOffset.UtcNow);
         using var client = api.CreateClient();
         var departure = DateOnly.FromDateTime(api.Clock.GetUtcNow().UtcDateTime).AddDays(30).ToString("yyyy-MM-dd");
@@ -398,13 +527,6 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         })).Dispose();
         using var checkout = await Send(HttpMethod.Post, $"/api/v1/orders/{orderId}/checkout", token, new { paymentMethodToken = MockPaymentMethods.Approved }, $"pay-{Guid.NewGuid():N}");
         checkout.StatusCode.ShouldBe(HttpStatusCode.Accepted); // pending: the supplier's answer was lost
-
-        using var scope = api.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
-        var order = await db.Orders.Include(o => o.Items).Include(o => o.Timeline).SingleAsync(o => o.Id == orderId, Ct);
-        order.RequireManualReview(order.Items[0].Id, seenBooking is null ? "Booking still unknown after its limit (test)" : "Not as agreed (test)",
-            new TransitionContext(api.Clock.GetUtcNow(), "system:test"), seenBooking).IsSuccess.ShouldBeTrue();
-        await db.SaveChangesAsync(Ct);
         return orderId;
     }
 

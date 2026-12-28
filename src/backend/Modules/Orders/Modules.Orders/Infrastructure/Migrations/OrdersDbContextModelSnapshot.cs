@@ -166,6 +166,9 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FailedAt", "Id")
+                        .HasFilter("[FailedAt] IS NOT NULL AND [ProcessedAt] IS NULL");
+
                     b.HasIndex("NextAttemptAt", "OccurredAt")
                         .HasFilter("[ProcessedAt] IS NULL AND [FailedAt] IS NULL");
 
@@ -288,6 +291,9 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.Property<Guid?>("AcceptedPriceQuoteId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("BookedAfterReleaseAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("BookingLookups")
                         .HasColumnType("int");
@@ -425,6 +431,9 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                         });
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BookedAfterReleaseAt")
+                        .HasFilter("[BookedAfterReleaseAt] IS NOT NULL");
 
                     b.HasIndex("OrderId");
 

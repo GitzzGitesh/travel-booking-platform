@@ -151,6 +151,44 @@ describe('OrderQueue', () => {
     expect(element.querySelector('tbody')?.textContent).toContain('No orders in this queue.');
   });
 
+  // ADR 0040: items found booked at the supplier after they were concluded not booked have their own queue.
+  it('lists the Booked after release tab', async () => {
+    const fixture = TestBed.createComponent(OrderQueue);
+    await Promise.resolve();
+    http
+      .expectOne((r) => r.params.get('itemStatus') === 'ManualReview')
+      .flush({ orders: [], nextCursor: null });
+    await settle(fixture);
+    const element = fixture.nativeElement as HTMLElement;
+
+    (
+      Array.from(element.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Booked after release'),
+      ) as HTMLButtonElement
+    ).click();
+    await Promise.resolve();
+    http
+      .expectOne(
+        (r) =>
+          r.url === '/api/admin/v1/orders' && r.params.get('itemStatus') === 'BookedAfterRelease',
+      )
+      .flush({
+        orders: [
+          {
+            ...order,
+            status: 'Failed',
+            paymentSettlementRequestedAt: '2026-10-01T09:00:00+00:00',
+            items: [{ ...order.items[0], bookedAfterReleaseAt: '2026-10-01T09:30:00+00:00' }],
+          },
+        ],
+        nextCursor: null,
+      });
+    await settle(fixture);
+
+    expect(element.querySelector('caption')?.textContent).toContain('Booked after release');
+    expect(element.querySelector('tbody a')?.getAttribute('href')).toBe(`/orders/${order.orderId}`);
+  });
+
   it('reports a queue that cannot be loaded', async () => {
     const fixture = TestBed.createComponent(OrderQueue);
     await Promise.resolve();

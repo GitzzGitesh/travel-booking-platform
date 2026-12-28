@@ -86,6 +86,14 @@ internal sealed class FakeStore : IOrderStore
 
     public int FailNextSaves { get; set; }
 
+    /// <summary>Successful saves so far.</summary>
+    public int Saves { get; private set; }
+
+    /// <summary>Audit entries saved (dropped with a lost save, as in a unit of work).</summary>
+    public List<AuditEntry> Audits { get; } = [];
+
+    private readonly List<AuditEntry> _pendingAudits = [];
+
     public Task<Order?> FindAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Orders.SingleOrDefault(o => o.Id == orderId));
 
     public Task<bool> TrySaveAsync(CancellationToken cancellationToken)
@@ -94,11 +102,15 @@ internal sealed class FakeStore : IOrderStore
         {
             FailNextSaves--;
             _pending.Clear();
+            _pendingAudits.Clear();
             return Task.FromResult(false);
         }
 
+        Saves++;
         Published.AddRange(_pending);
         _pending.Clear();
+        Audits.AddRange(_pendingAudits);
+        _pendingAudits.Clear();
         return Task.FromResult(true);
     }
 
@@ -129,7 +141,8 @@ internal sealed class FakeStore : IOrderStore
     public Task<IReadOnlyList<Order>> FindWithItemStatusAsync(OrderItemStatus status, (DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public void Audit(AuditEntry entry)
-    {
-    }
+    public Task<IReadOnlyList<Order>> FindBookedAfterReleaseAsync((DateTimeOffset CreatedAt, Guid Id)? after, int limit, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public void Audit(AuditEntry entry) => _pendingAudits.Add(entry);
 }

@@ -275,6 +275,34 @@ public sealed class ModuleBoundaryTests
         violations.ShouldBeEmpty();
     }
 
+    // F-81 (FLT-07, ADR 0040): adapters log only through source-generated [LoggerMessage] methods, never the untyped
+    // ILogger extensions (LogWarning(string, params object[])), which take any text, a supplier body included.
+    [Fact]
+    public void F81_integrations_never_call_untyped_logger_extensions() =>
+        Types().That().ResideInNamespaceMatching(@"^TravelBooking\.Integrations\.")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("Microsoft.Extensions.Logging.LoggerExtensions"))
+            .Because("supplier free text reaches a log only as RedactedText, through a typed log method (ADR 0040)")
+            .Check(_architecture);
+
+    // F-81: a log method in an adapter takes text only as ids and codes it controls; any supplier text is RedactedText,
+    // which only the redaction layer makes.
+    private static readonly string[] _logTextAllowList = ["providerId", "operation", "paymentReference"];
+
+    [Fact]
+    public void F81_supplier_log_methods_take_no_free_text()
+    {
+        var logMethods = _integrationAssemblies
+            .SelectMany(a => a.GetTypes())
+            .SelectMany(t => t.GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly))
+            .Where(m => m.GetCustomAttributes(typeof(Microsoft.Extensions.Logging.LoggerMessageAttribute), inherit: false).Length > 0)
+            .ToList();
+
+        logMethods.ShouldNotBeEmpty();
+        logMethods
+            .SelectMany(m => m.GetParameters().Where(p => p.ParameterType == typeof(string) && !_logTextAllowList.Contains(p.Name)).Select(p => $"{m.DeclaringType!.FullName}.{m.Name}({p.Name})"))
+            .ShouldBeEmpty();
+    }
+
     [Fact]
     public void BuildingBlocks_reference_only_the_framework() =>
         _buildingBlocks.GetReferencedAssemblies()

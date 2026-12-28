@@ -10,7 +10,7 @@ Code checks permissions, never role names. A role is a bundle of permissions (`M
 
 | Role | Permissions |
 |---|---|
-| Operations | `orders.read`, `bookings.review.resolve`, `payments.read`, `payments.review.resolve`, `refunds.request` |
+| Operations | `orders.read`, `bookings.review.resolve`, `payments.read`, `payments.review.resolve`, `refunds.request`, `outbox.read` and `outbox.replay` (list and replay undelivered messages, ADR 0040; no second approver, see [outbox dead letters](outbox-dead-letters.md)) |
 | Privacy | `orders.read`, `personal-data.legal-hold` (place a hold, request its release) |
 | Legal | `orders.read`, `personal-data.legal-hold.approve` (approve or reject a release, ADR 0026) |
 | Finance | `orders.read`, `payments.read`, `refunds.approve` (approve or reject a refund, ADR 0027), `pricing.read`, `pricing.approve` (approve or reject a pricing change, ADR 0038) |

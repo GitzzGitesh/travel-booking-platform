@@ -31,6 +31,7 @@ Last updated: 2026-12-27.
 | 14 | **Charge currencies:** may we charge in TND (and INR)? In which currency does the gateway settle, and who carries the FX risk? | Q5, ADR 0019 R9 | We charge the supplier's quoted currency and never convert |
 | 15 | **Refund thresholds:** above which amount does a refund need a second approver? Do we charge a cancellation fee? | Q11, ADR 0027 | Every refund needs a second approver; no cancellation fee |
 | 16 | **Promotions:** which real offers or discounts may the home page show, and who approves them? | Q17 | No discounts are shown |
+| 23 | **A booking found after the payment hold was released:** keep it and ask the customer to pay again, or always cancel it at the supplier? | **Q24**, ADR 0040 | Always cancelled at the supplier, never charged; staff may accept it only while the hold is still held |
 
 ## 3. Legal and compliance (for counsel)
 
@@ -64,3 +65,5 @@ These are working and recorded in their ADRs. The business can keep them or chan
 - Releasing a legal hold needs a second approver, and a 30-day grace period applies before the purge (Q16, ADR 0026).
 - Customers ask to cancel and see an indicative refund quote; staff complete every cancellation (Q22).
 - The itinerary and e-ticket email are English HTML, labelled "Itinerary", with no PDF (Q23).
+- A booking found after the payment hold was released is cancelled at the supplier and never charged (Q24, ADR 0040).
+- Replaying an undelivered system message needs the `outbox.replay` permission and a ticket reference, with no second approver (ADR 0040).

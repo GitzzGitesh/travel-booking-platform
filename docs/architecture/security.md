@@ -51,7 +51,7 @@ Tokens: the Api validates JWTs from both issuers with separate authentication sc
 | Webhook spoofing / replay | Signature verification, inbox dedupe, timestamp tolerance |
 | Admin account compromise | MFA, Conditional Access, least privilege, maker-checker, audit, separate app and route group |
 | Secret leakage | Key Vault, secret-guard hook, GitHub push protection, gitleaks in CI |
-| PII leakage via logs/telemetry | Redaction layer, log review in PRs, no PII in exceptions |
+| PII leakage via logs/telemetry | Redaction layer (built for supplier traffic, ADR 0040: `SupplierRedaction`, `RedactedText`, no default `HttpClient` logs, enforced by architecture tests), log review in PRs, no PII in exceptions. Outbox dead-letter lists never return payloads |
 | Supply-chain risk | Dependabot, lockfiles, licence checks, pinned SDKs |
 | XSS / injection | Angular sanitisation, strict CSP, parameterised queries |
 

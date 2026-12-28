@@ -205,6 +205,13 @@ internal sealed record OrderResponse(
         _ => item.Status.ToString(),
     };
 
+    // ADR 0040: a booking found after the item was concluded not booked is not the customer's booking unless a person
+    // accepted it (while the hold was held): not booked once it can no longer be charged, in review until decided.
+    internal static string CustomerStatus(Order order, OrderItem item) =>
+        order.IsUnchargedLateBooking(item) ? nameof(OrderItemStatus.Failed)
+        : item is { BookedAfterReleaseAt: not null, Status: OrderItemStatus.ManualReview or OrderItemStatus.CancellationPending } ? nameof(OrderItemStatus.ManualReview)
+        : CustomerStatus(item);
+
     public static OrderResponse From(Order order, CancellationRequest? cancellation = null, IReadOnlyDictionary<Guid, BookedItemDetails>? booked = null) => new(
         order.Id,
         order.Status.ToString(),
@@ -213,11 +220,11 @@ internal sealed record OrderResponse(
             item.Id,
             item.Product.ToString(),
             item.SelectedOfferId,
-            CustomerStatus(item),
+            CustomerStatus(order, item),
             new OrderAmountResponse(item.AgreedPrice.Amount.ToString(CultureInfo.InvariantCulture), item.AgreedPrice.Currency.Value),
             item.OfferExpiresAt,
             item.AcceptedPriceQuoteId is not null,
-            item.SupplierLocator,
+            item.BookedAfterReleaseAt is null ? item.SupplierLocator : null,
             item.Ticketing?.ToString(),
             item.TravellerNeeds is { IsKnown: true } needs
                 ? new TravellersNeededResponse(needs.Adults, needs.Children, needs.Infants, needs.DocumentsRequired,
@@ -235,7 +242,7 @@ internal sealed record OrderResponse(
             booked?.GetValueOrDefault(item.Id)?.Hotel is { } stay ? HotelStayResponse.From(stay) : null)
         {
             PriceBreakdown = OrderPriceBreakdownResponse.From(item.Price),
-            TicketNumbers = item.IssuedTicketNumbers,
+            TicketNumbers = item.BookedAfterReleaseAt is null ? item.IssuedTicketNumbers : [],
         }).ToList(),
         cancellation is null ? null : CancellationRequestResponse.From(cancellation));
 }

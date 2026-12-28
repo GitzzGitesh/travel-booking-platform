@@ -131,6 +131,9 @@ public static class BackgroundModelBuilderExtensions
 
         // The dispatcher's work list: pending messages in order.
         outbox.HasIndex(m => new { m.NextAttemptAt, m.OccurredAt }).HasFilter("[ProcessedAt] IS NULL AND [FailedAt] IS NULL");
+
+        // The dead letters staff review and replay (ADR 0040), oldest first.
+        outbox.HasIndex(m => new { m.FailedAt, m.Id }).HasFilter("[FailedAt] IS NOT NULL AND [ProcessedAt] IS NULL");
         return modelBuilder;
     }
 

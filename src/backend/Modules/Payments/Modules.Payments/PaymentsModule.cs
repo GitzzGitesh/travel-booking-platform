@@ -28,6 +28,9 @@ public static class PaymentsModule
     /// <summary>The Payments outbox (refund outcomes, ADR 0027), dispatched by the Worker.</summary>
     internal const string OutboxJobName = "payments.outbox";
 
+    /// <summary>The key of the Payments outbox's dead letters (ADR 0040).</summary>
+    internal const string OutboxKey = "payments";
+
     public static IServiceCollection AddPaymentsModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.TryAddSingleton(TimeProvider.System);
@@ -62,6 +65,7 @@ public static class PaymentsModule
                 sql.EnableRetryOnFailure();
             }));
         services.AddScoped<IPaymentAttemptStore, SqlPaymentAttemptStore>();
+        services.AddKeyedScoped<IOutboxDeadLetters, OutboxDeadLetters<PaymentsDbContext>>(OutboxKey); // ADR 0040: staff list and replay of given-up messages
         services.AddScoped<AuthorizeOrderPaymentHandler>();
         services.AddScoped<IOrderPayments>(provider => provider.GetRequiredService<AuthorizeOrderPaymentHandler>());
         services.AddScoped<IPaymentNotificationStore, SqlPaymentNotificationStore>();
@@ -122,6 +126,23 @@ public static class PaymentsModule
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        // ADR 0040: the Payments outbox's dead letters (never their payload), and their replay with a ticket reference (audited).
+        var outbox = endpoints.MapGroup("/outbox/payments").WithTags("Outbox (staff)");
+        outbox.MapGet("/dead-letters", PaymentsOutboxEndpoints.List)
+            .WithName("ListPaymentsOutboxDeadLetters")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OutboxRead))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        outbox.MapPost("/dead-letters/{messageId:guid}/replay", PaymentsOutboxEndpoints.Replay)
+            .WithName("ReplayPaymentsOutboxDeadLetter")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.OutboxReplay))
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         return endpoints;
     }
 

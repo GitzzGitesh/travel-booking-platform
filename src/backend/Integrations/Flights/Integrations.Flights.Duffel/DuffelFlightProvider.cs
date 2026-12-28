@@ -104,7 +104,7 @@ internal sealed partial class DuffelFlightProvider(
         }
         catch (Exception exception) when (exception is JsonException or FormatException or ArgumentException or InvalidOperationException)
         {
-            LogUnmappable(logger, ProviderId, exception.GetType().Name);
+            LogUnmappable(logger, ProviderId, exception.GetType());
             return Result<T, ProviderError>.Failure(new ProviderError(ProviderErrorKind.Unavailable, "Unexpected Duffel response shape."));
         }
     }
@@ -116,5 +116,5 @@ internal sealed partial class DuffelFlightProvider(
     private static partial void LogFailure(ILogger logger, string providerId, string operation, ProviderErrorKind errorKind);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Flight provider {ProviderId} returned a response the adapter cannot map ({ExceptionType})")]
-    private static partial void LogUnmappable(ILogger logger, string providerId, string exceptionType);
+    private static partial void LogUnmappable(ILogger logger, string providerId, Type exceptionType);
 }

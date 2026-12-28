@@ -103,6 +103,32 @@ public abstract class HotelProviderContract
         (await Provider.RetrieveBookingAsync(reference, Ct)).Value.Booking.ShouldBeNull();
     }
 
+    /// <summary>The logs the provider writes to, for F-81; the default, empty capture for a provider that writes none (the mock).</summary>
+    protected virtual CapturingLoggerProvider Logs { get; } = new();
+
+    [Fact]
+    public async Task F81_booking_and_failures_log_no_traveller_data()
+    {
+        var offer = (await Provider.SearchAsync(Criteria, Ct)).Value.Offers[0];
+        var details = Details(offer, Guid.NewGuid().ToString(), "Examplesson") with
+        {
+            Guests = [new HotelGuest("Testina", "Examplesson", null), new HotelGuest("George", "Byron", null), new HotelGuest("Allegra", "Byron", 8)],
+            ContactEmail = "testina.examplesson@example.test",
+            ContactPhone = "+44 20 7946 0958",
+        };
+
+        var booked = await Provider.BookAsync(details, Ct);
+        var refused = await Provider.BookAsync(details with { ClientReference = Guid.NewGuid().ToString(), ExpectedTotalPrice = offer.TotalPrice with { Amount = offer.TotalPrice.Amount - 1m } }, Ct);
+
+        booked.IsSuccess.ShouldBeTrue();
+        foreach (var value in CapturingLoggerProvider.SyntheticPii)
+        {
+            refused.Error.Message.ShouldNotContain(value);
+        }
+
+        Logs.Leaks().ShouldBeEmpty();
+    }
+
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // The searched stay: two adults (the lead guest first) and one child.

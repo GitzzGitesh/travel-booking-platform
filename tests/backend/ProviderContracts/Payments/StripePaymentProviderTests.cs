@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using TravelBooking.BuildingBlocks;
@@ -128,6 +129,18 @@ public sealed class StripePaymentProviderTests
     }
 
     [Fact]
+    public async Task F81_an_unmappable_status_is_logged_redacted()
+    {
+        var logs = new CapturingLoggerProvider();
+        var handler = new FakeHandler().Respond(HttpStatusCode.OK, Intent("testina.examplesson@example.test"));
+
+        (await Stripe(handler, logs: logs).AuthorizeAsync(Authorization(), Ct)).Error.Kind.ShouldBe(ProviderErrorKind.Unavailable);
+
+        logs.Entries.ShouldContain(e => e.Text.Contains("[email]", StringComparison.Ordinal)); // the status is logged, redacted
+        logs.Leaks().ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Voiding_an_intent_that_is_already_canceled_reads_it_and_reports_its_state()
     {
         var handler = new FakeHandler()
@@ -138,6 +151,32 @@ public sealed class StripePaymentProviderTests
 
         voided.State.ShouldBe(PaymentState.Expired); // the hold had lapsed: nothing is held
         handler.Requests[1].Method.ShouldBe("GET");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.PaymentRequired)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task F81_failure_logs_carry_no_billing_data(HttpStatusCode status)
+    {
+        // Synthetic billing details and card data echoed back, in Stripe's shape and in a code field Stripe never sends.
+        var body = """
+            {"error":{"type":"card_error","code":"testina.examplesson@example.test","message":"Card 4242424242424242 of Testina Examplesson declined",
+              "payment_method":{"billing_details":{"name":"Testina Examplesson","email":"testina.examplesson@example.test","phone":"+44 20 7946 0958",
+                "address":{"line1":"1 Test Street","postal_code":"TE5 7ST"}},"card":{"number":"4242424242424242"}}}}
+            """;
+        var logs = new CapturingLoggerProvider();
+
+        var error = (await Stripe(new FakeHandler().Respond(status, body), logs: logs).AuthorizeAsync(Authorization(), Ct)).Error;
+
+        foreach (var value in CapturingLoggerProvider.SyntheticPii)
+        {
+            error.Message.ShouldNotContain(value);
+        }
+
+        logs.Entries.ShouldNotBeEmpty(); // the failure is logged, redacted
+        logs.Leaks().ShouldBeEmpty();
+        logs.Entries.ShouldNotContain(e => e.Category.StartsWith("System.Net.Http.HttpClient", StringComparison.Ordinal)); // default request logs removed
     }
 
     [Theory]
@@ -474,15 +513,21 @@ public sealed class StripePaymentProviderTests
 
     // ---------- Helpers ----------
 
-    private static IPaymentProvider Stripe(FakeHandler handler, Dictionary<string, string?>? settings = null) =>
-        Compose(handler, settings).GetRequiredService<IPaymentProvider>();
+    private static IPaymentProvider Stripe(FakeHandler handler, Dictionary<string, string?>? settings = null, CapturingLoggerProvider? logs = null) =>
+        Compose(handler, settings, logs).GetRequiredService<IPaymentProvider>();
 
     private static IPaymentNotifications Notifications() => Compose(new FakeHandler(), null).GetRequiredService<IPaymentNotifications>();
 
-    private static ServiceProvider Compose(FakeHandler handler, Dictionary<string, string?>? settings)
+    private static ServiceProvider Compose(FakeHandler handler, Dictionary<string, string?>? settings, CapturingLoggerProvider? logs = null)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings ?? _settings).Build();
-        var services = new ServiceCollection().AddLogging().AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
+        var services = new ServiceCollection().AddLogging(logging =>
+        {
+            if (logs is not null)
+            {
+                logging.AddProvider(logs).SetMinimumLevel(LogLevel.Trace);
+            }
+        }).AddSingleton<TimeProvider>(new FakeTimeProvider(_now));
         services.AddStripePaymentProvider(configuration);
         services.AddHttpClient(StripePaymentProvider.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
         var provider = services.BuildServiceProvider();

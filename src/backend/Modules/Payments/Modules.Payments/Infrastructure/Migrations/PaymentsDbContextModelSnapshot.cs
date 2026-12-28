@@ -19,7 +19,7 @@ namespace TravelBooking.Modules.Payments.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("payments")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -165,6 +165,9 @@ namespace TravelBooking.Modules.Payments.Infrastructure.Migrations
                         .HasColumnType("varchar(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FailedAt", "Id")
+                        .HasFilter("[FailedAt] IS NOT NULL AND [ProcessedAt] IS NULL");
 
                     b.HasIndex("NextAttemptAt", "OccurredAt")
                         .HasFilter("[ProcessedAt] IS NULL AND [FailedAt] IS NULL");

@@ -137,6 +137,7 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         item.Property(i => i.SupplierCancellationKind).HasMaxLength(OrderItem.MaxCancellationKindLength).IsUnicode(false); // ADR 0037
         item.Property(i => i.SupplierRefundAmount).HasPrecision(19, 4); // in the agreed price's currency
         item.HasIndex(i => new { i.Status, i.NextTicketingLookupAt }); // the ticketing watch's work list
+        item.HasIndex(i => i.BookedAfterReleaseAt).HasFilter("[BookedAfterReleaseAt] IS NOT NULL"); // ADR 0040: the "booked after release" queue
 
         // What the item needs from its travellers (Q9): optional, since items created before it have none.
         item.OwnsOne(i => i.TravellerNeeds, needs =>

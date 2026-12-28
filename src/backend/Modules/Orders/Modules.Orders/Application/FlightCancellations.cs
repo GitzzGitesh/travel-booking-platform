@@ -45,7 +45,8 @@ internal sealed partial class FlightCancellations(
     /// call nor the save that follows takes the HTTP request's token: a client that goes away must not turn a definite
     /// answer into an unknown one (the supplier call keeps its own timeout).
     /// </summary>
-    public async Task SendAsync(Order order, Guid itemId, Guid caseId, TransitionContext context)
+    /// <param name="caseId">The refund case awaiting the cancellation; null for a late booking (ADR 0040), never charged, so nothing to refund.</param>
+    public async Task SendAsync(Order order, Guid itemId, Guid? caseId, TransitionContext context)
     {
         var item = order.Items.Single(i => i.Id == itemId);
         var answer = await CancelAtSupplierAsync(order, item, context);
@@ -161,7 +162,7 @@ internal sealed partial class FlightCancellations(
                     context.At + Max(ticketing.Value.LookupAfter, FlightTicketing.Backoff(refusedItem)), context);
                 if (result is { IsSuccess: true, Value: OrderItemStatus.Cancelled })
                 {
-                    await CompleteAsync(order, itemId, refundCase, context, cancellationToken);
+                    await CompleteAsync(order, itemId, refundCase, context, cancellationToken, refused: true);
                     return;
                 }
 
@@ -188,11 +189,21 @@ internal sealed partial class FlightCancellations(
         }
     }
 
-    // The item is cancelled at the supplier: the customer is told now (no amount promised), their request is answered,
-    // and the case's refund is computed when the supplier's refund is known.
-    private async Task CompleteAsync(Order order, Guid itemId, RefundCase? refundCase, TransitionContext context, CancellationToken cancellationToken)
+    // The item is cancelled at the supplier (or, when refused, lapses unticketed): the customer is told now (no amount
+    // promised), their request is answered, and the case's refund is computed when the supplier's refund is known.
+    private async Task CompleteAsync(Order order, Guid itemId, RefundCase? refundCase, TransitionContext context, CancellationToken cancellationToken, bool refused = false)
     {
         var item = order.Items.Single(i => i.Id == itemId);
+        if (refundCase is null && item.BookedAfterReleaseAt is not null)
+        {
+            // ADR 0040: a booking found after it was concluded not booked was never charged. The customer was told
+            // "not booked" (or hears it when the hold is released), so no notice and no refund.
+            order.NoteFulfilment(itemId, refused
+                ? "Supplier refused; never ticketed, the booking lapses at its ticketing deadline; never charged; no refund due"
+                : "Cancelled at the supplier; never charged; no refund due", context);
+            return;
+        }
+
         if (refundCase is null)
         {
             LogNoCase(logger, order.Id, itemId);

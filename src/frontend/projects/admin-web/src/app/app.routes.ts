@@ -64,5 +64,12 @@ export const routes: Routes = [
     canActivate: [staffWith('pricing.read')],
     loadComponent: () => import('./pricing/pricing-rules').then((m) => m.PricingRules),
   },
+  {
+    path: 'outbox',
+    title: 'Undelivered messages · Travel booking operations',
+    canActivate: [staffWith('outbox.read')],
+    loadComponent: () =>
+      import('./operations/outbox-dead-letters').then((m) => m.OutboxDeadLetters),
+  },
   { path: '**', redirectTo: '' },
 ];
