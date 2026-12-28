@@ -127,15 +127,50 @@
   --duration-enter: 360ms;
   --stagger: 40ms;
   --duration-shimmer: 1400ms;
+  /* Spring motion (customer-web's iOS-style press, lift and thumb): a cubic fallback with a slight overshoot, replaced by
+     a damped spring curve where linear() easing is supported. Custom properties are not validated, so the fallback must
+     come first and the curve sit behind @supports. */
+  --ease-spring: cubic-bezier(0.34, 1.2, 0.64, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-spring: 400ms;
+  --lift: -2px;
+  --press-scale: 0.97;
 
   --page-max: 1200px;
   --gutter: clamp(1rem, 3vw, 2rem);
   --tap: 44px;
 }
 
+/* A damped spring (zeta 0.7): peaks at 1.046, settles by 80%. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(
+      0,
+      0.075 5%,
+      0.242 10%,
+      0.436 15%,
+      0.62 20%,
+      0.772 25%,
+      0.887 30%,
+      0.965 35%,
+      1.013 40%,
+      1.037 45%,
+      1.046 50%,
+      1.044 55%,
+      1.037 60%,
+      1.02 70%,
+      1.006 80%,
+      1
+    );
+  }
+}
+
 /* Reduced motion: transitions and animations end at once; nothing moves on its own. */
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --duration-spring: 0ms;
+    --lift: 0px;
+    --press-scale: 1;
     --duration-instant: 0ms;
     --duration-quick: 0ms;
     --duration-base: 0ms;
@@ -148,6 +183,8 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }

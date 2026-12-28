@@ -1,8 +1,22 @@
 <app-search-hero product="hotels" heading="Search hotels">
-  <form class="search card pass" [formGroup]="form" (ngSubmit)="search()" novalidate>
+  <form
+    class="search card pass"
+    [class.submitted]="submitted()"
+    [attr.data-shake]="shake.attr()"
+    [formGroup]="form"
+    (ngSubmit)="search(); shake.attempt()"
+    (click)="shake.clear()"
+    (input)="shake.clear()"
+    novalidate
+  >
     <div class="fields">
       <div class="cell route">
-        <div class="tile" [class.invalid]="showError('destination')">
+        <div
+          class="tile"
+          [class.invalid]="showError('destination')"
+          [class.chosen]="form.controls.destination.valid"
+          [appPop]="form.controls.destination.valid ? form.controls.destination.value : null"
+        >
           <label class="field-label" for="destination">Destination</label>
           <input
             #destinationInput
@@ -111,12 +125,18 @@
           type="submit"
           class="btn btn-primary btn-lg"
           [disabled]="state().kind === 'loading' || booking().kind === 'creating'"
+          [attr.aria-busy]="state().kind === 'loading' ? 'true' : null"
         >
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-          {{ state().kind === 'loading' ? 'Searching…' : 'Search hotels' }}
+          @if (state().kind === 'loading') {
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span class="btn-shimmer" aria-hidden="true"></span>
+          } @else {
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          }
+          Search hotels
         </button>
       </div>
     </div>
@@ -164,6 +184,19 @@
       </div>
 
       @switch (current.kind) {
+        @case ('loading') {
+          <div class="loading-stage">
+            <div class="sk-list" aria-hidden="true">
+              @for (i of [1, 2, 3]; track i) {
+                <div class="card sk-card">
+                  <span class="skeleton w-50"></span>
+                  <span class="skeleton w-70"></span>
+                  <span class="skeleton sk-price"></span>
+                </div>
+              }
+            </div>
+          </div>
+        }
         @case ('results') {
           @if (current.offers.length === 0) {
             <div class="card empty">
@@ -220,7 +253,7 @@
                       type="button"
                       class="btn select"
                       [class.btn-outline]="!isSelected"
-                      [class.btn-primary]="isSelected"
+                      [class.btn-dark]="isSelected"
                       [attr.aria-pressed]="isSelected"
                       [attr.aria-describedby]="'offer-' + offerIndex + '-price'"
                       [disabled]="savingOfferId() !== null || booking().kind === 'creating'"
@@ -487,6 +520,6 @@
       }
     </section>
   } @else {
-    <app-home-sections />
+    <app-home-sections product="hotels" />
   }
 </div>

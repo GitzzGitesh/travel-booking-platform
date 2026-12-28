@@ -5,13 +5,17 @@
   aria-haspopup="dialog"
   [id]="startId()"
   [class.invalid]="startErrorId() !== null"
+  [class.chosen]="!!startDate()"
+  [class.open]="dialogOpen() && step() === 'start'"
   [attr.aria-describedby]="startErrorId()"
+  [appPop]="startDate() || null"
+  [appPopHold]="dialogOpen()"
   (click)="open('start')"
 >
   <span class="field-label">{{ startLabel() }}</span>
-  @if (startDate()) {
-    <span class="value">{{ dayMonth(startDate()) }}</span>
-    <span class="sub">{{ weekdayYear(startDate()) }}</span>
+  @if (startDate(); as date) {
+    <span class="value">{{ dayMonth(date) }}</span>
+    <span class="sub">{{ weekdayYear(date) }}</span>
   } @else {
     <span class="value placeholder">Add date</span>
     <span class="sub">Choose a date</span>
@@ -26,13 +30,17 @@
   [id]="endId()"
   [class.inactive]="!withEnd()"
   [class.invalid]="endErrorId() !== null"
+  [class.chosen]="!!end()"
+  [class.open]="dialogOpen() && step() === 'end'"
   [attr.aria-describedby]="endErrorId()"
+  [appPop]="end() || null"
+  [appPopHold]="dialogOpen()"
   (click)="open('end')"
 >
   <span class="field-label">{{ endLabel() }}</span>
-  @if (end()) {
-    <span class="value">{{ dayMonth(end()) }}</span>
-    <span class="sub">{{ weekdayYear(end()) }}</span>
+  @if (end(); as date) {
+    <span class="value">{{ dayMonth(date) }}</span>
+    <span class="sub">{{ weekdayYear(date) }}</span>
   } @else if (withEnd()) {
     <span class="value placeholder">Add date</span>
     <span class="sub">Choose your {{ endLabel().toLowerCase() }}</span>
@@ -125,6 +133,7 @@
                         [attr.aria-current]="date === min() ? 'date' : null"
                         [attr.aria-label]="dayLabel(date)"
                         [class.selected]="date === start() || date === rangeEnd()"
+                        [class.committed]="date === start() || date === end()"
                         (click)="pick(date)"
                         (pointerenter)="hovered.set(date)"
                         (focus)="focused.set(date)"

@@ -13,6 +13,8 @@ export interface Offer {
   readonly title: string;
   readonly text: string;
   readonly image: string;
+  /** On the hotels page, a hotel offer shows a hotel room instead (public/images/hotels): never on a specific hotel. */
+  readonly roomImage?: string;
   readonly action: string;
   /** An app route, or a page on the Ahlan Trips site (opens there). */
   readonly link:
@@ -35,7 +37,8 @@ export const offers: readonly Offer[] = [
     label: 'Hotels',
     title: 'Stays across Tunisia',
     text: 'Tunis, Hammamet, Djerba and Sidi Bou Saïd: compare hotels and book in a few steps.',
-    image: '/images/offers/sidi-bou-said.webp',
+    image: '/images/offers/tunis-medina.webp',
+    roomImage: '/images/hotels/room-2.webp',
     action: 'Find a hotel',
     link: { route: '/hotels' },
   },
@@ -44,7 +47,7 @@ export const offers: readonly Offer[] = [
     label: 'Hotels',
     title: 'Beach stays by the sea',
     text: 'Sea-view hotels for a long weekend or the whole summer.',
-    image: '/images/offers/beach.webp',
+    image: '/images/offers/beach-hotel.webp',
     action: 'Find a hotel',
     link: { route: '/hotels' },
   },
@@ -53,7 +56,7 @@ export const offers: readonly Offer[] = [
     label: 'Visa assistance',
     title: 'Help with your visa before you fly',
     text: 'Our Tunis team helps you prepare the documents your trip needs.',
-    image: '/images/offers/passport-map.webp',
+    image: '/images/offers/visa-flatlay.webp',
     action: 'About visa assistance',
     link: { href: 'https://ahlan-trips.com/visa-assistance' },
   },

@@ -21,7 +21,10 @@
   align-items: end;
 }
 
-/* A stay: the property name leads, then its address, room and terms as one tight block. */
+/*
+ * A stay: the property name leads, then its address, room and terms as one tight block. No photo: the supplier sends
+ * none, and a stock room photo on a named hotel would misrepresent it (design-system.md).
+ */
 .offer .itinerary {
   align-content: center;
   gap: var(--space-1);
@@ -29,14 +32,16 @@
 
 .offer .slice-label {
   margin-block-end: var(--space-1);
-  font-size: var(--text-xl);
+  font-size: var(--text-lg);
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--color-ink);
 }
 
 .offer .itinerary p,
 .offer .itinerary .meta-list {
-  color: var(--color-ink-2);
+  font-size: var(--text-subhead);
+  color: var(--color-muted);
 }
 
 /* The note on prices stands apart from the first stay. */

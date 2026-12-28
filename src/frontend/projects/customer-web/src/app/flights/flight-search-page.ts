@@ -43,6 +43,7 @@ import { CustomerSession } from '../customer-session';
 import { HomeSections } from '../home/home-sections';
 import { suggestedRoutes } from '../home/popular-routes';
 import { SearchHero } from '../ui/search-hero';
+import { Pop, ShakeTurn } from '../ui/pop';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from './flight-format';
 import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
@@ -150,6 +151,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     SearchHero,
     HomeSections,
     PriceBreakdown,
+    Pop,
   ],
   templateUrl: './flight-search-page.html',
   styleUrl: './flight-search-page.css',
@@ -230,6 +232,10 @@ export class FlightSearchPage {
     return selection.kind === 'saving' ? selection.offerId : null;
   });
   protected readonly submitted = signal(false);
+  /** Presentation only: how many times the swap control was pressed, so it turns and the codes slide each time. */
+  protected readonly swapTurns = signal(0);
+  /** Presentation only: the fields a search attempt could not use shake once (ui/pop.ts). */
+  protected readonly shake = new ShakeTurn();
   protected readonly suggestedRoutes = suggestedRoutes;
 
   constructor() {

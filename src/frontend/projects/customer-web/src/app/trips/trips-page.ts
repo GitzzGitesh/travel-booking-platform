@@ -36,10 +36,21 @@ type When = 'upcoming' | 'past';
       @switch (state()) {
         @case ('loading') {
           <p role="status">Loading your trips…</p>
+          <ul class="trip-list" aria-hidden="true">
+            @for (i of [1, 2, 3]; track i) {
+              <li class="card sk-trip">
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+                <span class="skeleton"></span>
+              </li>
+            }
+          </ul>
         }
         @case ('signed-out') {
-          <p class="note">Sign in to see your trips.</p>
-          <button type="button" class="btn btn-primary" (click)="signIn()">Sign in</button>
+          <div class="card state">
+            <p class="note">Sign in to see your trips.</p>
+            <button type="button" class="btn btn-primary" (click)="signIn()">Sign in</button>
+          </div>
         }
         @case ('error') {
           <p class="alert alert-error" role="alert">
@@ -49,7 +60,7 @@ type When = 'upcoming' | 'past';
       }
       @if (state() === 'loaded') {
         @if (orders().length === 0) {
-          <p>
+          <p class="card state">
             You have no bookings yet. <a routerLink="/">Search for a flight</a> or
             <a routerLink="/hotels">search for a hotel</a>.
           </p>
@@ -72,14 +83,14 @@ type When = 'upcoming' | 'past';
             </div>
           </fieldset>
           @if (shown().length === 0) {
-            <p class="note">
+            <p class="card state note">
               {{ when() === 'upcoming' ? 'No upcoming trips.' : 'No past trips.' }}
             </p>
           }
           <ul class="trip-list">
             @for (order of shown(); track order.orderId) {
               @let item = order.items[0];
-              <li class="card trip">
+              <li class="card trip lift">
                 <div class="trip-main">
                   <a class="trip-title" [routerLink]="['/booking', order.orderId]">
                     @if (item?.flight?.legs?.length) {
@@ -143,9 +154,18 @@ type When = 'upcoming' | 'past';
       padding-block: var(--space-6) var(--space-8);
     }
     h1 {
-      font-size: var(--text-4xl);
-      font-weight: 750;
-      letter-spacing: -0.015em;
+      font-size: var(--text-large-title);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    /* Signed out, or nothing to show: one centred card. */
+    .state {
+      display: grid;
+      justify-items: center;
+      gap: var(--space-4);
+      padding: var(--space-7) var(--space-5);
+      color: var(--color-muted);
+      text-align: center;
     }
     .trip-list {
       display: grid;
@@ -154,7 +174,7 @@ type When = 'upcoming' | 'past';
       padding: 0;
       list-style: none;
     }
-    /* A trip as a ticket row: what and its status, the reference to keep, and what it cost. */
+    /* A trip as a card row: what and its status, the reference to keep, and what it cost. The whole row is its link. */
     .trip {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto);
@@ -173,14 +193,23 @@ type When = 'upcoming' | 'past';
       gap: var(--space-2);
       font-size: var(--text-xl);
       font-weight: 700;
+      color: var(--color-ink);
+      text-decoration: none;
     }
-    /* The itinerary as type: airport codes in condensed numerals (design-system.md). */
+    .trip-title::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+    .trip-title:hover {
+      color: var(--color-accent-text);
+    }
+    /* The itinerary as type: large bold airport codes (design-system.md). */
     .codes {
       font-size: var(--text-2xl);
-      font-weight: 800;
-      font-family: var(--font-numeric);
-      font-stretch: var(--stretch-condensed);
-      letter-spacing: 0.04em;
+      font-weight: 700;
+      letter-spacing: 0.02em;
     }
     .trip-facts {
       font-size: var(--text-sm);
@@ -198,20 +227,16 @@ type When = 'upcoming' | 'past';
       color: var(--color-muted);
     }
     .trip-reference strong {
-      font-size: var(--text-2xl);
-      font-weight: 800;
-      font-family: var(--font-numeric);
-      font-stretch: var(--stretch-condensed);
-      letter-spacing: 0.08em;
+      font-size: var(--text-xl);
+      font-weight: 700;
+      letter-spacing: 0.06em;
       color: var(--color-ink);
     }
     .trip-price {
       justify-self: end;
       grid-column: 3;
       font-size: var(--text-xl);
-      font-weight: 800;
-      font-family: var(--font-numeric);
-      font-stretch: var(--stretch-condensed);
+      font-weight: 700;
     }
     @media (max-width: 639.98px) {
       .trip {
@@ -227,6 +252,29 @@ type When = 'upcoming' | 'past';
     }
     .trips > .btn {
       justify-self: start;
+    }
+    /* Loading: trip-shaped cards with shimmering bars (styles.css, .skeleton). */
+    .sk-trip {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 7rem;
+      gap: var(--space-3) var(--space-6);
+      padding: var(--space-5);
+    }
+    .sk-trip .skeleton {
+      height: 14px;
+    }
+    .sk-trip .skeleton:first-child {
+      width: 40%;
+      height: 24px;
+    }
+    .sk-trip .skeleton:nth-child(2) {
+      grid-row: 2;
+      width: 65%;
+    }
+    .sk-trip .skeleton:last-child {
+      grid-area: 1 / 2 / 3;
+      align-self: center;
+      height: 24px;
     }
   `,
 })

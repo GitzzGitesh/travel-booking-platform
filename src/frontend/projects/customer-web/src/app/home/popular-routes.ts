@@ -25,7 +25,6 @@ export interface PopularDestination {
 
 const airport = {
   ALG: { code: 'ALG', city: 'Algiers' },
-  BKK: { code: 'BKK', city: 'Bangkok' },
   CAI: { code: 'CAI', city: 'Cairo' },
   CDG: { code: 'CDG', city: 'Paris' },
   CMN: { code: 'CMN', city: 'Casablanca' },
@@ -36,11 +35,9 @@ const airport = {
   FRA: { code: 'FRA', city: 'Frankfurt' },
   IST: { code: 'IST', city: 'Istanbul' },
   JED: { code: 'JED', city: 'Jeddah' },
-  JFK: { code: 'JFK', city: 'New York' },
   LHR: { code: 'LHR', city: 'London' },
   MIR: { code: 'MIR', city: 'Monastir' },
   MRS: { code: 'MRS', city: 'Marseille' },
-  SIN: { code: 'SIN', city: 'Singapore' },
   TUN: { code: 'TUN', city: 'Tunis' },
 } as const satisfies Record<string, Airport>;
 
@@ -72,14 +69,10 @@ export const suggestedRoutes: readonly SuggestedRoute[] = [
   { from: airport.DJE, to: airport.CDG },
 ];
 
-/** The destinations shown with a photograph: places the routes above fly to, and a few further away. */
+/** The destinations shown with a photograph: four places the routes above fly to. */
 export const photoDestinations: readonly PhotoDestination[] = [
   { to: airport.CDG, image: '/images/destinations/paris.webp' },
   { to: airport.IST, image: '/images/destinations/istanbul.webp' },
   { to: airport.DXB, image: '/images/destinations/dubai.webp' },
   { to: airport.CMN, image: '/images/destinations/casablanca.webp' },
-  { to: airport.LHR, image: '/images/destinations/london.webp' },
-  { to: airport.JFK, image: '/images/destinations/new-york.webp' },
-  { to: airport.SIN, image: '/images/destinations/singapore.webp' },
-  { to: airport.BKK, image: '/images/destinations/bangkok.webp' },
 ];

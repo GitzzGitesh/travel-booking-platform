@@ -7,8 +7,8 @@
 
 .sidebar {
   position: sticky;
-  inset-block-start: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  inset-block-start: calc(var(--header-height) + var(--space-4));
+  padding: var(--space-3) var(--space-5) var(--space-4);
 }
 
 .list-column {
@@ -43,8 +43,6 @@
   flex-wrap: nowrap;
   max-width: 100%;
   overflow-x: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
 }
 
 .filters-button {
@@ -97,10 +95,11 @@
   list-style: none;
 }
 
-/* The journey's one orchestrated moment: after a search, the flights arrive in order, briefly staggered.
-   Transform only, never opacity: a row caught mid-fade fails contrast (axe runs as soon as results render). */
+/* The journey's one orchestrated moment: after a search, the results arrive in order on a spring, briefly staggered.
+   Transform only, never opacity: a row caught mid-fade fails contrast (axe runs as soon as results render). The hotel
+   results share this file, so they arrive the same way. */
 .offers > li {
-  animation: offer-arrive var(--duration-enter) var(--ease-out) both;
+  animation: offer-arrive var(--duration-spring) var(--ease-spring) both;
 }
 
 .offers > li:nth-child(2) {
@@ -125,24 +124,22 @@
   }
 }
 
+/* A result is a card, not a link: hover raises its shadow (at once) and lifts it a little (styles.css, .outcome). */
 .offer {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
-  transition:
-    border-color var(--duration-quick) var(--ease-out),
-    box-shadow var(--duration-quick) var(--ease-out);
 }
 
 .offer:hover {
-  border-color: var(--color-line-strong);
+  box-shadow: var(--shadow-raised);
 }
 
 .offer.selected {
   border-color: var(--color-brand);
   box-shadow:
     0 0 0 2px var(--color-brand),
-    var(--shadow-md);
+    var(--shadow-raised);
 }
 
 .selected-badge {
@@ -186,12 +183,10 @@
   width: 28px;
   height: 28px;
   border-radius: var(--radius-sm);
-  background: var(--color-night);
-  color: var(--color-brand-on-night);
+  background: var(--color-fill);
+  color: var(--color-ink);
   font-size: var(--text-xs);
-  font-weight: 800;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-condensed);
+  font-weight: 700;
 }
 
 .timeline {
@@ -209,28 +204,25 @@
   text-align: end;
 }
 
-/* The itinerary as type: times and codes in the condensed cut, with tabular figures so rows line up. */
+/* The itinerary as type: large bold times with tabular figures, so rows line up. */
 .time {
-  font-size: var(--text-3xl);
-  font-weight: 800;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-condensed);
+  font-size: var(--text-figure);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   line-height: 1.05;
 }
 
 .shift {
   margin-inline-start: 2px;
   font-size: var(--text-xs);
-  color: var(--color-accent-text);
+  font-weight: 600;
+  color: var(--color-ink-2);
 }
 
 .code {
-  font-weight: 700;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-semi);
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .date {
@@ -244,40 +236,29 @@
   gap: var(--space-1);
 }
 
-/* The route line, dashed as on the search pass. */
+/* The route: a thin line ending in a dot at the destination. */
 .line {
   position: relative;
   width: 100%;
   height: 0;
-  border-block-start: 2px dashed var(--color-line-strong);
+  border-block-start: 1px solid var(--color-line-strong);
 }
 
-.line::before,
 .line::after {
   content: '';
   position: absolute;
-  inset-block-start: -3px;
-  width: 8px;
-  height: 8px;
+  inset-block-start: -3.5px;
+  inset-inline-end: -3px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--color-surface);
-  border: 2px solid var(--color-line-strong);
-}
-
-.line::before {
-  inset-inline-start: -2px;
-}
-
-.line::after {
-  inset-inline-end: -2px;
   background: var(--color-ink);
-  border-color: var(--color-ink);
 }
 
 .stops {
   font-size: var(--text-xs);
   font-weight: 700;
-  color: var(--color-accent-text);
+  color: var(--color-ink-2);
   text-align: center;
 }
 
@@ -305,21 +286,20 @@
   justify-content: center;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border-inline-start: 1px dashed var(--color-line);
+  border-inline-start: 1px solid var(--color-hairline);
 }
 
 .price {
   display: grid;
 }
 
-/* The price is the largest number in the row. */
+/* The price is the boldest number in the row. */
 .amount {
-  font-size: var(--text-4xl);
-  font-weight: 800;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-condensed);
+  font-size: var(--text-figure);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1.05;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
 }
 
 .price-note {
@@ -361,7 +341,7 @@
 
   .sort .segmented {
     flex-wrap: wrap;
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-field);
   }
 
   .sort legend {
@@ -390,18 +370,10 @@
     justify-content: space-between;
     padding: var(--space-3) var(--space-4);
     border-inline-start: 0;
-    border-block-start: 1px dashed var(--color-line);
+    border-block-start: 1px solid var(--color-hairline);
   }
 
   .select {
     width: auto;
-  }
-
-  .time {
-    font-size: var(--text-2xl);
-  }
-
-  .amount {
-    font-size: var(--text-3xl);
   }
 }

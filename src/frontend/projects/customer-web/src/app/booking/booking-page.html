@@ -148,6 +148,12 @@
       }
 
       @if (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed') {
+        <!-- Decorative: a disc opens, a ring draws and a tick follows, once (styles.css, .success-mark). -->
+        <svg class="success-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <circle class="sm-disc" cx="32" cy="32" r="30" />
+          <circle class="sm-ring" cx="32" cy="32" r="26" pathLength="1" />
+          <path class="sm-tick" d="M20 33l8 8 16-18" pathLength="1" />
+        </svg>
         <p>
           We have emailed your confirmation. Keep the booking reference for your trip.
           @if (state.order.status === 'PartiallyConfirmed') {
@@ -278,6 +284,7 @@
                   <label>
                     <span class="field-label">Given names</span>
                     <input
+                      class="field-input"
                       formControlName="givenNames"
                       autocomplete="off"
                       maxlength="60"
@@ -287,6 +294,7 @@
                   <label>
                     <span class="field-label">Surname</span>
                     <input
+                      class="field-input"
                       formControlName="surname"
                       autocomplete="off"
                       maxlength="60"
@@ -296,6 +304,7 @@
                   <label>
                     <span class="field-label">Date of birth</span>
                     <input
+                      class="field-input"
                       type="date"
                       formControlName="dateOfBirth"
                       [attr.aria-invalid]="invalid(traveller.controls.dateOfBirth)"
@@ -318,6 +327,7 @@
                   <label>
                     <span class="field-label">Gender (as on the document)</span>
                     <select
+                      class="field-select"
                       formControlName="gender"
                       [attr.aria-invalid]="invalid(traveller.controls.gender)"
                     >
@@ -329,7 +339,7 @@
                   @if (documentsRequired()) {
                     <label>
                       <span class="field-label">Document</span>
-                      <select formControlName="documentType">
+                      <select class="field-select" formControlName="documentType">
                         <option value="Passport">Passport</option>
                         <option value="IdentityCard">Identity card</option>
                       </select>
@@ -337,6 +347,7 @@
                     <label>
                       <span class="field-label">Document number</span>
                       <input
+                        class="field-input"
                         formControlName="documentNumber"
                         autocomplete="off"
                         maxlength="20"
@@ -346,6 +357,7 @@
                     <label>
                       <span class="field-label">Issuing country (2 letters)</span>
                       <input
+                        class="field-input"
                         formControlName="issuingCountry"
                         autocomplete="off"
                         maxlength="2"
@@ -355,6 +367,7 @@
                     <label>
                       <span class="field-label">Nationality (2 letters)</span>
                       <input
+                        class="field-input"
                         formControlName="nationality"
                         autocomplete="off"
                         maxlength="2"
@@ -364,6 +377,7 @@
                     <label>
                       <span class="field-label">Document expiry date</span>
                       <input
+                        class="field-input"
                         type="date"
                         formControlName="expiryDate"
                         [attr.aria-invalid]="invalid(traveller.controls.expiryDate)"
@@ -380,6 +394,7 @@
                 <label>
                   <span class="field-label">Email</span>
                   <input
+                    class="field-input"
                     type="email"
                     formControlName="email"
                     autocomplete="email"
@@ -390,6 +405,7 @@
                 <label>
                   <span class="field-label">Mobile phone (e.g. +447700900123)</span>
                   <input
+                    class="field-input"
                     type="tel"
                     formControlName="phone"
                     autocomplete="tel"

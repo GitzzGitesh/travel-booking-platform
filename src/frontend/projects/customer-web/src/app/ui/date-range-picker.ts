@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { closeOnBackdropClick, openSheet } from './dialog';
+import { Pop } from './pop';
 import {
   type IsoDate,
   addDays,
@@ -40,6 +41,7 @@ type Step = 'start' | 'end';
 @Component({
   selector: 'app-date-range-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Pop],
   templateUrl: './date-range-picker.html',
   styleUrl: './date-range-picker.css',
 })
@@ -78,7 +80,8 @@ export class DateRangePicker {
   protected readonly announcement = signal('');
   /** Local picks while the dialog is open, so a range can be built before the page applies it. */
   private readonly pickedStart = signal<IsoDate | null>(null);
-  private readonly dialogOpen = signal(false);
+  /** Read by the template too: the tile whose date is being chosen stays filled while the calendar is open. */
+  protected readonly dialogOpen = signal(false);
 
   protected readonly weekdays = weekdays();
   protected readonly dayMonth = dayMonth;

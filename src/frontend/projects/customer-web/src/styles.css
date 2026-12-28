@@ -1,13 +1,15 @@
 /*
  * customer-web: global styles on the design tokens (docs/architecture/design-system.md). Buttons, badges, alerts and the
- * segmented control come from design-system/primitives.css, shared with admin-web. Components keep only their own layout.
+ * segmented control come from design-system/primitives.css, shared with admin-web; customer-web restyles them here, in
+ * its iOS-style look (glass, 20px cards, pill controls, a gradient CTA, system type), so admin-web never changes.
+ * Components keep only their own layout.
  */
 @import '../../design-system/tokens.css';
 @import '../../design-system/primitives.css';
 
 /*
- * The Ahlan Trips typefaces (public/fonts/FONTS.md): Figtree for text, Libre Caslon Display for display headings.
- * Archivo stays for the itinerary: airport codes, times and prices in condensed numerals (--font-numeric).
+ * Type: the system font first (San Francisco on Apple devices), then the self-hosted Figtree (public/fonts/FONTS.md)
+ * where there is no San Francisco, so every platform gets a clean, neutral sans.
  */
 @font-face {
   font-family: 'Figtree';
@@ -32,45 +34,131 @@
     U+A720-A7FF;
 }
 
-@font-face {
-  font-family: 'Libre Caslon Display';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400;
-  src: url('/fonts/libre-caslon-display-latin.woff2') format('woff2');
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
-    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: 'Libre Caslon Display';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400;
-  src: url('/fonts/libre-caslon-display-latin-ext.woff2') format('woff2');
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
-    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
-    U+A720-A7FF;
-}
-
+/*
+ * customer-web's tokens. Contrast (WCAG 2.2 AA), measured: ink on white 16.8:1 and on the canvas 15.5:1; muted on white
+ * 5.07:1 and on the canvas 4.66:1 (opaque surfaces only); label on white 7.9:1, on the canvas 7.3:1 and on the
+ * worst-case glass 5.6:1 (labels and hints on glass); ink-2 on the fill 8.7:1; ink on the CTA gradient 7.2:1 to 5.1:1.
+ */
 :root {
   /* The site header's height: the search hero's photograph runs up under it. */
-  --header-height: 4.5rem;
-  /* How far the search hero's product switch overlaps the top of the search pass. */
-  --switch-overlap: 2.75rem;
-  /* The footer, in the Ahlan Trips site's near-black and its two text tones (contrast on it: 12.8:1 and 7.9:1). */
-  --color-footer: #0e0d0c;
-  --color-footer-ink: #d6d1ca;
-  --color-footer-muted: #aba49c;
-  --font-numeric:
-    'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    sans-serif;
+  --header-height: 4rem;
+  /* How far the search hero's product switch overlaps the top of the search card. */
+  --switch-overlap: 1.75rem;
+  /* The mobile tab bar's height (0 where it is hidden), so the page and sticky bars stay clear of it. */
+  --tab-bar-h: 0px;
+
   --font-sans:
-    'Figtree', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Figtree', system-ui,
     sans-serif;
-  --font-display: 'Libre Caslon Display', Georgia, 'Times New Roman', serif;
+  --font-display: var(--font-sans);
+  --font-numeric: var(--font-sans);
+
+  --color-canvas: #f5f5f7;
+  --color-ink: #1d1d1f;
+  --color-on-brand: #1d1d1f;
+  --color-muted: #6e6e73;
+  --color-label: #515154;
+  --color-fill: #e8e8ed;
+  --color-fill-hover: #dedee3;
+  --color-hairline: rgb(0 0 0 / 0.08);
+  --color-line: #e0e0e5;
+  /* Neutral tints on light surfaces: subtle (field hover), hover (controls) and press (pressed or hovered chips). */
+  --color-tint-subtle: rgb(0 0 0 / 0.03);
+  --color-tint-hover: rgb(0 0 0 / 0.05);
+  --color-tint-press: rgb(0 0 0 / 0.09);
+  /* The header's and the tab bar's edge, a little stronger than a card's hairline. */
+  --color-hairline-strong: rgb(0 0 0 / 0.12);
+  /* Dialog backdrops: a scrim behind a sheet, a light veil behind an anchored popover; a chip on a photograph. */
+  --color-scrim: rgb(0 0 0 / 0.32);
+  --color-backdrop-light: rgb(0 0 0 / 0.08);
+  --color-photo-chip: rgb(0 0 0 / 0.35);
+  --color-on-photo: #ffffff;
+  --color-disabled-text: #a1a1aa;
+  --color-grabber: #d1d1d6;
+  --cta-gradient: linear-gradient(180deg, #ff8a3d 0%, #f2600c 100%);
+  --focus-halo: 0 0 0 4px rgb(242 96 12 / 0.22);
+
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-card: 20px;
+  --radius-field: 14px;
+  --radius-control: 12px;
+  --radius-icon: 12px;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  --shadow-raised: 0 2px 6px rgb(0 0 0 / 0.05), 0 14px 32px rgb(0 0 0 / 0.08);
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.06), 0 28px 64px rgb(0 0 0 / 0.12);
+  --shadow-cta: 0 6px 16px -4px rgb(242 96 12 / 0.45);
+  --shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.12), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  /* The shared tokens' shadows, softened. */
+  --shadow-sm: var(--shadow-card);
+  --shadow-md: var(--shadow-raised);
+  --shadow-lg: var(--shadow-float);
+
+  --glass-bg: rgb(255 255 255 / 0.72);
+  --glass-bg-strong: rgb(255 255 255 / 0.86);
+  --glass-filter: saturate(180%) blur(20px);
+  --glass-highlight: rgb(255 255 255 / 0.6);
+  --glass-edge: inset 0 0 0 1px var(--glass-highlight), 0 0 0 1px var(--color-hairline);
+
+  --space-10: 5rem;
+  --section-gap: clamp(3rem, 2rem + 3vw, 5rem);
+
+  --text-large-title: clamp(1.875rem, 1.5rem + 1.6vw, 2.5rem);
+  --text-title: clamp(1.5rem, 1.25rem + 1vw, 1.75rem);
+  --text-headline: 1.0625rem;
+  --text-subhead: 0.9375rem;
+  --text-footnote: 0.8125rem;
+  /* The itinerary as type: times and prices in results and booking; the search card's airport codes. */
+  --text-figure: clamp(1.5rem, 1.35rem + 0.5vw, 1.75rem);
+
+  /* The tab bar's press, deeper than a button's; its padding and height. */
+  --press-scale-tab: 0.92;
+  --tab-bar-pad-block: 6px;
+  --tab-bar-pad-inline: 8px;
+
+  /*
+   * Motion (design-system.md, Motion): one smooth iOS-like curve for fills, reveals, dialogs and the swap, with a long,
+   * soft settle and no overshoot. The spring (tokens.css) stays for presses, lifts and the segmented thumb.
+   */
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fill: 400ms;
+  --duration-reveal: 500ms;
+  /* A filled field's words turn white once most of the field is ink; the tick's moment; the loading spinner and sweep. */
+  --fill-text-delay: 60ms;
+  --duration-tick: 1600ms;
+  --duration-spin: 700ms;
+  --duration-sweep: 1200ms;
+  /* The search button's deeper shadow on hover (faded in on a pseudo-element, never animated). */
+  --shadow-cta-raised: 0 14px 28px -8px rgb(242 96 12 / 0.5);
+  /* How far the two airport codes travel as they swap; the search card's fields' corner radius. */
+  --swap-shift: 2.5rem;
+  --radius-field-pill: 2.5rem;
+
+  /* The search fields' icons (masks, so they take the text colour) and the tick a chosen value shows. */
+  --icon-plane: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z'/%3E%3C/svg%3E");
+  --icon-pin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z'/%3E%3Ccircle cx='12' cy='10.5' r='2.25'/%3E%3C/svg%3E");
+  --icon-calendar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='15' rx='2'/%3E%3Cpath d='M4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E");
+  --icon-people: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8'/%3E%3C/svg%3E");
+  --icon-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --press-scale-tab: 1;
+    --duration-fill: 0ms;
+    --duration-reveal: 0ms;
+    --fill-text-delay: 0ms;
+    --duration-tick: 0ms;
+  }
+
+  /* View transitions are not covered by the universal rule in tokens.css: the page changes at once. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
 
 *,
@@ -80,7 +168,7 @@
 }
 
 html {
-  /* Nothing focused or scrolled to ends up under the sticky header (WCAG 2.2, 2.4.11). */
+  /* Nothing focused or scrolled to ends up under the sticky header or the tab bar (WCAG 2.2, 2.4.11). */
   scroll-padding-block-start: calc(var(--header-height) + var(--space-2));
   scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
@@ -98,6 +186,8 @@ body {
   line-height: 1.5;
   color: var(--color-ink);
   background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
@@ -106,7 +196,7 @@ h3,
 h4 {
   margin: 0;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 p {
@@ -120,6 +210,13 @@ fieldset {
 
 a {
   color: var(--color-accent-text);
+}
+
+/* Focus: a solid ring (3:1 and more) with a soft orange halo. It appears at once, never animated. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-halo);
 }
 
 svg.icon {
@@ -137,27 +234,39 @@ svg.icon {
   width: 100%;
   max-width: var(--page-max);
   margin-inline: auto;
-  padding-inline: var(--gutter);
+  padding-inline: max(var(--gutter), env(safe-area-inset-left))
+    max(var(--gutter), env(safe-area-inset-right));
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
+/* Round icon buttons (close, months, swap): a grey circle, the icon carries the contrast. */
 .icon-btn {
   display: inline-grid;
   place-items: center;
   width: var(--tap);
   height: var(--tap);
   padding: 0;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  color: var(--color-ink);
   cursor: pointer;
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
 }
 
 .icon-btn:hover:not(:disabled) {
-  border-color: var(--color-ink);
+  background: var(--color-fill-hover);
+}
+
+.icon-btn:active:not(:disabled) {
+  scale: var(--press-scale);
+  transition-duration: var(--duration-instant);
+  transition-timing-function: var(--ease-out);
 }
 
 .icon-btn:disabled {
@@ -165,11 +274,445 @@ svg.icon {
   opacity: 0.4;
 }
 
-/* Surfaces */
+/* Surfaces: white cards with 20px corners, a hairline and a very soft shadow. */
 .card {
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* Frosted glass (header, tab bar, search card, product switch), opaque where blur is missing or unwanted. */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-edge);
+}
+
+/*
+ * Hover lift, for whole-card links only (offers, places, trips): the card rises a little on a spring and a softer,
+ * larger shadow fades in on a pseudo-element (never an animated box-shadow). Reduced motion keeps only the shadow.
+ */
+.lift {
+  position: relative;
+  isolation: isolate;
+}
+
+.lift::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: var(--shadow-raised);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lift {
+    transition: translate var(--duration-base) var(--ease-out);
+  }
+
+  .lift:hover,
+  .lift:has(:focus-visible) {
+    translate: 0 var(--lift);
+    transition-duration: var(--duration-spring);
+    transition-timing-function: var(--ease-spring);
+  }
+
+  .lift:hover::before,
+  .lift:has(:focus-visible)::before {
+    opacity: 1;
+  }
+
+  /* A card's photograph zooms in a little inside its frame (the frame clips it). Never under reduced motion. */
+  .lift :is(.offer-photo, .place-photo) img {
+    transition: scale var(--duration-reveal) var(--ease-smooth);
+  }
+
+  .lift:hover :is(.offer-photo, .place-photo) img,
+  .lift:has(:focus-visible) :is(.offer-photo, .place-photo) img {
+    scale: 1.05;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift :is(.offer-photo, .place-photo) img {
+    scale: none !important;
+  }
+}
+
+/*
+ * Scroll reveal (ui/reveal.ts, GSAP): a card still below the fold once the page has hydrated waits hidden (GSAP's inline
+ * styles, marked data-reveal), then fades and rises into place as it scrolls into view. Only the browser sets them, and
+ * never under reduced motion, so server HTML and pages without JavaScript show every card at once. Printed, every card
+ * shows, whatever its state.
+ */
+@media print {
+  [data-reveal],
+  [data-reveal] img {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+  }
+}
+
+/*
+ * The dotted flight path over the destinations (ui/flight-path.ts): decorative, drawn on scroll by GSAP through its
+ * mask. Without JavaScript or under reduced motion the whole path and the plane show.
+ */
+app-flight-path {
+  display: block;
+  margin-block-end: var(--space-4);
+}
+
+.flight-path {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+}
+
+.flight-path .fp-dots {
+  fill: none;
+  stroke: var(--color-brand);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0 14;
+}
+
+.flight-path .fp-reveal {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 10;
+  stroke-dasharray: 1;
+}
+
+.flight-path :is(.fp-origin, .fp-plane) {
+  fill: var(--color-brand);
+}
+
+/*
+ * The first visit's logo intro (ui/intro-flight.ts, GSAP): a small plane flies a dotted path into the logo's suitcase.
+ * Decorative and click-through, beside the logo, which itself never hides or moves; at most 1.1s, once per browser.
+ */
+app-intro-flight {
+  position: absolute;
+  inset-block: -4px;
+  inset-inline-start: -64px;
+  aspect-ratio: 100 / 48;
+  pointer-events: none;
+}
+
+app-intro-flight svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+app-intro-flight .intro-dots {
+  fill: none;
+  stroke: var(--color-brand);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0 6;
+}
+
+app-intro-flight .intro-reveal {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 6;
+  stroke-dasharray: 1;
+}
+
+app-intro-flight .intro-plane {
+  fill: var(--color-brand);
+}
+
+/* Buttons: pills. Press scales on a spring (the scale property, so it adds to any transform in place). */
+.btn {
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    border-color var(--duration-quick) var(--ease-out),
+    color var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
+}
+
+.btn:active:not(:disabled, [aria-disabled='true']) {
+  transform: none;
+  scale: var(--press-scale);
+  transition-duration: var(--duration-instant);
+  transition-timing-function: var(--ease-out);
+}
+
+/* The CTA: an orange gradient pill with ink text; hover lightens it through an overlay (gradients do not animate). */
+.btn-primary {
+  position: relative;
+  isolation: isolate;
+  background: var(--cta-gradient);
+  color: var(--color-on-brand);
+  box-shadow: var(--shadow-cta);
+}
+
+.btn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-surface);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-quick) var(--ease-out);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--cta-gradient);
+}
+
+.btn-primary:hover:not(:disabled)::before {
+  opacity: 0.14;
+}
+
+.btn-primary:disabled,
+.btn-primary[aria-disabled='true'] {
+  box-shadow: none;
+}
+
+.btn-primary:focus-visible {
+  box-shadow: var(--focus-halo);
+}
+
+.btn-outline {
+  border-color: transparent;
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+
+.btn-outline:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--color-fill-hover);
+}
+
+.btn-dark:hover:not(:disabled) {
+  background: var(--color-ink-2);
+}
+
+.btn-ghost {
+  color: var(--color-accent-text);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-tint-hover);
+}
+
+.btn-sm {
+  padding-inline: var(--space-4);
+}
+
+/* Badges: pills, without the inset line. */
+.badge {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+}
+
+/* Alerts: rounded, a light tone edge all round; the tint and the icon carry the tone. */
+.alert {
+  border-inline-start-width: 1px;
+  border-radius: var(--radius-field);
+}
+
+.alert-error {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+}
+
+.alert-warning {
+  border-color: color-mix(in srgb, var(--color-warning) 30%, transparent);
+}
+
+.alert-info {
+  border-color: color-mix(in srgb, var(--color-info) 30%, transparent);
+}
+
+.alert-success {
+  border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
+}
+
+/*
+ * The iOS segmented control: a grey track and a white thumb. The chosen option has the thumb, orange text and a
+ * heavier weight (a second cue besides colour).
+ */
+.segmented {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+}
+
+.segmented label,
+.segmented button {
+  justify-content: center;
+  min-height: 36px;
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-2);
+  transition:
+    color var(--duration-quick) var(--ease-out),
+    background-color var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
+}
+
+.segmented label:has(input:checked),
+.segmented button[aria-checked='true'],
+.segmented button[aria-pressed='true'] {
+  background: var(--color-surface);
+  color: var(--color-accent-text);
+  font-weight: 700;
+  box-shadow: var(--shadow-thumb);
+}
+
+.segmented label:active:not(:has(input:disabled)),
+.segmented button:active:not(:disabled) {
+  scale: var(--press-scale);
+  transition-duration: var(--duration-instant);
+}
+
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-halo);
+}
+
+.segmented label:has(input:disabled),
+.segmented button:disabled {
+  color: var(--color-ink-2);
+  opacity: 0.6;
+}
+
+.segmented .badge {
+  background: var(--color-tint-hover);
+}
+
+/*
+ * Pill tabs (the offer filters, the product switch): grey words, a grey pill on hover, the chosen one in soft orange.
+ */
+.pill-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.pill-tabs button {
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color var(--duration-quick) var(--ease-out),
+    background-color var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
+}
+
+.pill-tabs button:hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+
+.pill-tabs button:active {
+  scale: var(--press-scale);
+  transition-duration: var(--duration-instant);
+}
+
+.pill-tabs button[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+  color: var(--color-accent-text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-brand-line);
+}
+
+/*
+ * Pill links (the header's products, the search hero's product switch): an icon beside grey words; a grey pill on
+ * hover; the current one in orange words on a soft orange pill that springs in. One rule for both places.
+ */
+.pill-link {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-inline: var(--space-3) var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--color-ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    color var(--duration-quick) var(--ease-out),
+    background-color var(--duration-quick) var(--ease-out);
+}
+
+a.pill-link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--color-brand-line);
+  opacity: 0;
+  scale: 0.92;
+  transition:
+    opacity var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
+}
+
+a.pill-link:hover {
+  background: var(--color-tint-hover);
+  color: var(--color-ink);
+}
+
+a.pill-link.active {
+  color: var(--color-accent-text);
+  font-weight: 700;
+}
+
+a.pill-link.active::before {
+  opacity: 1;
+  scale: 1;
+}
+
+.product-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.product-icon .fill {
+  fill: transparent;
+  transition: fill var(--duration-quick) var(--ease-out);
+}
+
+a.pill-link.active .product-icon .fill {
+  fill: var(--color-brand-line);
 }
 
 .chip {
@@ -177,20 +720,29 @@ svg.icon {
   align-items: center;
   gap: var(--space-1);
   min-height: 36px;
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-  border: 1px solid var(--color-ink);
+  padding: var(--space-1) var(--space-3);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-surface);
+  background: var(--color-tint-hover);
+  color: var(--color-ink-2);
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
 }
 
 .chip:hover {
-  background: var(--color-canvas);
+  background: var(--color-tint-press);
 }
 
-/* Search tiles: large, touch-friendly fields that open a picker or hold an input */
+.chip:active {
+  scale: var(--press-scale);
+  transition-duration: var(--duration-instant);
+}
+
+/* Search tiles: large, touch-friendly fields that open a picker or hold an input; a small grey label, a bold value. */
 .tile {
   display: flex;
   flex-direction: column;
@@ -201,7 +753,7 @@ svg.icon {
   min-height: var(--tile-min-height, 88px);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-field);
   background: var(--color-surface);
   text-align: start;
   cursor: pointer;
@@ -214,31 +766,39 @@ svg.icon {
   border-color: var(--color-line-strong);
 }
 
-.tile:has(input:focus-visible) {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
+.tile:has(input:focus-visible),
+.tile:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  box-shadow: var(--focus-halo);
+  background: var(--color-surface);
+}
+
+/* --tile-ink and --tile-label are set by the search card's filled fields (white on ink); elsewhere the defaults hold. */
+.tile .field-label {
+  font-size: var(--text-footnote);
+  color: var(--tile-label, var(--color-label));
 }
 
 .tile .value {
   font-size: var(--text-2xl);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.15;
-  letter-spacing: 0.005em;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-condensed);
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  color: var(--tile-ink, var(--color-ink));
 }
 
 .tile .value.placeholder {
   font-size: var(--text-xl);
   font-weight: 600;
-  color: var(--color-muted);
+  color: var(--tile-label, var(--color-label));
 }
 
 .tile .sub {
   overflow: hidden;
   font-size: var(--text-sm);
-  color: var(--color-muted);
+  color: var(--tile-label, var(--color-label));
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -257,14 +817,12 @@ svg.icon {
   color: inherit;
   font-size: var(--text-lg);
   font-weight: 700;
-  font-family: var(--font-numeric);
-  font-stretch: var(--stretch-semi);
   font-variant-numeric: tabular-nums;
 }
 
 /*
- * Tiles on a carbon surface (the search pass's stub): the same tile, reading the night tokens. Scoped to the tiles, so a
- * dialog they open stays light.
+ * Tiles on a carbon surface: the same tile, reading the night tokens. Scoped to the tiles, so a dialog they open stays
+ * light.
  */
 .on-night .tile {
   --color-surface: var(--color-night-2);
@@ -273,6 +831,7 @@ svg.icon {
   --color-line: var(--color-line-on-night);
   --color-line-strong: var(--color-on-night-muted);
   --color-muted: var(--color-on-night-muted);
+  --color-label: var(--color-on-night-muted);
   --color-danger: var(--color-danger-on-night);
   --color-focus: var(--color-focus-on-night);
   color: var(--color-on-night);
@@ -283,7 +842,7 @@ svg.icon {
   display: block;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-muted);
+  color: var(--color-label);
 }
 
 .field-error {
@@ -307,17 +866,17 @@ svg.icon {
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--color-ink);
+  accent-color: var(--color-accent-text);
 }
 
 /* Text inputs and selects: one look for every typed field (travellers, contact, hotel search). */
 .field-input,
 .field-select {
   width: 100%;
-  min-height: var(--tap);
+  min-height: 48px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-ink);
   transition: border-color var(--duration-quick) var(--ease-out);
@@ -328,29 +887,57 @@ svg.icon {
   border-color: var(--color-ink-2);
 }
 
+/* The border turns orange and the halo shows: focus stays visible without the outline. */
+.field-input:focus-visible,
+.field-select:focus-visible {
+  border-color: var(--color-focus);
+  outline: none;
+  box-shadow: var(--focus-halo);
+}
+
 .field-input[aria-invalid='true'],
 .field-select[aria-invalid='true'] {
   border-color: var(--color-danger);
   box-shadow: inset 0 0 0 1px var(--color-danger);
 }
 
-/* Loading skeletons */
+.field-input[aria-invalid='true']:focus-visible,
+.field-select[aria-invalid='true']:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--color-danger),
+    var(--focus-halo);
+}
+
+/*
+ * Loading skeletons: grey bars with a soft light band sweeping across them (a transform on a pseudo-element, so no
+ * repaint per frame). Reduced motion keeps the bars still and drops the band.
+ */
 .skeleton {
+  position: relative;
   display: block;
+  overflow: hidden;
   border-radius: var(--radius-sm);
-  background: linear-gradient(
-      90deg,
-      var(--color-canvas) 25%,
-      var(--color-surface) 50%,
-      var(--color-canvas) 75%
-    )
-    0 0 / 200% 100%;
+  background: var(--color-fill);
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  transform: translateX(-100%);
   animation: shimmer var(--duration-shimmer) var(--ease-in-out) infinite;
 }
 
 @keyframes shimmer {
   to {
-    background-position: -200% 0;
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    content: none;
   }
 }
 
@@ -358,21 +945,13 @@ svg.icon {
 dialog.modal-sheet {
   padding: 0;
   border: 0;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--color-surface);
   color: var(--color-ink);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-float);
   max-width: calc(100vw - 2 * var(--space-4));
   max-height: calc(100dvh - 2 * var(--space-4));
   overflow: auto;
-}
-
-dialog.modal-sheet::backdrop {
-  background: var(--color-backdrop);
-}
-
-dialog.modal-sheet.anchored::backdrop {
-  background: rgb(28 30 33 / 0.12);
 }
 
 dialog.modal-sheet.anchored {
@@ -381,21 +960,67 @@ dialog.modal-sheet.anchored {
 }
 
 /*
- * Dialogs answer the action that opened them: a short rise on wide screens, a sheet sliding up on phones. Transform
- * only, never opacity, so their text is at full contrast from the first frame. Reduced motion ends it at once.
+ * Dialogs answer the field that opened them: on wide screens the popover fades, rises and grows from the field (its
+ * top inline-start corner), and closes the same way in reverse; on phones an iOS sheet slides up and back down. The fade
+ * is short (160ms) and the movement longer (400ms), so text reaches full contrast at once. Where a browser cannot
+ * animate display, a dialog simply appears and disappears. Reduced motion ends every step at once.
  */
+dialog.modal-sheet {
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  transform-origin: top left;
+  transition:
+    opacity var(--duration-quick) var(--ease-out),
+    transform var(--duration-fill) var(--ease-smooth),
+    overlay var(--duration-fill) allow-discrete,
+    display var(--duration-fill) allow-discrete;
+}
+
+[dir='rtl'] dialog.modal-sheet {
+  transform-origin: top right;
+}
+
+/* Placed above its field (ui/dialog.ts, no room below), a popover rises and grows from its bottom edge instead. */
+dialog.modal-sheet.anchored[data-side='above'] {
+  transform-origin: bottom left;
+}
+
+[dir='rtl'] dialog.modal-sheet.anchored[data-side='above'] {
+  transform-origin: bottom right;
+}
+
 dialog.modal-sheet[open] {
-  transition: transform var(--duration-base) var(--ease-out);
+  opacity: 1;
+  transform: none;
 }
 
 @starting-style {
   dialog.modal-sheet[open] {
-    transform: translateY(8px) scale(0.985);
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
   }
 }
 
+/* Closing, the dialog and its backdrop no longer take clicks while they leave. */
+dialog.modal-sheet:not([open]),
+dialog.modal-sheet:not([open])::backdrop {
+  pointer-events: none;
+}
+
+dialog.modal-sheet::backdrop {
+  background-color: transparent;
+  transition:
+    background-color var(--duration-fill) var(--ease-smooth),
+    overlay var(--duration-fill) allow-discrete,
+    display var(--duration-fill) allow-discrete;
+}
+
 dialog.modal-sheet[open]::backdrop {
-  transition: background-color var(--duration-base) var(--ease-out);
+  background-color: var(--color-scrim);
+}
+
+dialog.modal-sheet.anchored[open]::backdrop {
+  background-color: var(--color-backdrop-light);
 }
 
 @starting-style {
@@ -410,11 +1035,12 @@ dialog.modal-sheet[open]::backdrop {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-5);
-  border-block-end: 1px solid var(--color-line);
+  border-block-end: 1px solid var(--color-hairline);
 }
 
 .sheet-head h2 {
-  font-size: var(--text-lg);
+  font-size: var(--text-headline);
+  font-weight: 700;
 }
 
 .sheet-body {
@@ -427,7 +1053,7 @@ dialog.modal-sheet[open]::backdrop {
   justify-content: space-between;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5);
-  border-block-start: 1px solid var(--color-line);
+  border-block-start: 1px solid var(--color-hairline);
   background: var(--color-surface);
   position: sticky;
   inset-block-end: 0;
@@ -441,20 +1067,55 @@ dialog.modal-sheet[open]::backdrop {
     max-width: 100%;
     max-height: 90dvh;
     margin: 0;
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding-block-end: env(safe-area-inset-bottom);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+
+  /* A sheet slides rather than fades: full opacity throughout, in from and back out to the bottom edge. */
+  dialog.modal-sheet,
+  [dir='rtl'] dialog.modal-sheet {
+    opacity: 1;
+    transform: translateY(100%);
+    transition:
+      transform var(--duration-enter) var(--ease-sheet),
+      overlay var(--duration-enter) allow-discrete,
+      display var(--duration-enter) allow-discrete;
+  }
+
+  dialog.modal-sheet[open] {
+    transform: none;
   }
 
   @starting-style {
     dialog.modal-sheet[open] {
+      opacity: 1;
       transform: translateY(100%);
     }
+  }
+
+  /* The sheet's grabber: decorative, as on iOS. */
+  dialog.modal-sheet .sheet-head {
+    position: relative;
+    padding-block-start: var(--space-5);
+  }
+
+  dialog.modal-sheet .sheet-head::before {
+    content: '';
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-start: 50%;
+    width: 36px;
+    height: 5px;
+    margin-inline-start: -18px;
+    border-radius: var(--radius-pill);
+    background: var(--color-grabber);
   }
 }
 
 /*
- * The search pass (flight and hotel search): one wide white card on the hero band. Its fields read as one row, the route
- * set as type (airport codes joined by a dashed route line through the swap control), then a dashed tear line before the
- * pass's stub, which holds when and who. The search button sits on the card's bottom edge.
+ * The search card (flight and hotel search): one wide frosted-glass card on the hero. Its fields read as one row in a
+ * hairline frame: the route (airport codes either side of the swap control), then when and who. The search button, a
+ * gradient pill, sits centred on the card's bottom edge.
  */
 .search.pass.card {
   position: relative;
@@ -462,13 +1123,18 @@ dialog.modal-sheet[open]::backdrop {
   gap: var(--space-4);
   padding: var(--space-5) var(--space-6) var(--space-6);
   border: 0;
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-card);
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-highlight),
+    var(--shadow-float);
 }
 
 /*
- * On the search hero: room under the product switch, which overlaps the pass's top edge, and the search button centred
- * on the pass's bottom edge.
+ * On the search hero: room under the product switch, which overlaps the card's top edge, and the search button centred
+ * on the card's bottom edge.
  */
 app-search-hero .search.pass.card {
   padding-block: calc(var(--switch-overlap) + var(--space-5)) var(--space-8);
@@ -489,9 +1155,185 @@ app-search-hero .search.pass .submit-row {
 
 app-search-hero .search.pass .submit-row .btn {
   min-width: 16rem;
-  min-height: 3.25rem;
-  box-shadow: var(--shadow-md);
+  min-height: 56px;
   font-size: var(--text-lg);
+}
+
+/*
+ * The search hero arriving: the search card fades and rises into place (opaque within 160ms, settled in 400ms). CSS
+ * only, so it runs on the server's HTML too, and hydration keeps the same nodes. Only on the document's first page: once
+ * the customer navigates (app.ts sets data-navigated on <html>), switching Flights and Hotels moves the product pill
+ * alone. The photograph stays still: a zoom under the frosted card made the browser redraw the blur every frame.
+ * Never under reduced motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-navigated]) app-search-hero .search.pass.card {
+    animation: card-rise var(--duration-fill) var(--ease-smooth) both;
+  }
+}
+
+@keyframes card-rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+/*
+ * The product switch's current pill. Switching between Flights and Hotels it slides to the other product (a view
+ * transition, app.config.ts) while the rest of the page changes at once; multiplied, so the words under it stay readable as
+ * it passes. Where view transitions are missing, or under reduced motion, the page changes at once.
+ */
+app-search-hero .product-tabs a.pill-link::before {
+  content: none;
+}
+
+app-search-hero .product-tabs .pill-thumb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-brand-soft);
+  box-shadow: inset 0 0 0 1px var(--color-brand-line);
+  pointer-events: none;
+  view-transition-name: product-pill;
+}
+
+::view-transition-group(product-pill) {
+  animation-duration: var(--duration-fill);
+  animation-timing-function: var(--ease-smooth);
+  mix-blend-mode: multiply;
+}
+
+/* The rest of the page changes at once under the pill (no cross-fade of two pages at different scroll positions). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Every other navigation runs its transition with no animation at all (app.config.ts). */
+html.vt-instant::view-transition-group(*),
+html.vt-instant::view-transition-old(*),
+html.vt-instant::view-transition-new(*) {
+  animation: none !important;
+}
+
+/*
+ * A home card opening a search page (app.config.ts, ui/shared-photo.ts): the card's photo frame grows into the search
+ * hero's photograph while the rest of the page changes at once (the root does not animate). Where view transitions are
+ * missing, or under reduced motion, the page changes at once.
+ */
+html.vt-shared app-search-hero .backdrop {
+  view-transition-name: dest-photo;
+}
+
+::view-transition-group(dest-photo) {
+  animation-duration: var(--duration-reveal);
+  animation-timing-function: var(--ease-smooth);
+}
+
+::view-transition-old(dest-photo),
+::view-transition-new(dest-photo) {
+  animation-duration: var(--duration-fill);
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/*
+ * The growing photo never covers the search card, its product switch or the header: while it grows, each is its own
+ * group, painted above it (named groups paint in the page's paint order, and the header's z-index and the card's and
+ * switch's place after the backdrop put them later). They show at once, in place, from the first frame (no animation
+ * of their own). The switch's current pill is drawn with the switch, so it does not slide in from where the old page had
+ * scrolled it.
+ */
+html.vt-shared .site-header {
+  view-transition-name: site-header;
+}
+
+html.vt-shared app-search-hero .search.pass.card {
+  view-transition-name: search-card;
+}
+
+html.vt-shared app-search-hero .product-tabs {
+  view-transition-name: product-tabs;
+}
+
+/* The current pill is part of the switch's own picture here, so it shows on it, in place. */
+html.vt-shared app-search-hero .product-tabs .pill-thumb {
+  view-transition-name: none;
+}
+
+::view-transition-group(site-header),
+::view-transition-group(search-card),
+::view-transition-group(product-tabs),
+::view-transition-old(product-tabs),
+::view-transition-new(product-tabs),
+html.vt-shared::view-transition-group(product-pill),
+html.vt-shared::view-transition-old(product-pill),
+html.vt-shared::view-transition-new(product-pill),
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-old(search-card),
+::view-transition-new(search-card) {
+  animation: none;
+}
+
+/*
+ * The booking-confirmed mark (booking-page.html): a soft disc opens, a ring draws round it and a tick follows, once
+ * (about 600ms). Decorative; the confirmation text beside it is what is announced. Under reduced motion the token
+ * durations are 0, so it shows complete.
+ */
+.success-mark {
+  display: block;
+  inline-size: 64px;
+  block-size: 64px;
+  margin-block-end: var(--space-3);
+}
+
+.success-mark .sm-disc {
+  fill: var(--color-success-soft);
+  clip-path: circle(50%);
+  animation: sm-disc var(--duration-fill) var(--ease-smooth) both;
+}
+
+.success-mark :is(.sm-ring, .sm-tick) {
+  fill: none;
+  stroke: var(--color-success);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+.success-mark .sm-ring {
+  stroke-width: 4;
+  animation: sm-draw var(--duration-reveal) var(--ease-smooth) both;
+}
+
+.success-mark .sm-tick {
+  stroke-width: 5;
+  animation: sm-draw var(--duration-base) var(--ease-smooth) 350ms both;
+}
+
+@keyframes sm-disc {
+  from {
+    clip-path: circle(0%);
+  }
+}
+
+@keyframes sm-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .success-mark :is(.sm-disc, .sm-ring, .sm-tick) {
+    animation: none;
+  }
 }
 
 .search.pass .tile .value {
@@ -509,18 +1351,69 @@ app-search-hero .search.pass .submit-row .btn {
 }
 
 .search.pass .pass-note {
-  font-size: var(--text-sm);
+  font-size: var(--text-footnote);
   font-weight: 600;
-  color: var(--color-muted);
+  color: var(--color-label);
 }
 
-/* The row of fields: one frame, cells divided by hairlines. */
+/*
+ * The trip type's thumb slides between the options on a spring, as in iOS (CSS only, where :has is supported). The
+ * options get equal columns, so the thumb is one third of the track; on phones the options keep their own widths and
+ * the chosen one carries its own white background instead.
+ */
+@media (min-width: 640px) {
+  @supports selector(:has(*)) {
+    .search.pass .trip-type .segmented {
+      position: relative;
+      isolation: isolate;
+      display: inline-grid;
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+    }
+
+    .search.pass .trip-type .segmented::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset-block: 3px;
+      inset-inline-start: 3px;
+      width: calc((100% - 6px - 4px) / 3);
+      border-radius: var(--radius-pill);
+      background: var(--color-surface);
+      box-shadow: var(--shadow-thumb);
+      transform: translateX(calc(var(--seg-i, 0) * (100% + 2px)));
+      transition: transform var(--duration-spring) var(--ease-spring);
+    }
+
+    .search.pass .trip-type .segmented:has(label:nth-child(2) input:checked) {
+      --seg-i: 1;
+    }
+
+    .search.pass .trip-type .segmented:has(label:nth-child(3) input:checked) {
+      --seg-i: 2;
+    }
+
+    .search.pass .trip-type .segmented label:has(input:checked) {
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+}
+
+/*
+ * The fields: rounded grey pills set apart by gaps (the route, then when and who), each led by a small icon.
+ *
+ * Focused, or while its calendar or traveller picker is open, a field fills with ink from its inline start: the field
+ * turns ink and a grey cover on a pseudo-element shrinks away towards the inline end (scale only, --ease-smooth,
+ * 400ms). Its words turn white a moment later (--fill-text-delay), once most of the field is ink, and its icon grows a
+ * little. Leaving, the cover and the colours snap back together (--duration-instant), as iOS leaves faster than it
+ * enters. A newly chosen value pops in and an orange tick shows for a moment (ui/pop.ts). Reduced motion fills at once.
+ * White on ink is 16.8:1; the 78% white labels and hints are 10.6:1.
+ */
 .search.pass .fields {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.65fr);
-  gap: 0;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
+  gap: var(--space-3);
 }
 
 /* A stay has one code, not a route: its side of the row is narrower. */
@@ -528,147 +1421,508 @@ app-search-hero .search.pass .submit-row .btn {
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 2fr);
 }
 
-.search.pass .route {
-  align-content: center;
-  padding: var(--space-3) var(--space-5) var(--space-4);
+/* Every pill in the row is as tall as the tallest; a message under a field adds a row of its own. */
+.search.pass .route,
+.search.pass .stub > .cell {
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  align-content: stretch;
+}
+
+/*
+ * On one row (wide screens) the pills share one grid row and the messages the row under it (subgrid), so a message
+ * under one field never stretches the pills beside it.
+ */
+@media (min-width: 1024px) {
+  @supports (grid-template-rows: subgrid) {
+    .search.pass .fields {
+      grid-template-rows: auto auto;
+      row-gap: 0;
+    }
+
+    .search.pass .fields :is(.route, .stub, .stub > .cell) {
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+
+    .search.pass .fields .errors {
+      margin-block-start: var(--space-2);
+    }
+  }
 }
 
 .search.pass .route .pair {
-  grid-template-columns: minmax(0, 1fr) 6rem minmax(0, 1fr);
-  align-items: end;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-2);
 }
 
-.search.pass .route .tile {
-  min-height: 0;
-  padding: var(--space-2) var(--space-1) var(--space-2);
-  border: 0;
-  border-block-end: 2px solid var(--color-line);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: transparent;
-  transition: border-color var(--duration-quick) var(--ease-out);
-}
-
-.search.pass .route .tile:hover,
-.search.pass .route .tile:focus-within {
-  border-block-end-color: var(--color-ink);
-}
-
-.search.pass .route .tile.invalid {
-  border-block-end-color: var(--color-danger);
-  box-shadow: none;
-}
-
-.search.pass .code-input {
-  font-size: clamp(1.75rem, 1.3rem + 1.3vw, 2.5rem);
-  line-height: 1;
-  letter-spacing: 0.02em;
-}
-
-/* Empty, the field is as tall as its prompt; the code takes the full size once typed. */
-.search.pass .code-input:placeholder-shown {
-  font-size: var(--text-lg);
-}
-
-/* The hint wraps under the code instead of being cut off. */
-.search.pass .route .sub {
-  white-space: normal;
-}
-
-/* The destination sits at the far end of the route. */
-.search.pass .route .pair > .tile:last-child,
-.search.pass .route .pair > .tile:last-child .code-input {
-  text-align: end;
-}
-
-/* The route line: dashes either side of the swap control, between the two codes. */
-.search.pass .swap {
-  position: relative;
-  inset: auto;
-  justify-self: center;
-  margin-block-end: var(--space-4);
-  border-color: var(--color-line-strong);
-  box-shadow: none;
-}
-
-.search.pass .swap::before,
-.search.pass .swap::after {
-  content: '';
-  position: absolute;
-  inset-block-start: 50%;
-  width: 1rem;
-  border-block-start: 2px dashed var(--color-brand);
-}
-
-.search.pass .swap::before {
-  inset-inline-end: calc(100% + var(--space-1));
-}
-
-.search.pass .swap::after {
-  inset-inline-start: calc(100% + var(--space-1));
-}
-
-/* The stub: when and who, behind the tear line. */
+/* When and who. */
 .search.pass .stub {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   align-items: stretch;
-  border-inline-start: 2px dashed var(--color-line-strong);
+  gap: var(--space-3);
 }
 
 .search.pass .stub .dates {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0;
+  gap: var(--space-2);
 }
 
-.search.pass .stub > .cell {
-  align-content: stretch;
-  gap: 0;
+.search.pass .tile {
+  --pill-bg: var(--color-fill);
+  position: relative;
+  isolation: isolate;
+  min-height: 88px;
+  padding-block: var(--space-3);
+  padding-inline: var(--space-5) calc(var(--space-5) + 1.25rem);
+  border: 0;
+  border-radius: var(--radius-field-pill);
+  background: var(--pill-bg);
+  color: var(--tile-ink, var(--color-ink));
 }
 
-.search.pass .stub > .cell + .cell {
-  border-inline-start: 1px solid var(--color-line);
+/* The grey cover: at rest it is the field's face; filled, it shrinks away and the ink beneath shows. */
+.search.pass .tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--pill-bg);
+  transform-origin: right center;
+  scale: var(--pill-cover, 1) 1;
+  pointer-events: none;
+  transition:
+    scale var(--duration-instant) var(--ease-out),
+    background-color var(--duration-quick) var(--ease-out);
 }
 
-.search.pass .stub .dates > .tile + .tile {
-  border-inline-start: 1px solid var(--color-line);
+[dir='rtl'] .search.pass .tile::before {
+  transform-origin: left center;
 }
 
-/* Cells, not boxes: the row's frame and hairlines are their edges. */
-.search.pass .stub .tile {
-  min-height: 92px;
-  padding: var(--space-3) var(--space-5);
-  border-block: 0;
-  border-inline-end: 0;
-  border-radius: 0;
-  background: transparent;
+.search.pass .tile:hover {
+  --pill-bg: var(--color-fill-hover);
 }
 
-.search.pass .stub .dates > .tile:first-child,
-.search.pass .stub > .cell + .cell .tile {
-  border-inline-start: 0;
+.search.pass .tile:is(:focus, :focus-within, .open),
+.search.pass app-traveller-picker:has(> dialog[open]) > .tile {
+  --pill-cover: 0;
+  --tile-ink: var(--color-on-night);
+  --tile-label: rgb(255 255 255 / 0.78);
+  --icon-scale: 1.15;
+  --color-focus: var(--color-focus-on-night);
+  background: var(--color-ink);
+  color-scheme: dark;
 }
 
-.search.pass .stub .tile:hover {
+/* Entering, the cover shrinks over 400ms; the words follow the fill (below). */
+.search.pass .tile:is(:focus, :focus-within, .open)::before,
+.search.pass app-traveller-picker:has(> dialog[open]) > .tile::before {
+  transition:
+    scale var(--duration-fill) var(--ease-smooth),
+    background-color var(--duration-quick) var(--ease-out);
+}
+
+/* The ring stays visible on the fill: the night focus colour (8.4:1 on ink) and the halo outside. */
+.search.pass .tile:focus-visible,
+.search.pass .tile:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
+  box-shadow: var(--focus-halo);
+}
+
+/* The code's field carries the ring, so the input itself shows none. */
+.search.pass .code-input:focus-visible {
+  box-shadow: none;
+}
+
+.search.pass .tile .field-label {
+  display: block;
+  font-weight: 600;
+}
+
+/* The field's icon, before its label. */
+.search.pass .tile .field-label::before {
+  content: '';
+  display: inline-block;
+  width: 1.125em;
+  height: 1.125em;
+  margin-inline-end: 0.375em;
+  vertical-align: -0.2em;
+  background: currentColor;
+  -webkit-mask: var(--field-icon, var(--icon-calendar)) center / contain no-repeat;
+  mask: var(--field-icon, var(--icon-calendar)) center / contain no-repeat;
+  scale: var(--icon-scale, 1);
+  transition: scale var(--duration-fill) var(--ease-smooth);
+}
+
+.search.pass .airport label[for='origin'] {
+  --field-icon: var(--icon-plane);
+}
+
+.search.pass label[for='destination'] {
+  --field-icon: var(--icon-pin);
+}
+
+.search.pass #travellers .field-label,
+.search.pass .guests > legend {
+  --field-icon: var(--icon-people);
+}
+
+.search.pass .tile :is(.field-label, .value, .sub, legend),
+.search.pass .code-input,
+.search.pass .code-input::placeholder {
+  transition: color var(--duration-instant) var(--ease-out);
+}
+
+.search.pass .tile:is(:focus, :focus-within, .open) :is(.field-label, .value, .sub, legend),
+.search.pass .tile:is(:focus, :focus-within) .code-input,
+.search.pass .tile:is(:focus, :focus-within) .code-input::placeholder,
+.search.pass app-traveller-picker:has(> dialog[open]) > .tile :is(.field-label, .value, .sub) {
+  transition: color var(--duration-quick) var(--ease-out) var(--fill-text-delay);
+}
+
+/*
+ * The tick: decorative (a pseudo-element), orange (8.4:1 on the ink fill, 3.4:1 on the grey), at the field's inline end.
+ * It shows for a moment when a value is newly chosen (data-pop, ui/pop.ts), never on the page's first render and never
+ * for focus alone.
+ */
+.search.pass .tile::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--space-4);
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block-start: -0.625rem;
+  background: var(--color-brand-on-night);
+  -webkit-mask: var(--icon-tick) center / contain no-repeat;
+  mask: var(--icon-tick) center / contain no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.search.pass .tile.chosen[data-pop='a']::after {
+  animation: tick-flash-a var(--duration-tick) var(--ease-smooth) both;
+}
+
+.search.pass .tile.chosen[data-pop='b']::after {
+  animation: tick-flash-b var(--duration-tick) var(--ease-smooth) both;
+}
+
+@keyframes tick-flash-a {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+
+  20% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  75% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+@keyframes tick-flash-b {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+
+  20% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  75% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+/* A newly chosen value pops in: a date, a traveller count, a code once it is complete (two names, so it restarts). */
+.search.pass .tile[data-pop='a'] :is(.value, .code-input) {
+  animation: value-pop-a var(--duration-fill) var(--ease-smooth);
+}
+
+.search.pass .tile[data-pop='b'] :is(.value, .code-input) {
+  animation: value-pop-b var(--duration-fill) var(--ease-smooth);
+}
+
+@keyframes value-pop-a {
+  from {
+    scale: 0.92;
+  }
+}
+
+@keyframes value-pop-b {
+  from {
+    scale: 0.92;
+  }
+}
+
+/*
+ * A field the search could not use: a red ring (6.5:1 on the card; it appears at once) and its message fading in under
+ * it. On each search attempt the fields it could not use shake once (translate only; data-shake, ui/pop.ts), never
+ * while the person edits.
+ */
+.search.pass .tile.invalid {
+  box-shadow: 0 0 0 2px var(--color-danger);
+}
+
+.search.pass .tile.invalid:is(:focus-visible, :has(input:focus-visible)) {
+  box-shadow:
+    0 0 0 2px var(--color-danger),
+    var(--focus-halo);
+}
+
+.search.pass[data-shake='a'] .tile.invalid {
+  animation: field-shake-a var(--duration-fill) var(--ease-smooth);
+}
+
+.search.pass[data-shake='b'] .tile.invalid {
+  animation: field-shake-b var(--duration-fill) var(--ease-smooth);
+}
+
+@keyframes field-shake-a {
+  0%,
+  100% {
+    translate: 0;
+  }
+
+  20% {
+    translate: -6px 0;
+  }
+
+  40% {
+    translate: 5px 0;
+  }
+
+  60% {
+    translate: -3px 0;
+  }
+
+  80% {
+    translate: 2px 0;
+  }
+}
+
+@keyframes field-shake-b {
+  0%,
+  100% {
+    translate: 0;
+  }
+
+  20% {
+    translate: -6px 0;
+  }
+
+  40% {
+    translate: 5px 0;
+  }
+
+  60% {
+    translate: -3px 0;
+  }
+
+  80% {
+    translate: 2px 0;
+  }
+}
+
+.search.pass .field-error {
+  animation: error-in var(--duration-fill) var(--ease-smooth) both;
+}
+
+@keyframes error-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+
+  40% {
+    opacity: 1;
+  }
+}
+
+.search.pass .errors {
+  padding-inline: var(--space-5);
+}
+
+/* Reduced motion: the icon keeps its size and a newly chosen value's tick simply stays, with no scale or fade. */
+@media (prefers-reduced-motion: reduce) {
+  .search.pass .tile.chosen[data-pop]::after {
+    animation: none;
+    opacity: 1;
+  }
+
+  .search.pass .tile:is(:focus, :focus-within, .open),
+  .search.pass app-traveller-picker:has(> dialog[open]) > .tile {
+    --icon-scale: 1;
+  }
+}
+
+.search.pass .code-input {
+  font-family: inherit;
+  font-size: var(--text-figure);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  color: var(--tile-ink, var(--color-ink));
+  /* One line of the code's size, empty or not, so typing the first letter never makes the field taller. */
+  block-size: calc(var(--text-figure) * 1.1);
+}
+
+/* Empty, the prompt is smaller, in the same box; the code takes the full size once typed. */
+.search.pass .code-input:placeholder-shown {
+  font-size: var(--text-lg);
+}
+
+.search.pass .code-input::placeholder {
+  font-weight: 600;
+  color: var(--tile-label, var(--color-label));
+}
+
+/* Hints and the guests' labels wrap instead of being cut off ("Child 1: age at check-out", "Choose your check-out"). */
+.search.pass .tile .sub {
+  white-space: normal;
+}
+
+/*
+ * The swap control: a white circle between the two route pills. Each press turns it half a turn, and the two codes
+ * slide past each other into their new places (a fresh animation name each time, so it runs on every press).
+ */
+.search.pass .swap {
+  position: relative;
+  inset: auto;
+  align-self: center;
+  justify-self: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-hairline);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  rotate: calc(var(--swap-turns, 0) * 180deg);
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    rotate var(--duration-fill) var(--ease-smooth),
+    scale var(--duration-base) var(--ease-spring);
+}
+
+.search.pass .swap:hover:not(:disabled) {
   background: var(--color-canvas);
 }
 
-.search.pass .stub .tile.invalid {
-  box-shadow: inset 0 -3px 0 var(--color-danger);
+.search.pass .swap:focus-visible {
+  box-shadow: var(--focus-halo);
 }
 
-.search.pass .stub > .cell:nth-child(2) .tile {
-  border-start-end-radius: var(--radius-lg);
-  border-end-end-radius: var(--radius-lg);
+.search.pass .pair {
+  --swap-dir: 1;
 }
 
-.search.pass .stub .errors {
-  padding: 0 var(--space-5) var(--space-3);
+[dir='rtl'] .search.pass .pair {
+  --swap-dir: -1;
 }
 
-/* Hotel guests: counts in a row inside their cell. */
+.search.pass .pair[data-swap='odd'] #origin {
+  animation: swap-from-end-a var(--duration-fill) var(--ease-smooth);
+}
+
+.search.pass .pair[data-swap='even'] #origin {
+  animation: swap-from-end-b var(--duration-fill) var(--ease-smooth);
+}
+
+.search.pass .pair[data-swap='odd'] #destination {
+  animation: swap-from-start-a var(--duration-fill) var(--ease-smooth);
+}
+
+.search.pass .pair[data-swap='even'] #destination {
+  animation: swap-from-start-b var(--duration-fill) var(--ease-smooth);
+}
+
+@keyframes swap-from-end-a {
+  from {
+    opacity: 0;
+    translate: calc(var(--swap-dir) * var(--swap-shift)) 0;
+  }
+}
+
+@keyframes swap-from-end-b {
+  from {
+    opacity: 0;
+    translate: calc(var(--swap-dir) * var(--swap-shift)) 0;
+  }
+}
+
+@keyframes swap-from-start-a {
+  from {
+    opacity: 0;
+    translate: calc(var(--swap-dir) * var(--swap-shift) * -1) 0;
+  }
+}
+
+@keyframes swap-from-start-b {
+  from {
+    opacity: 0;
+    translate: calc(var(--swap-dir) * var(--swap-shift) * -1) 0;
+  }
+}
+
+/* Hotel guests: counts in a row inside their field, which is a rounded box rather than a pill once it wraps. */
 .search.pass .stub .guests {
   border: 0;
+}
+
+/* A floated legend is laid out as the field's first row, inside its rounded shape, not on its top edge. */
+.search.pass .guests > legend {
+  float: left;
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.search.pass .stub .guests:has(.child-age) {
+  border-radius: var(--radius-card);
+}
+
+/* With children, the guests get half the row, so each child's age sits on one line and the pills stay short. */
+@media (min-width: 640px) {
+  .search.pass .stub:has(.child-age) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* Its buttons on the grey field, and on the ink fill. */
+.search.pass .guests .btn-outline {
+  background: var(--color-surface);
+}
+
+.search.pass .guests:focus-within .btn-outline {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--color-on-night);
+}
+
+.search.pass .guests:focus-within .btn-ghost {
+  color: var(--color-brand-on-night);
 }
 
 /* Under the row: routes to start from, then the search action at the far end. */
@@ -687,10 +1941,14 @@ app-search-hero .search.pass .submit-row .btn {
 
 .search.pass .submit-row .btn {
   min-width: 13rem;
-  min-height: 3rem;
-  border-radius: var(--radius-pill);
+  min-height: 48px;
   font-size: var(--text-base);
-  font-weight: 800;
+  font-weight: 700;
+  transition:
+    background-color var(--duration-quick) var(--ease-out),
+    color var(--duration-quick) var(--ease-out),
+    translate var(--duration-base) var(--ease-out),
+    scale var(--duration-base) var(--ease-spring);
 }
 
 /* Routes to start from, one tap each. */
@@ -702,9 +1960,9 @@ app-search-hero .search.pass .submit-row .btn {
 }
 
 .search.pass .suggestions-label {
-  font-size: var(--text-sm);
+  font-size: var(--text-footnote);
   font-weight: 600;
-  color: var(--color-muted);
+  color: var(--color-label);
 }
 
 .search.pass .suggestions ul {
@@ -716,40 +1974,151 @@ app-search-hero .search.pass .submit-row .btn {
   list-style: none;
 }
 
-.search.pass .suggestions .chip {
-  padding-inline: var(--space-3);
-  border-color: var(--color-line);
-  background: var(--color-canvas);
-}
-
-.search.pass .suggestions .chip:hover {
-  border-color: var(--color-ink);
-}
-
 .search.pass .suggestions .icon {
   width: 1rem;
   height: 1rem;
-  color: var(--color-accent-text);
+  color: var(--color-ink-2);
+}
+
+/*
+ * The search button: on hover it rises a little and a deeper orange shadow fades in (a pseudo-element's opacity, never
+ * an animated box-shadow); pressed, it scales to 0.97 on the spring (.btn). While the search runs it keeps its name
+ * ("Search flights", with aria-busy), a spinner takes the icon's place and a light band sweeps across it. Its
+ * transitions are with its size, above.
+ */
+
+.search.pass .submit-row .btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: var(--shadow-cta-raised);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .search.pass .submit-row .btn:hover:not(:disabled) {
+    translate: 0 var(--lift);
+    transition-duration:
+      var(--duration-quick), var(--duration-quick), var(--duration-spring), var(--duration-base);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-spring), var(--ease-spring);
+  }
+
+  .search.pass .submit-row .btn:hover:not(:disabled)::after {
+    opacity: 1;
+  }
+}
+
+.search.pass .submit-row .btn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+
+.btn-spinner {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: spin var(--duration-spin) linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.btn-shimmer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.btn-shimmer::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.5), transparent);
+  transform: translateX(-100%);
+  animation: btn-sweep var(--duration-sweep) var(--ease-in-out) infinite;
+}
+
+@keyframes btn-sweep {
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-shimmer {
+    display: none;
+  }
+}
+
+/*
+ * Popular routes: hovered with a mouse, a chip fills with ink from its inline start (scale only) and its words turn
+ * white a moment later, once most of it is ink; leaving, fill and colour snap back together. On touch a chip keeps
+ * only its press, so a tapped chip never looks selected.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .search.pass .suggestions .chip {
+    position: relative;
+    isolation: isolate;
+    transition:
+      color var(--duration-instant) var(--ease-out),
+      scale var(--duration-base) var(--ease-spring);
+  }
+
+  .search.pass .suggestions .chip::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--color-ink);
+    scale: 0 1;
+    transform-origin: left center;
+    pointer-events: none;
+    transition: scale var(--duration-instant) var(--ease-out);
+  }
+
+  [dir='rtl'] .search.pass .suggestions .chip::before {
+    transform-origin: right center;
+  }
+
+  .search.pass .suggestions .chip:hover {
+    color: var(--color-on-night);
+    transition:
+      color var(--duration-quick) var(--ease-out) var(--fill-text-delay),
+      scale var(--duration-base) var(--ease-spring);
+  }
+
+  .search.pass .suggestions .chip:hover::before {
+    scale: 1 1;
+    transition: scale var(--duration-fill) var(--ease-smooth);
+  }
+
+  .search.pass .suggestions .chip:hover .icon {
+    color: inherit;
+  }
 }
 
 @media (max-width: 1023.98px) {
-  /* The row stacks: the stub tears off below the route. */
+  /* The row stacks: when and who below the route. */
   .search.pass .fields,
   .search.pass.card:not(:has(.trip-type)) .fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .search.pass .stub {
-    border-inline-start: 0;
-    border-block-start: 2px dashed var(--color-line-strong);
-  }
-
-  .search.pass .stub > .cell:nth-child(2) .tile {
-    border-start-end-radius: 0;
-  }
-
-  .search.pass .stub > .cell:first-child .tile:first-child {
-    border-end-start-radius: var(--radius-lg);
   }
 }
 
@@ -758,48 +2127,30 @@ app-search-hero .search.pass .submit-row .btn {
     padding: var(--space-4);
   }
 
-  .search.pass .route {
-    padding: var(--space-3) var(--space-3) var(--space-4);
-  }
-
-  .search.pass .route .pair {
-    grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 1fr);
-  }
-
   .search.pass .code-input:placeholder-shown {
     font-size: var(--text-base);
-  }
-
-  .search.pass .swap {
-    inset: auto;
-    transform: none;
-  }
-
-  .search.pass .swap::before,
-  .search.pass .swap::after {
-    width: 0.375rem;
   }
 
   .search.pass .stub {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .search.pass .stub > .cell + .cell {
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--color-line);
+  /* Narrow pills keep their width for the value: the tick moves to the top inline-end corner, beside the label. */
+  .search.pass .tile {
+    min-height: 80px;
+    padding-inline: var(--space-4);
   }
 
-  .search.pass .stub .tile {
-    min-height: 84px;
-    padding: var(--space-3) var(--space-4);
+  .search.pass .tile::after {
+    inset-block-start: var(--space-3);
+    inset-inline-end: var(--space-4);
+    width: 1rem;
+    height: 1rem;
+    margin-block-start: 0;
   }
 
-  .search.pass .stub > .cell:first-child .tile:first-child {
-    border-end-start-radius: 0;
-  }
-
-  .search.pass .stub > .cell:nth-child(2) .tile {
-    border-end-start-radius: var(--radius-lg);
+  .search.pass .errors {
+    padding-inline: var(--space-4);
   }
 
   .search.pass .submit-row,
@@ -819,17 +2170,176 @@ app-search-hero .search.pass .submit-row .btn {
   }
 }
 
+/* Glass falls back to an opaque white where blur is missing, or where the person asks for less transparency. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .search.pass.card {
+    background: var(--color-surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .search.pass.card {
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/*
+ * The mobile tab bar (app.html): Flights, Hotels, My trips and the account, as in an iOS app. It shows where the header's
+ * links and sign-in hide, on frosted glass with a top hairline, clear of the home indicator. The page is padded by its
+ * height, so it never covers content.
+ */
+.tab-bar {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  :root {
+    --tab-bar-h: calc(48px + 2 * var(--tab-bar-pad-block));
+  }
+
+  html {
+    scroll-padding-block-end: calc(var(--tab-bar-h) + env(safe-area-inset-bottom) + var(--space-2));
+  }
+
+  app-root {
+    padding-block-end: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  }
+
+  /* Sticky bars (the flight or room selection) rise above the tab bar. */
+  #main-content .selection {
+    inset-block-end: calc(var(--tab-bar-h) + env(safe-area-inset-bottom) + var(--space-3));
+  }
+
+  .tab-bar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    display: block;
+    padding: var(--tab-bar-pad-block) max(var(--tab-bar-pad-inline), env(safe-area-inset-right))
+      calc(var(--tab-bar-pad-block) + env(safe-area-inset-bottom))
+      max(var(--tab-bar-pad-inline), env(safe-area-inset-left));
+    box-shadow:
+      0 -0.5px 0 var(--color-hairline-strong),
+      inset 0 1px 0 var(--glass-highlight);
+  }
+
+  .tab-bar ul {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tab-bar a,
+  .tab-bar button {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    width: 100%;
+    min-height: 48px;
+    padding: 2px var(--space-1);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-label);
+    font: inherit;
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      color var(--duration-quick) var(--ease-out),
+      scale var(--duration-base) var(--ease-spring);
+  }
+
+  .tab-bar a:active,
+  .tab-bar button:active:not(:disabled) {
+    scale: var(--press-scale-tab);
+    transition-duration: var(--duration-instant);
+  }
+
+  .tab-bar button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .tab-bar .tab-icon {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .tab-bar .tab-icon .fill {
+    fill: transparent;
+    transition: fill var(--duration-quick) var(--ease-out);
+  }
+
+  /* The current tab: orange words and icon, on a soft orange pill that springs in. */
+  .tab-bar a::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset-block-start: 2px;
+    inset-inline-start: 50%;
+    width: 52px;
+    height: 30px;
+    margin-inline-start: -26px;
+    border-radius: var(--radius-pill);
+    background: var(--color-brand-soft);
+    opacity: 0;
+    scale: 0.6;
+    transition:
+      opacity var(--duration-quick) var(--ease-out),
+      scale var(--duration-spring) var(--ease-spring);
+  }
+
+  .tab-bar a.active,
+  .tab-bar a[aria-current='page'] {
+    color: var(--color-accent-text);
+  }
+
+  .tab-bar a[aria-current='page']::before {
+    opacity: 1;
+    scale: 1;
+  }
+
+  .tab-bar a[aria-current='page'] .tab-icon .fill {
+    fill: var(--color-brand-line);
+  }
+}
+
 /* Print (the itinerary, CUS-16): the page content only, without the site's header, footer and on-screen controls. */
 @media print {
   .skip-link,
   .site-header,
+  .tab-bar,
   app-site-footer,
   .no-print {
     display: none !important;
   }
 
-  .card {
+  app-root {
+    padding: 0 !important;
+  }
+
+  .card,
+  .glass {
     break-inside: avoid;
     box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

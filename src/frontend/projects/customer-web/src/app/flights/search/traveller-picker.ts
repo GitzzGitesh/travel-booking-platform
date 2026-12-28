@@ -5,10 +5,12 @@ import {
   computed,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import type { CabinClass } from '@travel-booking/api-client';
 import { closeOnBackdropClick, openSheet } from '../../ui/dialog';
+import { Pop } from '../../ui/pop';
 
 export interface Travellers {
   readonly adults: number;
@@ -26,6 +28,7 @@ type Count = 'adults' | 'children' | 'infants';
 @Component({
   selector: 'app-traveller-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Pop],
   templateUrl: './traveller-picker.html',
   styleUrl: './traveller-picker.css',
 })
@@ -42,6 +45,8 @@ export class TravellerPicker {
   private readonly tile = viewChild.required<ElementRef<HTMLButtonElement>>('tile');
 
   protected readonly closeOnBackdropClick = closeOnBackdropClick;
+  /** Presentation only: while the sheet is open, the tile's pop and tick wait for it to close (ui/pop.ts). */
+  protected readonly sheetOpen = signal(false);
 
   protected readonly rows: readonly { key: Count; label: string; hint: string; noun: string }[] = [
     { key: 'adults', label: 'Adults', hint: '12 years and over', noun: 'adult' },
@@ -90,6 +95,7 @@ export class TravellerPicker {
 
   protected open(): void {
     openSheet(this.dialog().nativeElement, this.tile().nativeElement);
+    this.sheetOpen.set(true);
   }
 
   protected close(): void {
@@ -97,6 +103,7 @@ export class TravellerPicker {
   }
 
   protected onClosed(): void {
+    this.sheetOpen.set(false);
     this.tile().nativeElement.focus();
   }
 }

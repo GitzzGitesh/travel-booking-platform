@@ -2,8 +2,9 @@
   display: contents;
 }
 
+/* The label grey (muted fails 4.5:1 on the grey field); white at 78% on the ink fill. */
 .tile.inactive .value {
-  color: var(--color-muted);
+  color: var(--tile-label, var(--color-label));
   font-size: var(--text-lg);
 }
 
@@ -84,20 +85,31 @@ th {
 td {
   padding: 2px 0;
   text-align: center;
+  transition: background-color var(--duration-quick) var(--ease-out);
 }
 
+/*
+ * The chosen range: one soft orange pill from the start date to the end date (ink text, 15.4:1), rounded wherever it
+ * starts or ends, at a week's edges too; the start and end days are ink circles with white numbers.
+ */
 td.in-range,
 td.range-start,
 td.range-end {
   background: var(--color-brand-soft);
 }
 
-td.range-start {
+td.range-start,
+td.in-range:first-child,
+td:empty + td.in-range,
+td.range-end:first-child {
   border-start-start-radius: var(--radius-pill);
   border-end-start-radius: var(--radius-pill);
 }
 
-td.range-end {
+td.range-end,
+td.in-range:last-child,
+td.in-range:has(+ td:empty),
+td.range-start:last-child {
   border-start-end-radius: var(--radius-pill);
   border-end-end-radius: var(--radius-pill);
 }
@@ -125,18 +137,29 @@ td.range-end {
 
 .day.selected {
   background: var(--color-ink);
-  color: #fff;
+  color: var(--color-on-night);
+}
+
+/* Only a chosen date pops; the end that follows the pointer or the arrow keys while the range is built does not. */
+.day.committed {
+  animation: day-pop var(--duration-fill) var(--ease-smooth);
+}
+
+@keyframes day-pop {
+  from {
+    scale: 0.8;
+  }
 }
 
 .day:disabled {
-  color: #a1a1aa;
+  color: var(--color-disabled-text);
   cursor: not-allowed;
   text-decoration: line-through;
 }
 
 /* A stay's check-in day while its check-out is chosen: still marked, never struck through. */
 .day.selected:disabled {
-  color: #fff;
+  color: var(--color-on-night);
   text-decoration: none;
   cursor: default;
 }
