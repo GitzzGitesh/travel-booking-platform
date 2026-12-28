@@ -18,7 +18,7 @@ namespace TravelBooking.Modules.Access.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("access")
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -213,8 +213,21 @@ namespace TravelBooking.Modules.Access.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AmadeusSign")
+                        .HasMaxLength(8)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(8)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
 
                     b.Property<string>("IdentityIssuer")
                         .IsRequired()
@@ -230,7 +243,20 @@ namespace TravelBooking.Modules.Access.Infrastructure.Migrations
                         .HasColumnType("varchar(128)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<DateTimeOffset?>("ProfileUpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("AmadeusSign")
+                        .IsUnique()
+                        .HasDatabaseName("IX_StaffMembers_AmadeusSign")
+                        .HasFilter("[AmadeusSign] IS NOT NULL");
 
                     b.HasIndex("IdentityIssuer", "IdentityObjectId")
                         .IsUnique();

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.BuildingBlocks.Http;
+using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Hotels.Contracts;
 using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Contracts;
@@ -64,22 +65,143 @@ internal static class AdminOrderEndpoints
 
     public const int MaxSearchResults = 20;
 
+    /// <summary>BO-1: the longest created-date range one search may cover.</summary>
+    public const int MaxSearchDays = 92;
+
     /// <summary>
-    /// QA BUG-004: finds a booking by what staff have in hand, its supplier booking reference (a PNR, a hotel
-    /// confirmation number) or our order id. Newest first, at most <see cref="MaxSearchResults"/>.
+    /// QA BUG-004 and BO-1: finds orders by what staff have in hand: a supplier booking reference (a PNR, a hotel
+    /// confirmation number) or our order id (<c>q</c>), a ticket number, a traveller's surname (with <c>customers.read</c>),
+    /// a created-date range (UTC days, at most <see cref="MaxSearchDays"/>), an item status and a product. At least one of
+    /// <c>q</c>, ticket number, surname or created-from is required, so a search is never an unbounded scan. Newest first;
+    /// the cursor is the last order's creation time (ticks) and id. The terms are never logged.
     /// </summary>
-    public static async Task<Results<Ok<AdminOrderPage>, ProblemHttpResult>> Search(IOrderStore store, string? q, CancellationToken cancellationToken)
+    public static async Task<Results<Ok<AdminOrderSearchPage>, ProblemHttpResult>> Search(
+        OperationsOrderSearch search, ClaimsPrincipal user, TimeProvider timeProvider, CancellationToken cancellationToken,
+        string? q = null, string? ticketNumber = null, string? surname = null, string? createdFrom = null, string? createdTo = null,
+        string? itemStatus = null, string? product = null, int limit = MaxSearchResults, string? cursor = null)
     {
         var term = q?.Trim();
-        if (term is not { Length: >= 3 and <= 100 } || !term.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+        if (term is not null && (term is not { Length: >= 3 and <= 100 } || !term.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')))
         {
             return Problem(StatusCodes.Status400BadRequest, "invalid-query", "Search by a booking reference or an order id (3 to 100 letters, digits or hyphens).");
         }
 
-        var orders = Guid.TryParse(term, out var orderId)
-            ? await store.SearchAsync(null, orderId, MaxSearchResults, cancellationToken)
-            : await store.SearchAsync(term, null, MaxSearchResults, cancellationToken);
-        return TypedResults.Ok(new AdminOrderPage([.. orders.Select(AdminOrderSummary.From)], null));
+        // A ticket number as printed (airline code, hyphen, serial: 999-1234567890) or as a supplier returns it: compared
+        // without its hyphens and spaces, on both sides.
+        var ticket = ticketNumber?.Trim();
+        if (ticket is not null && (ticket.Length > 20 || !ticket.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or ' ')
+            || (ticket = OrderSearchCriteria.NormaliseTicketNumber(ticket)).Length < 3))
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid-query", "A ticket number is 3 to 20 letters, digits, hyphens or spaces.");
+        }
+
+        var name = surname?.Trim();
+        if (name is not null && (name is not { Length: >= 2 and <= 60 } || !name.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '\'') || !name.Any(char.IsAsciiLetter)))
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid-query", "A surname is 2 to 60 letters, spaces, hyphens or apostrophes.");
+        }
+
+        DateOnly? from = null, to = null;
+        if (createdFrom is not null || createdTo is not null)
+        {
+            if (createdFrom is null || !TryParseDay(createdFrom, out var start) || (createdTo is not null && !TryParseDay(createdTo, out _)))
+            {
+                return Problem(StatusCodes.Status400BadRequest, "invalid-date-range", "createdFrom (and createdTo) are UTC days, yyyy-MM-dd; createdTo needs createdFrom.");
+            }
+
+            var end = createdTo is not null && TryParseDay(createdTo, out var given) ? given : DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+            if (end < start || end.DayNumber - start.DayNumber >= MaxSearchDays)
+            {
+                return Problem(StatusCodes.Status400BadRequest, "invalid-date-range", $"createdTo is on or after createdFrom, at most {MaxSearchDays} days in all.");
+            }
+
+            (from, to) = (start, end);
+        }
+
+        if (term is null && ticket is null && name is null && from is null)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "search-criteria-required",
+                "Search by a booking reference or order id, a ticket number, a surname or a created date.");
+        }
+
+        OrderItemStatus? status = null;
+        if (itemStatus is not null)
+        {
+            if (!Enum.TryParse<OrderItemStatus>(itemStatus, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed) || int.TryParse(itemStatus, out _))
+            {
+                return Problem(StatusCodes.Status400BadRequest, "invalid-query", $"itemStatus is one of {string.Join(", ", Enum.GetNames<OrderItemStatus>())}.");
+            }
+
+            status = parsed;
+        }
+
+        OrderProduct? kind = null;
+        if (product is not null)
+        {
+            if (!Enum.TryParse<OrderProduct>(product, ignoreCase: false, out var parsed) || !Enum.IsDefined(parsed) || int.TryParse(product, out _))
+            {
+                return Problem(StatusCodes.Status400BadRequest, "invalid-query", "product is Flight or Hotel.");
+            }
+
+            kind = parsed;
+        }
+
+        if (limit is < 1 or > MaxPageSize)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid-query", $"limit is 1 to {MaxPageSize}.");
+        }
+
+        if (!TryParseCursor(cursor, out var before))
+        {
+            return Problem(StatusCodes.Status400BadRequest, "invalid-cursor", "The cursor is not valid.");
+        }
+
+        Guid? orderId = term is not null && Guid.TryParse(term, out var id) ? id : null;
+        var criteria = new OrderSearchCriteria(orderId is null ? term : null, orderId, ticket, name, from, to, status, kind, before, limit);
+        var result = await search.SearchAsync(criteria, user.StaffId()!, user.HasPermission(StaffPermissions.CustomersRead), cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return Problem(StatusCodes.Status403Forbidden, "customers-read-required", "Searching by a traveller's surname needs the customers.read permission.");
+        }
+
+        // A full page continues after its last order; a surname search that stopped early, after the last order it checked.
+        var orders = result.Value.Orders;
+        (DateTimeOffset CreatedAt, Guid Id)? last = orders.Count == limit ? (orders[^1].CreatedAt, orders[^1].Id) : result.Value.ResumeAfter;
+        var next = last is { } at ? $"{at.CreatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture)}_{at.Id:N}" : null;
+        return TypedResults.Ok(new AdminOrderSearchPage([.. orders.Select(AdminOrderSummary.From)], next, result.Value.SurnameMatchesCapped));
+    }
+
+    /// <summary>BO-1, the dashboard: the queues' sizes; a count the caller may not list is null.</summary>
+    public static async Task<Ok<OperationsQueueCounts>> QueueCounts(OperationsQueueCountsQuery query, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        var counts = await query.GetAsync(
+            user.HasPermission(StaffPermissions.RefundsRequest), user.HasPermission(StaffPermissions.RefundsApprove), user.HasPermission(StaffPermissions.OutboxRead),
+            cancellationToken);
+        return TypedResults.Ok(new OperationsQueueCounts(
+            counts.Items.ManualReview, counts.Items.PendingConfirmation, counts.Items.Booking, counts.Items.CancellationPending, counts.Items.BookedAfterRelease,
+            counts.OpenCancellationRequests, counts.RefundsAwaitingApproval, counts.OutboxDeadLetters));
+    }
+
+    private static bool TryParseDay(string value, out DateOnly day) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day);
+
+    private static bool TryParseCursor(string? cursor, out (DateTimeOffset, Guid)? position)
+    {
+        position = null;
+        if (cursor is null)
+        {
+            return true;
+        }
+
+        var parts = cursor.Split('_');
+        if (parts.Length != 2 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            || ticks > DateTimeOffset.MaxValue.UtcTicks || !Guid.TryParseExact(parts[1], "N", out var id))
+        {
+            return false;
+        }
+
+        position = (new DateTimeOffset(ticks, TimeSpan.Zero), id);
+        return true;
     }
 
     /// <summary>ADR 0040: the queue of items found booked after they were concluded not booked, still undecided.</summary>
@@ -122,7 +244,7 @@ internal static class AdminOrderEndpoints
     public static async Task<Results<Ok<AdminOrderDetail>, NotFound>> Get(
         Guid orderId, OperationsOrderDetailsQuery query, CancellationToken cancellationToken) =>
         await query.GetAsync(orderId, cancellationToken) is { } details
-            ? TypedResults.Ok(AdminOrderDetail.From(details.Order, details.Cancellation, [.. details.Stays.Select(s => AdminHotelStay.From(s.Item, s.Stay))]))
+            ? TypedResults.Ok(AdminOrderDetail.From(details.Order, details.Cancellation, [.. details.Stays.Select(s => AdminHotelStay.From(s.Item, s.Stay))], details.StaffNames))
             : TypedResults.NotFound();
 
     public static async Task<Results<Ok<BookingReviewCheckResponse>, ProblemHttpResult>> CheckReview(
@@ -216,6 +338,17 @@ internal static class AdminOrderEndpoints
 
 internal sealed record AdminOrderPage(IReadOnlyList<AdminOrderSummary> Orders, string? NextCursor);
 
+/// <param name="SurnameMatchesCapped">
+/// A surname search stopped after checking its most orders per request before filling the page: <paramref name="NextCursor"/>
+/// continues it, and a date, a status or another term narrows it (they apply before the surname).
+/// </param>
+internal sealed record AdminOrderSearchPage(IReadOnlyList<AdminOrderSummary> Orders, string? NextCursor, bool SurnameMatchesCapped);
+
+/// <summary>BO-1: distinct orders per operations queue. A count is null when the caller may not list that queue.</summary>
+internal sealed record OperationsQueueCounts(
+    int ManualReview, int PendingConfirmation, int Booking, int CancellationPending, int BookedAfterRelease,
+    int? OpenCancellationRequests, int? RefundsAwaitingApproval, int? OutboxDeadLetters);
+
 /// <param name="CustomerId">Our internal customer id (opaque); never the customer's personal data.</param>
 /// <param name="PaymentSettlementRequestedAt">When the payment's charge or release was requested (once per order); null while unsettled.</param>
 internal sealed record AdminOrderSummary(
@@ -298,15 +431,22 @@ internal sealed record AdminHotelStay(
 internal sealed record AdminOrderDetail(
     AdminOrderSummary Order, IReadOnlyList<AdminTimelineEntry> Timeline, AdminCancellationRequest? CancellationRequest, IReadOnlyList<AdminHotelStay> Stays)
 {
-    public static AdminOrderDetail From(Order order, CancellationRequest? cancellation = null, IReadOnlyList<AdminHotelStay>? stays = null) => new(
+    public static AdminOrderDetail From(
+        Order order, CancellationRequest? cancellation = null, IReadOnlyList<AdminHotelStay>? stays = null, IReadOnlyDictionary<string, string>? staffNames = null) => new(
         AdminOrderSummary.From(order),
-        [.. order.Timeline.OrderBy(e => e.At).ThenBy(e => e.Id).Select(e => new AdminTimelineEntry(e.At, e.Actor, e.ItemId, e.FromStatus, e.ToStatus, e.Reason, e.CorrelationId, e.ProviderReference))],
+        [.. order.Timeline.OrderBy(e => e.At).ThenBy(e => e.Id).Select(e => new AdminTimelineEntry(
+            e.At, e.Actor, e.ItemId, e.FromStatus, e.ToStatus, e.Reason, e.CorrelationId, e.ProviderReference, NameOf(e.Actor, staffNames)))],
         cancellation is null ? null : AdminCancellationRequest.From(cancellation),
         stays ?? []);
+
+    private static string? NameOf(string actor, IReadOnlyDictionary<string, string>? names) =>
+        names is not null && actor.StartsWith(OperationsOrderDetailsQuery.StaffActorPrefix, StringComparison.Ordinal)
+        && names.TryGetValue(actor[OperationsOrderDetailsQuery.StaffActorPrefix.Length..], out var name) ? name : null;
 }
 
+/// <param name="ActorName">BO-1: the staff member's display name, when the actor is staff and their name is known (PII, staff only).</param>
 internal sealed record AdminTimelineEntry(
-    DateTimeOffset At, string Actor, Guid? ItemId, string? FromStatus, string ToStatus, string Reason, string? CorrelationId, string? ProviderReference);
+    DateTimeOffset At, string Actor, Guid? ItemId, string? FromStatus, string ToStatus, string Reason, string? CorrelationId, string? ProviderReference, string? ActorName = null);
 
 /// <param name="Resolved">The check settled the booking (Confirmed or Failed); false when it stays in review.</param>
 internal sealed record BookingReviewCheckResponse(Guid OrderId, Guid ItemId, string ItemStatus, bool Resolved);

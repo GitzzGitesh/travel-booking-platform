@@ -49,7 +49,7 @@ internal static class StaffSessionEndpoints
     // Development only (mapped there, and startup refuses the setting elsewhere): a stand-in for the tenant's sign-in.
     // The CSRF header is required here too, so another site cannot sign a browser in (login CSRF).
     public static async Task<Results<NoContent, ProblemHttpResult>> DevelopmentSignIn(
-        DevelopmentSignInRequest request, HttpContext http, StaffDirectory directory, TimeProvider timeProvider, CancellationToken cancellationToken)
+        DevelopmentSignInRequest request, HttpContext http, StaffAccounts accounts, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         if (!StaffSessions.HasCsrfHeader(http.Request))
         {
@@ -57,7 +57,7 @@ internal static class StaffSessionEndpoints
         }
 
         if (!RoleChangeRequest.IsCanonicalObjectId(request.ObjectId)
-            || await directory.ResolveAsync(StaffSessions.DevelopmentIssuer, request.ObjectId, cancellationToken) is null)
+            || await accounts.ResolveAsync(StaffSessions.DevelopmentIssuer, request.ObjectId, DevelopmentProfile(request.ObjectId!), cancellationToken) is null)
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, type: "invalid-request", title: "objectId is a lowercase GUID.");
         }
@@ -65,6 +65,13 @@ internal static class StaffSessionEndpoints
         await http.SignInAsync(StaffIdentity.SessionScheme,
             StaffSessions.SessionPrincipal(StaffSessions.DevelopmentIssuer, request.ObjectId!), StaffSessions.Start(timeProvider));
         return TypedResults.NoContent();
+    }
+
+    // Synthetic, never a real person: "Local staff a1" and a1@staff.test.invalid for the local test account ...00a1.
+    private static StaffProfile DevelopmentProfile(string objectId)
+    {
+        var suffix = objectId[^2..];
+        return new StaffProfile($"Local staff {suffix}", $"{suffix}@staff.test.invalid");
     }
 
     // A path on this site only: never another origin ("//host", "/\host") and no control characters.

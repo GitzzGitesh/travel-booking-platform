@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.Modules.Customers.Application;
+using TravelBooking.Modules.Customers.Contracts;
 using TravelBooking.Modules.Customers.Domain;
 
 namespace TravelBooking.Modules.Customers.Infrastructure;
@@ -80,6 +81,7 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
         traveller.Property(t => t.Surname).HasMaxLength(OrderTravellerSet.MaxNameLength);
         traveller.Ignore(t => t.Details);
         traveller.HasIndex("OrderId", nameof(Traveller.Position)).IsUnique(); // never a traveller outside a set, one per position
+        traveller.HasIndex(t => t.Surname).HasFilter("[Surname] IS NOT NULL"); // BO-1: staff search by surname (anonymised travellers drop out)
 
         var document = modelBuilder.Entity<TravelDocument>();
         document.ToTable("TravelDocuments");
@@ -218,4 +220,30 @@ internal sealed class CustomersDbContextDesignTimeFactory : IDesignTimeDbContext
         new(new DbContextOptionsBuilder<CustomersDbContext>()
             .UseSqlServer("Server=design-time-only", sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", CustomersDbContext.Schema))
             .Options);
+}
+
+/// <summary>
+/// BO-1: staff search by a traveller's surname, in this module's own schema. Our order ids only, never the names; the
+/// travellers' sets order the result (most recently changed first).
+/// </summary>
+internal sealed class SqlTravellerOrderLookup(CustomersDbContext db) : ITravellerOrderLookup
+{
+    public async Task<TravellerOrderMatches> FindOrderIdsBySurnameAsync(string surname, int limit, CancellationToken cancellationToken)
+    {
+        var ids = await db.Set<OrderTravellerSet>().AsNoTracking()
+            .Where(s => s.Travellers.Any(t => t.Surname == surname))
+            .OrderByDescending(s => s.UpdatedAt).ThenByDescending(s => s.OrderId)
+            .Select(s => s.OrderId)
+            .Take(limit + 1)
+            .ToListAsync(cancellationToken);
+        return new TravellerOrderMatches([.. ids.Take(limit)], ids.Count > limit);
+    }
+
+    public async Task<IReadOnlySet<Guid>> FindOrderIdsWithSurnameAsync(string surname, IReadOnlyCollection<Guid> orderIds, CancellationToken cancellationToken) =>
+        orderIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await db.Set<OrderTravellerSet>().AsNoTracking()
+                .Where(s => orderIds.Contains(s.OrderId) && s.Travellers.Any(t => t.Surname == surname))
+                .Select(s => s.OrderId)
+                .ToListAsync(cancellationToken)).ToHashSet();
 }

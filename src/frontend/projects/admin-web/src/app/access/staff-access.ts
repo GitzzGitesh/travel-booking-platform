@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   Api,
   decideRoleChange,
@@ -45,7 +46,7 @@ const roleChangeProblems: Record<string, string> = {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, ReasonForm],
+  imports: [DatePipe, ReasonForm, RouterLink],
   selector: 'adm-staff-access',
   templateUrl: './staff-access.html',
   styles: `

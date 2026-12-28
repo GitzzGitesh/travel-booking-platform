@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { OrderQueue } from './order-queue';
 
 const order = {
@@ -200,5 +201,26 @@ describe('OrderQueue', () => {
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent,
     ).toContain('could not be loaded');
+  });
+  // BO-1: a dashboard tile opens its own queue.
+  it('opens the queue named in the URL', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'orders', component: OrderQueue }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/orders?queue=BookedAfterRelease', OrderQueue);
+    http
+      .expectOne((r) => r.params.get('itemStatus') === 'BookedAfterRelease')
+      .flush({ orders: [], nextCursor: null });
+    await settle(harness.fixture);
+    expect(harness.routeNativeElement?.querySelector('caption')?.textContent).toContain(
+      'Booked after release',
+    );
   });
 });

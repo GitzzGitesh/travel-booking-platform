@@ -123,6 +123,8 @@ internal static class StaffSessions
                 options.MapInboundClaims = false;
                 options.Scope.Clear();
                 options.Scope.Add("openid");
+                options.Scope.Add("profile"); // BO-1: the name and email for the staff directory (PII, never logged)
+                options.Scope.Add("email");
                 options.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
                 // The authorization response comes back by a top-level GET (query mode), so Lax suffices; never None.
                 options.CorrelationCookie.SameSite = SameSiteMode.Lax;
@@ -173,7 +175,7 @@ internal static class StaffSessions
             reason = "no-mfa";
         }
         else if (principal.FindFirst("iss")?.Value is not { } issuer || principal.FindFirst("oid")?.Value is not { } objectId
-            || await AccessModule.MapStaffAsync(context.HttpContext, issuer, objectId) is null)
+            || await AccessModule.MapStaffAsync(context.HttpContext, issuer, objectId, AccessModule.ProfileOf(principal)) is null)
         {
             reason = "not-a-staff-account";
         }

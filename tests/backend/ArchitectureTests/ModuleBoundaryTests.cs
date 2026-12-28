@@ -119,6 +119,23 @@ public sealed class ModuleBoundaryTests
             .Because("travellers' personal data leaves the Customers module only for the supplier booking")
             .Check(_architecture);
 
+    // BO-1: staff search by traveller surname (our order ids only) is the Orders operations search's, which enforces
+    // customers.read.
+    [Fact]
+    public void Only_orders_searches_orders_by_traveller_surname() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Customers)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Customers.Contracts.ITravellerOrderLookup"))
+            .Because("a search by personal data is staff-only and checked for customers.read by its one caller")
+            .Check(_architecture);
+
+    // BO-1: staff names (PII) reach only staff-facing read models: the operations order timeline, for now.
+    [Fact]
+    public void Only_orders_reads_staff_names() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Access)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Access.Contracts.IStaffDirectory"))
+            .Because("staff names are PII, shown to staff only, never stored, logged or put in an event")
+            .Check(_architecture);
+
     // The booker's email leaves Customers only for customer notices, read at sending time (ADR 0024).
     [Fact]
     public void Only_notifications_reads_order_contacts() =>

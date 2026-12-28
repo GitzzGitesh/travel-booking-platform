@@ -2,11 +2,12 @@ import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DEVELOPMENT_BUILD, StaffSession, developmentSecondStaffAccount } from '../staff-session';
+import { Dashboard } from './dashboard';
 
 /** Sign-in (signed out) or the operations start page (signed in). */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [Dashboard, RouterLink],
   selector: 'adm-home',
   template: `
     <h1>Travel booking operations</h1>
@@ -35,11 +36,19 @@ import { DEVELOPMENT_BUILD, StaffSession, developmentSecondStaffAccount } from '
         </p>
       }
       @case ('signed-in') {
+        <adm-dashboard />
         @if (session.can('orders.read')) {
           <p>
             <a routerLink="/orders">Booking queues</a>: bookings in manual review, awaiting supplier
             confirmation, or in progress.
           </p>
+          <p>
+            <a routerLink="/orders/search">Find orders</a>: by booking reference, ticket number,
+            created date, status or product.
+          </p>
+        }
+        @if (session.can('access.staff.read')) {
+          <p><a routerLink="/staff">Staff directory</a>: names, emails and Amadeus signs.</p>
         }
         @if (session.can('pricing.read')) {
           <p>

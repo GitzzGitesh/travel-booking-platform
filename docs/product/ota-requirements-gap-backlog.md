@@ -164,8 +164,8 @@ Each table below has two parts, matched by ID:
 | ADM-05 | Refund cases with maker-checker | `Orders/Domain/RefundCase.cs` (SelfApproval); `CheckoutBookingTests.Parallel_approvals_refund_once...` | Verified |
 | ADM-06 | Cancellation request queue | `aw/cancellations/cancellation-requests.ts`; backend cancellation-request tests in `Api.IntegrationTests` (no admin unit spec, no E2E) | Insufficiently verified |
 | ADM-07 | Legal hold and release with maker-checker | ADR 0026; `aw/legal/*` | Verified |
-| ADM-08 | Dashboard and KPIs | `aw/home/home.ts` is a link page | Not implemented |
-| ADM-09 | Order filters and customer search | Status queues + reference/id search only | Partial |
+| ADM-08 | Dashboard and KPIs | BO-1 backend: `GET /api/admin/v1/orders/queue-counts` (queue sizes; a count only with the permission of its list); `AdminOrderEndpointTests.Queue_counts_match_the_queues...`; admin-web start page: one tile per queue the account may list, linking to it (`home/dashboard.ts`, `dashboard.spec.ts`, E2E `operations.spec.ts`); no KPIs or money figures yet (BO-19) | Partial |
+| ADM-09 | Order filters and customer search | BO-1 backend: `/orders/search` by reference/id, ticket number, traveller surname (`customers.read`), created date (UTC, ≤ 92 days), item status, product; `AdminOrderEndpointTests` search tests; admin-web `/orders/search` (criteria in the URL, surname field only with `customers.read`; `order-search.spec.ts`, E2E `operations.spec.ts`); no customer email lookup (BO-2), no channel (BO-13) | Partial |
 | ADM-10 | Payments list and settlement view | Per-attempt detail only | Partial |
 | ADM-11 | Global audit view and export | `AuditEntries` per schema (`BuildingBlocks/Audit/AuditLog.cs`); no screen | Partial |
 | ADM-12 | Reports and CSV exports | none | Not implemented |
