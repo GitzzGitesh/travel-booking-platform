@@ -115,6 +115,69 @@
         }
       }
     },
+    "/api/v1/flights/airports": {
+      "get": {
+        "tags": [
+          "Flights"
+        ],
+        "operationId": "SearchAirports",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 50,
+              "minLength": 2,
+              "pattern": "^[\\p{L}\\p{M} '’.\\-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirportLookupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/flights/selected-offers": {
       "post": {
         "tags": [
@@ -1786,6 +1849,35 @@
           }
         }
       },
+      "AirlineResponse": {
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AirportLookupResponse": {
+        "required": [
+          "airports"
+        ],
+        "type": "object",
+        "properties": {
+          "airports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirportResponse"
+            }
+          }
+        }
+      },
       "AirportResponse": {
         "required": [
           "code",
@@ -2498,7 +2590,8 @@
         "required": [
           "searchId",
           "offers",
-          "airports"
+          "airports",
+          "airlines"
         ],
         "type": "object",
         "properties": {
@@ -2516,6 +2609,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AirportResponse"
+            }
+          },
+          "airlines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AirlineResponse"
             }
           }
         }
@@ -2584,7 +2683,8 @@
       },
       "FlightSliceResponse": {
         "required": [
-          "segments"
+          "segments",
+          "durationMinutes"
         ],
         "type": "object",
         "properties": {
@@ -2593,6 +2693,13 @@
             "items": {
               "$ref": "#/components/schemas/FlightSegmentResponse"
             }
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

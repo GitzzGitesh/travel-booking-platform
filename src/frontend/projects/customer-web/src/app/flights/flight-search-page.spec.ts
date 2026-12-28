@@ -6,6 +6,36 @@ import type { FlightOfferResponse, FlightSegmentResponse } from '@travel-booking
 import { installDialogShim } from '../ui/dialog.testing';
 import { FlightSearchPage } from './flight-search-page';
 import { addDays } from '../ui/calendar';
+import { of } from 'rxjs';
+import type { AirportResponse } from '@travel-booking/api-client';
+import { AirportLookup } from './search/airport-lookup';
+
+/** Our airport lookup, answered from a small list (the combobox has its own tests against HTTP). */
+class FakeAirportLookup {
+  readonly airports: AirportResponse[] = [
+    {
+      code: 'TUN',
+      name: 'Tunis-Carthage International Airport',
+      cityName: 'Tunis',
+      countryCode: 'TN',
+      timeZone: 'Africa/Tunis',
+    },
+    {
+      code: 'CDG',
+      name: 'Paris Charles de Gaulle Airport',
+      cityName: 'Paris',
+      countryCode: 'FR',
+      timeZone: 'Europe/Paris',
+    },
+  ];
+  search(query: string) {
+    const q = query.toUpperCase();
+    return of(this.airports.filter((a) => a.code === q || a.cityName.toUpperCase().startsWith(q)));
+  }
+  known(): undefined {
+    return undefined;
+  }
+}
 
 const url = '/api/v1/flights/searches';
 const selectUrl = '/api/v1/flights/selected-offers';
@@ -40,7 +70,7 @@ function offer(flightNumber: string, amount: string): FlightOfferResponse {
       change: 'NotStated',
       ticketingDeadline: null,
     },
-    slices: [{ segments: [segment(flightNumber)] }],
+    slices: [{ segments: [segment(flightNumber)], durationMinutes: null }],
   };
 }
 
@@ -61,6 +91,7 @@ function connectingOffer(): FlightOfferResponse {
     },
     slices: [
       {
+        durationMinutes: null,
         segments: [
           segment('YY1', {
             marketingCarrier: 'YY',
@@ -101,7 +132,12 @@ describe('FlightSearchPage', () => {
     installDialogShim();
     await TestBed.configureTestingModule({
       imports: [FlightSearchPage],
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AirportLookup, useClass: FakeAirportLookup },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(FlightSearchPage);
     http = TestBed.inject(HttpTestingController);
@@ -181,7 +217,9 @@ describe('FlightSearchPage', () => {
       http.expectNone(url);
       expect($('#origin').getAttribute('aria-invalid')).toBe('true');
       expect($('#origin').getAttribute('aria-describedby')).toContain('origin-error');
-      expect(text()).toContain('From: enter a three-letter airport code.');
+      expect(text()).toContain(
+        'From: choose an airport from the list or enter a three-letter code.',
+      );
       expect(text()).toContain('Choose a departure date.');
       expect($('#departureDate').getAttribute('aria-describedby')).toBe('departureDate-error');
       expect(document.activeElement).toBe($('#origin'));
@@ -264,6 +302,34 @@ describe('FlightSearchPage', () => {
       expect($<HTMLInputElement>('#origin').value).toBe('TUN');
       expect($<HTMLInputElement>('#destination').value).toBe('CDG');
       expect(document.activeElement?.id).toBe('departureDate');
+    });
+
+    it('names the airports of a prefilled route on the hint lines, and swaps them with the codes', async () => {
+      expect($('#origin-hint').textContent).toContain('City, airport or 3-letter code');
+      await TestBed.inject(Router).navigate([], { queryParams: { from: 'TUN', to: 'CDG' } });
+      await fixture.whenStable();
+
+      expect($('#origin-hint').textContent).toContain('Tunis-Carthage International Airport');
+      expect($('#destination-hint').textContent).toContain('Paris Charles de Gaulle Airport');
+      expect($('#origin').getAttribute('role')).toBe('combobox');
+      expect($('#origin').hasAttribute('maxlength')).toBe(false);
+
+      await click(button('Swap From and To'));
+      expect($<HTMLInputElement>('#origin').value).toBe('CDG');
+      expect($('#origin-hint').textContent).toContain('Paris Charles de Gaulle Airport');
+      expect($('#destination-hint').textContent).toContain('Tunis-Carthage International Airport');
+    });
+
+    it('explains free text that is not a code or a chosen airport', async () => {
+      fill('origin', 'Tunis');
+      fill('destination', 'CDG');
+      await submit();
+
+      http.expectNone(url);
+      expect($('#origin').getAttribute('aria-invalid')).toBe('true');
+      expect(text()).toContain(
+        'From: choose an airport from the list or enter a three-letter code.',
+      );
     });
 
     it('fills in a route linked from elsewhere (?from=&to=), and ignores anything but airport codes', async () => {

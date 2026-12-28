@@ -51,25 +51,22 @@
             class="tile airport"
             [class.invalid]="showError('origin')"
             [class.chosen]="form.controls.origin.valid"
+            [class.open]="originBox.expanded()"
             [appPop]="form.controls.origin.valid ? form.controls.origin.value : null"
+            [appPopHold]="originBox.editing()"
           >
             <label class="field-label" for="origin">From</label>
-            <input
-              #originInput
-              id="origin"
-              class="code-input"
+            <app-airport-combobox
+              #originBox="airportCombobox"
+              inputId="origin"
+              label="From"
               formControlName="origin"
-              placeholder="Add airport"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              maxlength="3"
-              [attr.aria-invalid]="showError('origin')"
-              [attr.aria-describedby]="
-                showError('origin') ? 'origin-hint origin-error' : 'origin-hint'
-              "
+              [invalid]="showError('origin')"
+              [describedBy]="showError('origin') ? 'origin-hint origin-error' : 'origin-hint'"
             />
-            <span class="sub" id="origin-hint">3-letter airport code, e.g. TUN</span>
+            <span class="sub" id="origin-hint" [class.named]="!!originBox.airport()">{{
+              originBox.airport()?.name ?? airportHint
+            }}</span>
           </div>
 
           <button
@@ -88,35 +85,40 @@
             class="tile airport"
             [class.invalid]="showError('destination') || showGroupError('sameAirport')"
             [class.chosen]="form.controls.destination.valid"
+            [class.open]="destinationBox.expanded()"
             [appPop]="form.controls.destination.valid ? form.controls.destination.value : null"
+            [appPopHold]="destinationBox.editing()"
           >
             <label class="field-label" for="destination">To</label>
-            <input
-              id="destination"
-              class="code-input"
+            <app-airport-combobox
+              #destinationBox="airportCombobox"
+              inputId="destination"
+              label="To"
+              align="end"
               formControlName="destination"
-              placeholder="Add airport"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              maxlength="3"
-              [attr.aria-invalid]="showError('destination') || showGroupError('sameAirport')"
-              [attr.aria-describedby]="
+              [invalid]="showError('destination') || showGroupError('sameAirport')"
+              [describedBy]="
                 showError('destination') || showGroupError('sameAirport')
                   ? 'destination-hint destination-error'
                   : 'destination-hint'
               "
             />
-            <span class="sub" id="destination-hint">3-letter airport code, e.g. CDG</span>
+            <span class="sub" id="destination-hint" [class.named]="!!destinationBox.airport()">{{
+              destinationBox.airport()?.name ?? airportHint
+            }}</span>
           </div>
         </div>
 
         <div class="errors">
           @if (showError('origin')) {
-            <p class="field-error" id="origin-error">From: enter a three-letter airport code.</p>
+            <p class="field-error" id="origin-error">
+              From: choose an airport from the list or enter a three-letter code.
+            </p>
           }
           @if (showError('destination')) {
-            <p class="field-error" id="destination-error">To: enter a three-letter airport code.</p>
+            <p class="field-error" id="destination-error">
+              To: choose an airport from the list or enter a three-letter code.
+            </p>
           } @else if (showGroupError('sameAirport')) {
             <p class="field-error" id="destination-error">
               Choose a destination different from the origin.
@@ -308,6 +310,7 @@
             <app-flight-results
               [offers]="current.offers"
               [roundTrip]="current.roundTrip"
+              [airlines]="current.airlines"
               [selectedOfferId]="selectedOfferId()"
               [savingOfferId]="savingOfferId()"
               (select)="selectOffer($event)"

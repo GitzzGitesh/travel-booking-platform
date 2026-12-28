@@ -49,3 +49,32 @@ legend {
   flex: 1;
   font-size: var(--text-sm);
 }
+
+/* The maximum price and journey time: native sliders, labelled, with their value as text beside the label. */
+.range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-3) 0;
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.range-label {
+  font-size: var(--text-subhead);
+  font-weight: 600;
+}
+
+.range-value {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.range input {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  inline-size: 100%;
+  min-block-size: var(--tap);
+  margin: 0;
+  accent-color: var(--color-accent-text);
+}

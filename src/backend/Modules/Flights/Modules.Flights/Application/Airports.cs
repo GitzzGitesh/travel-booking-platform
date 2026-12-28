@@ -71,6 +71,36 @@ internal interface IAirportDirectory
     Airport? Find(AirportCode code);
 
     /// <summary>
+    /// Airports matching what a customer typed (CUS-03): the code, the city or the airport name, case- and
+    /// accent-insensitive, best match first, the airports of one city together. Text that matches nothing is an empty list.
+    /// </summary>
+    IReadOnlyList<Airport> Search(string query, int limit);
+
+    /// <summary>
+    /// A slice's journey time, connections included: for a nonstop its flying time (<see cref="DurationOf"/>), otherwise
+    /// from the first departure to the last arrival in their airports' zones. Null when a zone is unknown, a local time
+    /// does not exist there, or the times do not add up.
+    /// </summary>
+    TimeSpan? JourneyDurationOf(FlightSlice slice)
+    {
+        switch (slice.Segments.Count)
+        {
+            case 0:
+                return null;
+            case 1:
+                return DurationOf(slice.Segments[0]);
+        }
+
+        var first = slice.Segments[0];
+        var last = slice.Segments[^1];
+        return Find(first.Origin)?.ToInstant(first.DepartureLocal) is { } departs
+            && Find(last.Destination)?.ToInstant(last.ArrivalLocal) is { } arrives
+            && arrives > departs
+                ? arrives - departs
+                : null;
+    }
+
+    /// <summary>
     /// The flying time of a leg: as the supplier states it, otherwise from both airports' time zones. Null when neither
     /// is available.
     /// </summary>

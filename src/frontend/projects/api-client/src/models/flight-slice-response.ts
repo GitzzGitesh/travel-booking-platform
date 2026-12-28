@@ -3,5 +3,6 @@
 
 import { FlightSegmentResponse } from '../models/flight-segment-response';
 export interface FlightSliceResponse {
+  durationMinutes: (number | null);
   segments: Array<FlightSegmentResponse>;
 }

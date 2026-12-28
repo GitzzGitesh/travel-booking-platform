@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace TravelBooking.Api.IntegrationTests;
 
@@ -86,6 +88,49 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
         var segment = body["offers"]!.AsArray()[0]!["slices"]!.AsArray()[0]!["segments"]!.AsArray()[0]!;
         segment["durationMinutes"]!.GetValue<int>().ShouldBe(135); // stated by the supplier
         segment["destinationTimeZone"].ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Search_returns_airline_names_for_known_carriers_only()
+    {
+        // The mock's carriers (ZZ marketing and validating, ZY operating) are synthetic: not in the real dataset.
+        using var client = _api.CreateClient();
+        using var withNames = _api.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+            services.AddSingleton<TravelBooking.Modules.Flights.Application.IAirlineDirectory>(new OneAirline("ZZ", "Zulu Air"))));
+        using var namedClient = withNames.CreateClient();
+        var search = new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays };
+
+        using var unnamed = await client.PostAsJsonAsync(_url, search, TestContext.Current.CancellationToken);
+        using var named = await namedClient.PostAsJsonAsync(_url, search, TestContext.Current.CancellationToken);
+
+        (await ReadJson(unnamed))["airlines"]!.AsArray().ShouldBeEmpty();
+        var airlines = (await ReadJson(named))["airlines"]!.AsArray();
+        var zulu = airlines.ShouldHaveSingleItem()!;
+        (zulu["code"]!.GetValue<string>(), zulu["name"]!.GetValue<string>()).ShouldBe(("ZZ", "Zulu Air"));
+    }
+
+    [Fact]
+    public async Task Slice_duration_is_returned()
+    {
+        using var client = _api.CreateClient();
+
+        using var known = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
+        using var unknownZone = await client.PostAsJsonAsync(_url, new { origin = "ZPA", destination = "ZPC", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
+
+        foreach (var offer in (await ReadJson(known))["offers"]!.AsArray())
+        {
+            var slice = offer!["slices"]!.AsArray().ShouldHaveSingleItem()!;
+            // A nonstop's journey time is its flying time, as stated by the supplier.
+            slice["durationMinutes"]!.GetValue<int>().ShouldBe(slice["segments"]!.AsArray()[0]!["durationMinutes"]!.GetValue<int>());
+        }
+
+        // Stated by the supplier, so known even where the zones are not.
+        (await ReadJson(unknownZone))["offers"]!.AsArray()[0]!["slices"]!.AsArray()[0]!["durationMinutes"]!.GetValue<int>().ShouldBe(135);
+    }
+
+    private sealed class OneAirline(string code, string name) : TravelBooking.Modules.Flights.Application.IAirlineDirectory
+    {
+        public TravelBooking.Modules.Flights.Application.Airline? Find(string carrierCode) => carrierCode == code ? new(code, name) : null;
     }
 
     private static decimal Amount(System.Text.Json.Nodes.JsonNode money) =>

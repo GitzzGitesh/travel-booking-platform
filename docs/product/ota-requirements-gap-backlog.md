@@ -87,8 +87,8 @@ Each table below has two parts, matched by ID:
 |---|---|---|---|---|
 | CUS-01 | Flight search, one-way and return | Validated search, cabin, 1–9 passengers | `cw/flights/flight-search-page.ts`; E2E `tests/e2e/specs/customer-web/flight-search.spec.ts` | Verified (mock) |
 | CUS-02 | Multi-city | Up to 6 legs | Disabled "Soon" (`flight-search-page.html:36`) | Not implemented |
-| CUS-03 | Airport and city autocomplete | Type a city or airport name, in FR/AR | Raw IATA code entry | Not implemented |
-| CUS-04 | Results: sort and filters | Price, duration, stops, time, airline name, refundable, baggage | Sort ×3; filters for stops, time, carrier codes (`cw/flights/flight-filtering.ts`) | Partial |
+| CUS-03 | Airport and city autocomplete | Type a city or airport name, in FR/AR | Batch 6 (F-90): `GET /api/v1/flights/airports` (anonymous, Anonymous rate limit, `Cache-Control: public, max-age=3600`) over our own airports dataset (121 airports, every Tunisian commercial airport; city, airport-name and code search, diacritics folded); customer-web From and To are an ARIA 1.2 combobox (`cw/flights/search/airport-combobox.ts`): typing "Tunis" and choosing sets TUN, a typed three-letter code still searches when the lookup is down or rate-limited. English names only. Deferred: FR/AR names and aliases (L10N), a city as "any airport" (metro codes, depends on the supplier, Q6), search by country name, a licensed dataset (replace behind `IAirportDirectory`), hotel destination autocomplete | Done (English) |
+| CUS-04 | Results: sort and filters | Price, duration, stops, time, airline name, refundable, baggage | Sort ×3; filters for stops, time, airline (by name from our 50-airline dataset, the code when unknown), maximum price (one currency only), maximum journey time (only when every leg's time is known; `durationMinutes` per slice), checked bag and refundable (only when the fare states them) (`cw/flights/flight-filtering.ts`, batch 6). Deferred: airline names on the booking, itinerary and email pages; airline logos | Done |
 | CUS-05 | Fare details: baggage, rules | Bags, cabin bag, refund and change rules, fare family | Short summary (`flight-format.ts`); full rules absent | Partial |
 | CUS-06 | Price breakdown | Base, taxes, fees per passenger type, agency fee | customer-web renders the server breakdown (per passenger type fare and taxes, service fee, total) at selection and at payment, and the price-changed panels show the fee change; results say "incl. service fee"; orders return `priceBreakdown` (fare, fee, total), never the markup or net price (ADR 0038) | Implemented |
 | CUS-07 | Price change, expiry, sold out | Explicit acceptance; never charge more silently | F-01/02/03; unit and E2E tests | Verified |
@@ -121,8 +121,8 @@ Each table below has two parts, matched by ID:
 |---|---|---|---|---|---|
 | CUS-01 | Run against the real supplier | P0 | in FLT | Same journeys against the sandbox | M3 |
 | CUS-02 | Multi-city form and API | P2 | 4/6/10 | Multi-city searchable and bookable | Post |
-| CUS-03 | Airport and city lookup API + autocomplete | P0 | 7/12/18 | Selecting "Tunis" sets TUN; keyboard accessible | M4 |
-| CUS-04 | Airline names, duration and price filters | P1 | 3/5/8 | Filters match the benchmark list | Prod |
+| CUS-03 | Airport and city lookup API + autocomplete | P0 | 7/12/18 | Selecting "Tunis" sets TUN; keyboard accessible. Done in batch 6 (English); FR/AR names with L10N. Data source: our curated list until the Amadeus Enterprise location API replaces it behind `IAirportDirectory` (decided 2026-12-28) | M4 |
+| CUS-04 | Airline names, duration and price filters | P1 | 3/5/8 | Filters match the benchmark list. Done in batch 6 | Prod |
 | CUS-05 | Detailed fare rules (supplier-dependent) | P1 | 2/4/6 | Rules visible before payment | Prod |
 | CUS-06 | Render the breakdown + fee line | P0 | 2/3/5 | Breakdown on selection and payment matches the server | M1 |
 | CUS-07 | — | — | — | Re-verify with the real supplier | M3 |

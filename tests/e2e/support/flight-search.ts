@@ -6,7 +6,13 @@ import { expect, type Page } from '@playwright/test';
  */
 export async function fillSearch(
   page: Page,
-  options: { roundTrip?: boolean; cabin?: string; destination?: string } = {},
+  options: {
+    roundTrip?: boolean;
+    cabin?: string;
+    destination?: string;
+    /** False when the test has already filled From and To itself (the airport combobox journeys). */
+    airports?: boolean;
+  } = {},
 ): Promise<void> {
   // The page is server-rendered: typing before Angular hydrates it is lost when hydration resets the form. Hydration
   // removes the server's `ngh` markers, so wait until none is left.
@@ -14,8 +20,11 @@ export async function fillSearch(
   if (options.roundTrip) {
     await page.getByLabel('Round trip').check();
   }
-  await page.getByLabel('From', { exact: true }).fill('lhr');
-  await page.getByLabel('To', { exact: true }).fill(options.destination ?? 'jfk');
+  if (options.airports !== false) {
+    // Typed codes, as a customer may type them: the airport suggestions never have to be used (F-90).
+    await page.getByLabel('From', { exact: true }).fill('lhr');
+    await page.getByLabel('To', { exact: true }).fill(options.destination ?? 'jfk');
+  }
 
   await page.getByRole('button', { name: /^Departure/ }).click();
   const calendar = page.getByRole('dialog', {

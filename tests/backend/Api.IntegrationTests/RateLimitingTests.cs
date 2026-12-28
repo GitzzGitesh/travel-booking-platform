@@ -28,6 +28,7 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
     private static readonly Dictionary<string, string> _routePolicies = new()
     {
         ["/api/v1/flights/searches"] = RateLimitPolicies.SupplierCalls,
+        ["/api/v1/flights/airports"] = RateLimitPolicies.Anonymous, // public reference data, no supplier call
         ["/api/v1/flights/selected-offers"] = RateLimitPolicies.Anonymous,
         ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/revalidations"] = RateLimitPolicies.SupplierCalls,
         ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/price-acceptances"] = RateLimitPolicies.Anonymous,
@@ -214,6 +215,33 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
         var options = host.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
 
         options.ForwardedHeaders.ShouldBe(Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.None);
+    }
+
+    // F-90: the airport lookup has the /api/v1 group's per-client limit. Over it, the customer-web combobox shows that
+    // suggestions are unavailable and manual three-letter entry still searches (the search has its own budget).
+    [Fact]
+    public async Task F90_lookup_over_the_anonymous_limit_is_429()
+    {
+        using var host = Host(supplierLimit: 5, anonymousLimit: 2);
+        using var client = host.CreateClient();
+
+        (await Lookup(client, "203.0.113.10")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Lookup(client, "203.0.113.10")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var limited = await Lookup(client, "203.0.113.10");
+        using var search = await Search(client, "203.0.113.10");
+
+        limited.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        limited.Content.Headers.ContentType?.MediaType.ShouldBe("application/problem+json");
+        (await limited.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken))!.Type.ShouldBe("rate-limited");
+        limited.Headers.CacheControl?.Public.ShouldNotBe(true); // a 429 is never cached as the lookup's answer
+        search.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private static async Task<HttpResponseMessage> Lookup(HttpClient client, string clientAddress)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/flights/airports?query=Tunis");
+        request.Headers.Add(_testClientHeader, clientAddress);
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private WebApplicationFactory<Program> Host(int supplierLimit = 100, int anonymousLimit = 100, Dictionary<string, string?>? settings = null) =>

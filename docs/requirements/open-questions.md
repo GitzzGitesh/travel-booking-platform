@@ -40,6 +40,8 @@ Business and requirement decisions that engineering cannot make alone. Add quest
 
 **Not decided yet**, and not production-ready: the Amadeus product (Self-Service or Enterprise), credentials, the commercial agreement and ticketing party, and the supplier confirmations listed as R1–R13 in ADR 0019. No live Amadeus call has been made.
 
+**Update (2026-12-28, product owner):** Amadeus is confirmed. The company already has an Amadeus agency account, used today for offline manual bookings, and **holds its own IATA accreditation**, so it is the ticketing party (BSP settlement, no consolidator). Amadeus closed its Self-Service APIs on 17 July 2026, so the integration uses **Amadeus Enterprise**, and the Enterprise API contract, credentials and sandbox still have to be obtained through that existing Amadeus relationship. Sabre, Travelport and Duffel adapters are **paused**: they are kept and still build, but get no further work until a second supplier is needed.
+
 ### Q8. Customer accounts (answered 2026-09-26)
 **Answer:** **a customer must be signed in before proceeding to booking.** There is no guest checkout, so booking retrieval by reference, email and one-time code is not needed. Every order belongs to an authenticated customer. **Not decided:** the identity provider's tenant and configuration (ADR 0008 stays Proposed), whether search and offer selection need sign-in (today they are anonymous), and data retention (Q9).
 

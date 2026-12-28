@@ -30,15 +30,18 @@ public sealed class PlatformTelemetryTests(WebApplicationFactory<Program> factor
     }
 
     // Pins the redaction this ADR relies on: a query value never reaches a span (a package bump or a switch could change it).
-    [Fact]
-    public async Task Query_values_never_reach_an_exported_span()
+    // The airport lookup (CUS-03) carries what a customer typed in its query string.
+    [Theory]
+    [InlineData("/openapi/v1.json?lastName=Lovelace-secret")]
+    [InlineData("/api/v1/flights/airports?query=Lovelace-secret")]
+    public async Task Query_values_never_reach_an_exported_span(string url)
     {
         var spans = new List<Activity>();
         using var configured = factory.WithWebHostBuilder(host => host.ConfigureServices(services =>
             services.AddOpenTelemetry().WithTracing(tracing => tracing.AddInMemoryExporter(spans))));
         using var client = configured.CreateClient();
 
-        (await client.GetAsync("/openapi/v1.json?lastName=Lovelace-secret", TestContext.Current.CancellationToken)).Dispose();
+        (await client.GetAsync(url, TestContext.Current.CancellationToken)).Dispose();
 
         // The server span ends as the pipeline completes, which can be just after the client has the response.
         var tracer = configured.Services.GetRequiredService<TracerProvider>();

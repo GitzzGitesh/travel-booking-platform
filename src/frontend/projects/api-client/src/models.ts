@@ -3,6 +3,8 @@
 
 export type { AcceptFlightOfferPriceRequest } from './models/accept-flight-offer-price-request';
 export type { AcceptHotelPriceRequest } from './models/accept-hotel-price-request';
+export type { AirlineResponse } from './models/airline-response';
+export type { AirportLookupResponse } from './models/airport-lookup-response';
 export type { AirportResponse } from './models/airport-response';
 export type { BaggageAllowanceResponse } from './models/baggage-allowance-response';
 export type { BoardBasis } from './models/board-basis';

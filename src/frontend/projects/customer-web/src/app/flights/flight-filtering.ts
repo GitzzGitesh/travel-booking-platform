@@ -1,4 +1,5 @@
 import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/api-client';
+import { airlineName, formatDuration, formatMoney } from './flight-format';
 
 /**
  * Client-side filters and sorting over the offers ALREADY returned by one search. Every facet is derived from
@@ -7,11 +8,18 @@ import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/a
 export type SortOrder = 'price' | 'departure' | 'arrival';
 export type Stops = 0 | 1 | 2;
 export type TimeOfDay = 'early' | 'morning' | 'afternoon' | 'evening';
+/** What a fare states it includes: a checked bag, or a refund (free or with a fee). Never assumed when not stated. */
+export type FareFeature = 'checkedBag' | 'refundable';
 
 export interface OfferFilters {
   readonly stops: readonly Stops[];
   readonly times: readonly TimeOfDay[];
   readonly carriers: readonly string[];
+  readonly fare: readonly FareFeature[];
+  /** The highest total to show, one of the price facet's steps (an API amount string); null for any price. */
+  readonly maxPrice: string | null;
+  /** The longest journey to show, in minutes, one of the journey facet's steps; null for any length. */
+  readonly maxJourneyMinutes: number | null;
 }
 
 export interface Facet<T> {
@@ -24,9 +32,29 @@ export interface Facets {
   readonly stops: readonly Facet<Stops>[];
   readonly times: readonly Facet<TimeOfDay>[];
   readonly carriers: readonly Facet<string>[];
+  readonly fare: readonly Facet<FareFeature>[];
+  /**
+   * The offers' distinct totals, lowest first: only when every offer is in one currency and there are two or more
+   * totals to choose between. Amounts stay strings, compared exactly (compareDecimal), never as floats.
+   */
+  readonly price: { readonly currency: string; readonly steps: readonly string[] } | null;
+  /** The offers' distinct journey times (an offer's longest leg), shortest first: only when every leg's time is known. */
+  readonly journey: { readonly steps: readonly number[] } | null;
 }
 
-export const noFilters: OfferFilters = { stops: [], times: [], carriers: [] };
+export const noFilters: OfferFilters = {
+  stops: [],
+  times: [],
+  carriers: [],
+  fare: [],
+  maxPrice: null,
+  maxJourneyMinutes: null,
+};
+
+const fareLabels: Record<FareFeature, string> = {
+  checkedBag: 'Checked bag included',
+  refundable: 'Refundable (fees may apply)',
+};
 
 export const sortOrders: readonly { value: SortOrder; label: string }[] = [
   { value: 'price', label: 'Cheapest' },
@@ -64,6 +92,39 @@ export function carriersOf(offer: FlightOfferResponse): string[] {
   ];
 }
 
+/** The fare features an offer STATES: NotStated, or no baggage information, never matches. */
+function fareOf(offer: FlightOfferResponse): FareFeature[] {
+  const features: FareFeature[] = [];
+  if ((offer.fare.baggage?.checkedBags ?? 0) >= 1) features.push('checkedBag');
+  if (offer.fare.refund === 'Free' || offer.fare.refund === 'AllowedWithFee') {
+    features.push('refundable');
+  }
+  return features;
+}
+
+/** The offer's longest leg, in minutes; null when any leg's journey time is unknown. */
+function journeyOf(offer: FlightOfferResponse): number | null {
+  const minutes = offer.slices.map((slice) => slice.durationMinutes);
+  return minutes.some((m) => m == null) ? null : Math.max(...(minutes as number[]));
+}
+
+function priceFacet(offers: readonly FlightOfferResponse[]): Facets['price'] {
+  const currencies = new Set(offers.map((o) => o.totalPrice.currency));
+  if (currencies.size !== 1) return null;
+  const steps: string[] = [];
+  for (const amount of offers.map((o) => o.totalPrice.amount).sort(compareDecimal)) {
+    if (!steps.length || compareDecimal(steps[steps.length - 1], amount) !== 0) steps.push(amount);
+  }
+  return steps.length >= 2 ? { currency: [...currencies][0], steps } : null;
+}
+
+function journeyFacet(offers: readonly FlightOfferResponse[]): Facets['journey'] {
+  const minutes = offers.map(journeyOf);
+  if (!offers.length || minutes.some((m) => m === null)) return null;
+  const steps = [...new Set(minutes as number[])].sort((a, b) => a - b);
+  return steps.length >= 2 ? { steps } : null;
+}
+
 function facet<T extends string | number>(
   values: T[],
   label: (value: T) => string,
@@ -78,7 +139,18 @@ function facet<T extends string | number>(
 
 const timeOrder: TimeOfDay[] = ['early', 'morning', 'afternoon', 'evening'];
 
-export function facetsOf(offers: readonly FlightOfferResponse[]): Facets {
+/** "Tunisair (TU)", or the code alone when our airline list does not know it. */
+export function carrierLabel(code: string, names: ReadonlyMap<string, string>): string {
+  const name = airlineName(code, names);
+  return name === code ? code : `${name} (${code})`;
+}
+
+const fareOrder: FareFeature[] = ['checkedBag', 'refundable'];
+
+export function facetsOf(
+  offers: readonly FlightOfferResponse[],
+  airlineNames: ReadonlyMap<string, string> = new Map(),
+): Facets {
   return {
     stops: facet(
       offers.map(stopsOf),
@@ -92,9 +164,16 @@ export function facetsOf(offers: readonly FlightOfferResponse[]): Facets {
     ),
     carriers: facet(
       offers.flatMap(carriersOf),
-      (c) => c,
+      (c) => carrierLabel(c, airlineNames),
       (a, b) => a.localeCompare(b),
     ),
+    fare: facet(
+      offers.flatMap(fareOf),
+      (f) => fareLabels[f],
+      (a, b) => fareOrder.indexOf(a) - fareOrder.indexOf(b),
+    ),
+    price: priceFacet(offers),
+    journey: journeyFacet(offers),
   };
 }
 
@@ -106,23 +185,87 @@ export function applyFilters(
     (offer) =>
       (!filters.stops.length || filters.stops.includes(stopsOf(offer))) &&
       (!filters.times.length || filters.times.includes(timeOf(offer))) &&
-      (!filters.carriers.length || carriersOf(offer).some((c) => filters.carriers.includes(c))),
+      (!filters.carriers.length || carriersOf(offer).some((c) => filters.carriers.includes(c))) &&
+      filters.fare.every((feature) => fareOf(offer).includes(feature)) &&
+      (filters.maxPrice === null ||
+        compareDecimal(offer.totalPrice.amount, filters.maxPrice) <= 0) &&
+      (filters.maxJourneyMinutes === null ||
+        (journeyOf(offer) ?? Infinity) <= filters.maxJourneyMinutes),
   );
 }
 
 export function activeFilterCount(filters: OfferFilters): number {
-  return filters.stops.length + filters.times.length + filters.carriers.length;
+  return (
+    filters.stops.length +
+    filters.times.length +
+    filters.carriers.length +
+    filters.fare.length +
+    (filters.maxPrice === null ? 0 : 1) +
+    (filters.maxJourneyMinutes === null ? 0 : 1)
+  );
 }
 
-export function filterLabel(group: keyof OfferFilters, value: string | number): string {
-  switch (group) {
-    case 'stops':
-      return stopLabels[value as Stops];
-    case 'times':
-      return timeLabels[value as TimeOfDay].replace(/ \(.*\)$/, '');
-    default:
-      return `Airline ${value}`;
+export type FilterGroup = keyof OfferFilters;
+
+export interface FilterChip {
+  readonly group: FilterGroup;
+  readonly value: string | number;
+  readonly label: string;
+}
+
+/**
+ * The active filters as removable chips: "Nonstop", "Morning", "Airline Tunisair", "Checked bag included",
+ * "Up to TND 540.000", "Up to 7h 30m".
+ */
+export function filterChips(
+  filters: OfferFilters,
+  facets: Facets,
+  airlineNames: ReadonlyMap<string, string> = new Map(),
+): FilterChip[] {
+  const chips: FilterChip[] = [
+    ...filters.stops.map((value) => ({ group: 'stops' as const, value, label: stopLabels[value] })),
+    ...filters.times.map((value) => ({
+      group: 'times' as const,
+      value,
+      label: timeLabels[value].replace(/ \(.*\)$/, ''),
+    })),
+    ...filters.carriers.map((value) => ({
+      group: 'carriers' as const,
+      value,
+      label: `Airline ${airlineName(value, airlineNames)}`,
+    })),
+    ...filters.fare.map((value) => ({ group: 'fare' as const, value, label: fareLabels[value] })),
+  ];
+  if (filters.maxPrice !== null && facets.price) {
+    chips.push({
+      group: 'maxPrice',
+      value: filters.maxPrice,
+      label: `Up to ${formatMoney({ amount: filters.maxPrice, currency: facets.price.currency })}`,
+    });
   }
+  if (filters.maxJourneyMinutes !== null) {
+    chips.push({
+      group: 'maxJourneyMinutes',
+      value: filters.maxJourneyMinutes,
+      label: `Up to ${formatDuration(filters.maxJourneyMinutes)}`,
+    });
+  }
+  return chips;
+}
+
+/** The filters without one chip's value. */
+export function withoutFilter(
+  filters: OfferFilters,
+  group: FilterGroup,
+  value: string | number,
+): OfferFilters {
+  if (group === 'maxPrice' || group === 'maxJourneyMinutes') {
+    return { ...filters, [group]: null };
+  }
+  return {
+    ...filters,
+    [group]: (filters[group] as readonly (string | number)[]).filter((v) => v !== value),
+  };
 }
 
 /** A stable sort; ties keep the API's order. */

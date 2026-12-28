@@ -171,7 +171,7 @@ public sealed class OfferPricingTests
         request.Breakdown!.Select(p => (p.Count, p.PerPersonFare)).ShouldBe([(2, Xts(120m)), (1, Xts(30m))]);
         pricing.Requests[1].Breakdown.ShouldBeNull(); // no breakdown stated: markup on the total
 
-        var response = FlightSearchResponse.From(result.Value, new Infrastructure.ReferenceData.EmbeddedAirportDirectory());
+        var response = FlightSearchResponse.From(result.Value, new Infrastructure.ReferenceData.EmbeddedAirportDirectory(), new Infrastructure.ReferenceData.EmbeddedAirlineDirectory());
         var first = response.Offers[0];
         (first.TotalPrice, first.ServiceFee).ShouldBe((new MoneyResponse("304", "XTS"), new MoneyResponse("4", "XTS"))); // 270 + 3 x 10 + 4
         response.Offers[1].TotalPrice.ShouldBe(new MoneyResponse("534", "XTS"));

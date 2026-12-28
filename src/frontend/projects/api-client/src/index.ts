@@ -9,6 +9,8 @@ export { Api } from './api';
 
 export type { AcceptFlightOfferPriceRequest } from './models/accept-flight-offer-price-request';
 export type { AcceptHotelPriceRequest } from './models/accept-hotel-price-request';
+export type { AirlineResponse } from './models/airline-response';
+export type { AirportLookupResponse } from './models/airport-lookup-response';
 export type { AirportResponse } from './models/airport-response';
 export type { BaggageAllowanceResponse } from './models/baggage-allowance-response';
 export type { BoardBasis } from './models/board-basis';
@@ -78,6 +80,8 @@ export type { GetPaymentEntry$Params as GetPaymentEntry$Params } from './fn/paym
 export { getPaymentEntry as getPaymentEntry } from './fn/payments/get-payment-entry';
 export type { SearchFlights$Params as SearchFlights$Params } from './fn/flights/search-flights';
 export { searchFlights as searchFlights } from './fn/flights/search-flights';
+export type { SearchAirports$Params as SearchAirports$Params } from './fn/flights/search-airports';
+export { searchAirports as searchAirports } from './fn/flights/search-airports';
 export type { SelectFlightOffer$Params as SelectFlightOffer$Params } from './fn/flights/select-flight-offer';
 export { selectFlightOffer as selectFlightOffer } from './fn/flights/select-flight-offer';
 export type { RevalidateSelectedFlightOffer$Params as RevalidateSelectedFlightOffer$Params } from './fn/flights/revalidate-selected-flight-offer';
