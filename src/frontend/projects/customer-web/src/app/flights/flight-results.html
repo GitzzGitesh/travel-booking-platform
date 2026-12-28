@@ -100,6 +100,10 @@
                     <span class="carrier-code" aria-hidden="true">{{
                       first(slice).marketingCarrier
                     }}</span>
+                    <!-- The badge is decorative; the name (or, unknown, the code) is the text. -->
+                    <span class="carrier-name" [class.visually-hidden]="!carrierKnown(slice)">{{
+                      carrierName(slice)
+                    }}</span>
                     <ul class="meta-list">
                       <li>
                         <span class="visually-hidden">Flight</span>

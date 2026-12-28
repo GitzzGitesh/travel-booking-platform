@@ -193,6 +193,34 @@ public sealed class AirportDirectoryTests
         airports.DurationOf(Segment("LHR", "ZPC", new DateTime(2027, 2, 14, 10, 0, 0), new DateTime(2027, 2, 14, 12, 0, 0))).ShouldBeNull();
     }
 
+    [Fact]
+    public void Journey_duration_is_null_when_a_zone_is_unknown()
+    {
+        IAirportDirectory airports = _airports;
+
+        airports.JourneyDurationOf(new FlightSlice([Segment("LHR", "ZPC", new DateTime(2027, 2, 14, 10, 0, 0), new DateTime(2027, 2, 14, 12, 0, 0))])).ShouldBeNull();
+        airports.JourneyDurationOf(new FlightSlice([Segment("ZPC", "LHR", new DateTime(2027, 2, 14, 10, 0, 0), new DateTime(2027, 2, 14, 12, 0, 0))])).ShouldBeNull();
+
+        // A departure at a local time skipped by daylight saving does not exist: no duration rather than a wrong one.
+        airports.JourneyDurationOf(new FlightSlice([Segment("LHR", "JFK", new DateTime(2027, 3, 28, 1, 30, 0), new DateTime(2027, 3, 28, 5, 0, 0))])).ShouldBeNull();
+    }
+
+    [Fact]
+    public void Journey_duration_spans_connections_across_zones()
+    {
+        IAirportDirectory airports = _airports;
+
+        // Tunis 07:00 (UTC+1) to Paris 09:20 (UTC+1), a layover, then Paris 13:00 to New York 15:30 (UTC-5):
+        // 06:00 UTC to 20:30 UTC is 14 h 30 min, connection included, whatever the stated leg times say.
+        var slice = new FlightSlice(
+        [
+            Segment("TUN", "CDG", new DateTime(2027, 2, 14, 7, 0, 0), new DateTime(2027, 2, 14, 9, 20, 0)) with { Duration = TimeSpan.FromMinutes(140) },
+            Segment("CDG", "JFK", new DateTime(2027, 2, 14, 13, 0, 0), new DateTime(2027, 2, 14, 15, 30, 0)),
+        ]);
+
+        airports.JourneyDurationOf(slice).ShouldBe(new TimeSpan(14, 30, 0));
+    }
+
     private static FlightSegment Segment(string from, string to, DateTime departs, DateTime arrives) =>
         new("ZZ", "ZZ1", new AirportCode(from), new AirportCode(to), departs, arrives);
 }

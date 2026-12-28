@@ -6,7 +6,7 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **70 scenarios in 9 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-81) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **71 scenarios in 10 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-90) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
@@ -19,6 +19,7 @@ Levels: U = domain/application unit · I = integration (real DB) · A = API · C
 | `F-6x` | Security and personal data | F-60–F-69 (10) |
 | `F-7x` | Customer notices | F-70–F-72 (3) |
 | `F-8x` | Operations and recovery | F-80–F-81 (2) |
+| `F-9x` | Customer site | F-90 (1) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
 
@@ -127,3 +128,8 @@ Add a new scenario with the next free ID in its category's band, and update this
 |---|---|---|---|---|
 | F-80 | An outbox message is given up after 10 attempts | Listed for staff with `outbox.read` (never its payload); replayed with `outbox.replay` and a ticket reference, audited in the module's own schema in the same transaction; exactly one replay per dead letter (a second is 409 `not-dead-lettered`); a replayed capture captures once; an event already consumed is a no-op | U, I, A, C | **Done** (ADR 0040, ADM-17; I/A/C: OutboxReplayTests.F80_a_replayed_capture_captures_once (through `orders.outbox`, `payments.outbox` and payment reconciliation: one mock capture of the order total, none more on a rerun), F80_replay_of_already_consumed_event_is_noop, F80_parallel_replays_one_202_one_409_one_audit_row, F80_a_pending_message_or_an_unknown_one_is_not_replayed, F80_list_never_returns_payload, F80_permission_matrix; the related fix: OutboxReplayTests.IsReleaseRequestPending_counts_declared_name). The replay rule is a conditional SQL update, so it is covered at I/A, not U. Payments webhook dead letters are not the outbox and are a follow-up |
 | F-81 | A supplier request, response or error carries personal or card data | Never reaches logs, `ProviderError.Message` or the timeline: `SupplierHttp` redacts every failure description, log free text is a `RedactedText`, the default `HttpClient` logs are removed on supplier clients, and untyped logging in Integrations fails the build | U, P, Arch | **Done** (ADR 0040, FLT-07; U: SupplierRedactionTests.F81_json_loses_names_emails_phones_birth_dates_documents_addresses_card_data, F81_free_text_loses_emails_card_like_and_phone_numbers, F81_compound_personal_data_keys_are_redacted, F81_unprefixed_phone_numbers_are_masked, Ids_and_codes_survive_the_key_stems, F81_failure_description_is_redacted_before_the_error; P: FlightProviderSearchContract.F81_booking_and_failures_log_no_traveller_data, HotelProviderContract.F81_booking_and_failures_log_no_traveller_data, SupplierAdapterTests.F81_failures_log_no_traveller_data (Amadeus and Duffel), StripePaymentProviderTests.F81_failure_logs_carry_no_billing_data, F81_an_unmappable_status_is_logged_redacted; Arch: ModuleBoundaryTests.F81_integrations_never_call_untyped_logger_extensions, F81_supplier_log_methods_take_no_free_text, where an exception is logged as its `Type`, never a string). No supplier-call capture store exists yet (deferred) |
+
+## Customer site
+| ID | Scenario | Expected behaviour | Levels | Status |
+|---|---|---|---|---|
+| F-90 | The airport lookup is unavailable, rate-limited (429) or finds nothing | Manual three-letter airport entry still searches; the customer is told that suggestions are unavailable; the search form is never blocked. The lookup is our own reference data (no supplier call), anonymous, limited per client by the `/api/v1` group, validated at the boundary (400 for 1 or 51 characters, digits, markup, a limit outside 1–10), and its query never reaches logs or spans | A, U (frontend), E | Backend done (batch 6, CUS-03; A: RateLimitingTests.F90_lookup_over_the_anonymous_limit_is_429 (the flight search still answers that client), AirportLookupTests.Invalid_query_is_400_validation_problem, AirportLookupTests.Unknown_text_is_an_empty_success, PlatformTelemetryTests.Query_values_never_reach_an_exported_span). U: `airport-combobox.spec.ts` F90_lookup_error_keeps_manual_code_entry_and_announces_it, 429_announces_unavailable, Enter with no active option commits the typed code. E: `flight-search.spec.ts` "F-90 Manual_IATA_entry_still_searches when the lookup is rate-limited" . **Done** (A, U, E) |

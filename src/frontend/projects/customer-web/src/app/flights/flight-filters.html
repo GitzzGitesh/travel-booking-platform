@@ -7,6 +7,26 @@
   </button>
 </div>
 
+@for (range of ranges(); track range.key) {
+  <div class="range">
+    <label class="range-label" [for]="idPrefix() + '-' + range.key">{{ range.label }}</label>
+    <input
+      type="range"
+      min="0"
+      step="1"
+      [id]="idPrefix() + '-' + range.key"
+      [max]="range.max"
+      [value]="range.index"
+      [attr.aria-valuetext]="range.valueText"
+      [attr.aria-describedby]="idPrefix() + '-' + range.key + '-value'"
+      (input)="setRange(range.key, +$any($event.target).value)"
+    />
+    <p class="range-value tabular" [id]="idPrefix() + '-' + range.key + '-value'">
+      {{ range.valueText }}
+    </p>
+  </div>
+}
+
 @for (group of groups(); track group.key) {
   <fieldset>
     <legend>{{ group.legend }}</legend>

@@ -51,6 +51,7 @@ import { FlightResults } from './flight-results';
 import { dayMonth, shortLabel } from '../ui/calendar';
 import { DateRangePicker } from '../ui/date-range-picker';
 import { TravellerPicker, type Travellers } from './search/traveller-picker';
+import { AirportCombobox } from './search/airport-combobox';
 
 /** Mirrors the API's limits (PassengerMix, FlightSearchRequest). The server remains the authority. */
 const maxSeatedPassengers = 9;
@@ -63,6 +64,8 @@ type SearchState =
       readonly kind: 'results';
       readonly searchId: string;
       readonly offers: readonly FlightOfferResponse[];
+      /** Airline names by code, for the carriers in these offers that our airline list knows. */
+      readonly airlines: ReadonlyMap<string, string>;
       readonly roundTrip: boolean;
       readonly query: SearchQuery;
     }
@@ -152,6 +155,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     HomeSections,
     PriceBreakdown,
     Pop,
+    AirportCombobox,
   ],
   templateUrl: './flight-search-page.html',
   styleUrl: './flight-search-page.css',
@@ -170,8 +174,8 @@ export class FlightSearchPage {
   });
   private readonly resultsHeading = viewChild<ElementRef<HTMLElement>>('resultsHeading');
   private readonly searchForm = viewChild.required<ElementRef<HTMLFormElement>>('searchForm');
-  private readonly originInput = viewChild.required<ElementRef<HTMLInputElement>>('originInput');
 
+  protected readonly airportHint = 'City, airport or 3-letter code';
   protected readonly cabins = cabins;
   protected readonly maxSeatedPassengers = maxSeatedPassengers;
   protected readonly today = localToday();
@@ -263,9 +267,9 @@ export class FlightSearchPage {
       () => {
         const { origin, destination } = this.form.getRawValue();
         const form = this.searchForm().nativeElement;
-        const next = !origin
-          ? this.originInput().nativeElement
-          : form.querySelector<HTMLElement>(destination ? '#departureDate' : '#destination');
+        const next = form.querySelector<HTMLElement>(
+          !origin ? '#origin' : destination ? '#departureDate' : '#destination',
+        );
         next?.focus();
       },
       { injector: this.injector },
@@ -329,6 +333,8 @@ export class FlightSearchPage {
         kind: 'results',
         searchId: response.searchId,
         offers: response.offers,
+        // An older or partial answer may carry no airline names: every carrier then shows its code.
+        airlines: new Map((response.airlines ?? []).map((airline) => [airline.code, airline.name])),
         roundTrip: !!body.returnDate,
         query: body,
       });
@@ -425,7 +431,8 @@ export class FlightSearchPage {
   }
 
   protected modifySearch(): void {
-    const origin = this.originInput().nativeElement;
+    const origin = this.searchForm().nativeElement.querySelector<HTMLInputElement>('#origin');
+    if (!origin) return;
     origin.scrollIntoView({ block: 'center' });
     origin.focus({ preventScroll: true });
   }

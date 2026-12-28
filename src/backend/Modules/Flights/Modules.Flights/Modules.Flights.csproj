@@ -12,8 +12,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The airport seed dataset (IAirportDirectory), loaded once at startup. -->
+    <!-- Our airport and airline reference data (IAirportDirectory, IAirlineDirectory), loaded once at startup. -->
     <EmbeddedResource Include="Infrastructure/ReferenceData/airports.json" LogicalName="TravelBooking.Modules.Flights.Infrastructure.ReferenceData.airports.json" />
+    <EmbeddedResource Include="Infrastructure/ReferenceData/airlines.json" LogicalName="TravelBooking.Modules.Flights.Infrastructure.ReferenceData.airlines.json" />
   </ItemGroup>
 
   <ItemGroup>

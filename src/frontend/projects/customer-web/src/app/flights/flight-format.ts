@@ -77,3 +77,8 @@ export function fareSummary(fare: FlightFareResponse): string[] {
   if (change) parts.push(change.change);
   return parts;
 }
+
+/** An airline's name from the search's airline list (our reference data), or its code when the list does not know it. */
+export function airlineName(code: string, names: ReadonlyMap<string, string>): string {
+  return names.get(code) ?? code;
+}

@@ -31,8 +31,9 @@ public static class FlightsModule
             provider.GetServices<Ports.IFlightProvider>(),
             provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<FlightProviderComposition>>().Value.SearchProviderId));
 
-        // Airport reference data (names, IANA time zones): core data, not part of the provider port (ADR 0014).
+        // Airport and airline reference data (names, IANA time zones): core data, not part of the provider port (ADR 0014).
         services.TryAddSingleton<IAirportDirectory, Infrastructure.ReferenceData.EmbeddedAirportDirectory>();
+        services.TryAddSingleton<IAirlineDirectory, Infrastructure.ReferenceData.EmbeddedAirlineDirectory>();
         services.AddScoped<SearchFlightsHandler>();
         services.AddScoped<SelectFlightOfferHandler>();
         services.AddScoped<RevalidateSelectedOfferHandler>();
@@ -78,6 +79,14 @@ public static class FlightsModule
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .AllowAnonymous();
+
+        // Airport lookup for the From and To fields (CUS-03): public reference data, anonymous by design, with no supplier
+        // call and no personal data. The host's /api/v1 group limits it per client; the query is never logged.
+        group.MapGet("/airports", AirportLookupEndpoint.Handle)
+            .WithName("SearchAirports")
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .AllowAnonymous();
 

@@ -13,19 +13,28 @@ import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/a
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { FlightFilters } from './flight-filters';
 import {
+  type FilterGroup,
   type OfferFilters,
   type SortOrder,
   applyFilters,
   activeFilterCount,
   carriersOf,
   facetsOf,
-  filterLabel,
+  filterChips,
   noFilters,
   sortOffers,
   sortOrders,
   stopsIn,
+  withoutFilter,
 } from './flight-filtering';
-import { fareSummary, formatDuration, formatMoney, localDate, localTime } from './flight-format';
+import {
+  airlineName,
+  fareSummary,
+  formatDuration,
+  formatMoney,
+  localDate,
+  localTime,
+} from './flight-format';
 import { daysBetween } from '../ui/calendar';
 import { chargesServiceFee } from '../booking/price-breakdown';
 
@@ -43,6 +52,8 @@ import { chargesServiceFee } from '../booking/price-breakdown';
 export class FlightResults {
   readonly offers = input.required<readonly FlightOfferResponse[]>();
   readonly roundTrip = input(false);
+  /** Airline names by code, from the search (our airline list); a carrier it does not know shows its code. */
+  readonly airlines = input<ReadonlyMap<string, string>>(new Map());
   readonly selectedOfferId = input<string | null>(null);
   readonly savingOfferId = input<string | null>(null);
 
@@ -58,21 +69,14 @@ export class FlightResults {
     computation: () => noFilters,
   });
 
-  protected readonly facets = computed(() => facetsOf(this.offers()));
+  protected readonly facets = computed(() => facetsOf(this.offers(), this.airlines()));
   protected readonly visible = computed(() =>
     sortOffers(applyFilters(this.offers(), this.filters()), this.sort()),
   );
   protected readonly activeCount = computed(() => activeFilterCount(this.filters()));
-  protected readonly chips = computed(() => {
-    const f = this.filters();
-    return (['stops', 'times', 'carriers'] as const).flatMap((group) =>
-      (f[group] as readonly (string | number)[]).map((value) => ({
-        group,
-        value,
-        label: filterLabel(group, value),
-      })),
-    );
-  });
+  protected readonly chips = computed(() =>
+    filterChips(this.filters(), this.facets(), this.airlines()),
+  );
 
   protected readonly formatMoney = formatMoney;
   protected readonly chargesServiceFee = chargesServiceFee;
@@ -100,7 +104,11 @@ export class FlightResults {
       return minutes == null ? 'Nonstop' : `Nonstop · ${formatDuration(minutes)}`;
     }
     const via = slice.segments.slice(0, -1).map((s) => s.destination);
-    return `${stops} ${stops === 1 ? 'stop' : 'stops'} via ${via.join(', ')}`;
+    const label = `${stops} ${stops === 1 ? 'stop' : 'stops'} via ${via.join(', ')}`;
+    // The whole journey, connections included, from the API (null when an airport's time zone is unknown).
+    return slice.durationMinutes == null
+      ? label
+      : `${label} · ${formatDuration(slice.durationMinutes)}`;
   }
 
   /** Calendar days between local departure and local arrival dates, e.g. +1 for an overnight flight. */
@@ -117,7 +125,7 @@ export class FlightResults {
       ...new Set(
         slice.segments
           .filter((s) => s.operatingCarrier && s.operatingCarrier !== s.marketingCarrier)
-          .map((s) => s.operatingCarrier!),
+          .map((s) => airlineName(s.operatingCarrier!, this.airlines())),
       ),
     ];
     return operators.length ? `operated by ${operators.join(', ')}` : '';
@@ -125,6 +133,15 @@ export class FlightResults {
 
   protected fareSummary(offer: FlightOfferResponse): string[] {
     return fareSummary(offer.fare);
+  }
+
+  /** The airline selling the leg's first flight, by name when known. */
+  protected carrierName(slice: FlightSliceResponse): string {
+    return airlineName(this.first(slice).marketingCarrier, this.airlines());
+  }
+
+  protected carrierKnown(slice: FlightSliceResponse): boolean {
+    return this.airlines().has(this.first(slice).marketingCarrier);
   }
 
   protected flightNumbers(slice: FlightSliceResponse): string {
@@ -143,12 +160,8 @@ export class FlightResults {
     this.sort.set(order);
   }
 
-  protected removeFilter(group: keyof OfferFilters, value: string | number): void {
-    const f = this.filters();
-    this.filters.set({
-      ...f,
-      [group]: (f[group] as readonly (string | number)[]).filter((v) => v !== value),
-    });
+  protected removeFilter(group: FilterGroup, value: string | number): void {
+    this.filters.set(withoutFilter(this.filters(), group, value));
   }
 
   protected clearFilters(): void {

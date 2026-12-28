@@ -100,11 +100,17 @@ Every mock must pass the same **provider contract suite** as the real adapters (
   - refund and change conditions (`NotStated`, `NotAllowed`, `AllowedWithFee`, `Free`; penalty amounts come with fare rules);
   - the ticketing deadline (an instant).
 - **Leg facts** (`FlightSegment`): the operating carrier when it is not the marketing carrier (codeshare), the flying time if the supplier states it, and the fare basis (opaque to the core).
-- **Airports** (`IAirportDirectory`, core reference data inside Flights and not part of the provider port, ADR 0014): name, city, country and IANA time zone, from a small embedded seed dataset (`Infrastructure/ReferenceData/airports.json`, validated at startup). It is to be replaced by an authoritative source before production.
+- **Airports** (`IAirportDirectory`, core reference data inside Flights and not part of the provider port, ADR 0014): name, city, country and IANA time zone, from our embedded dataset (see "Reference data (ours)" below).
   - Local flight times stay local (ADR 0010). The API gives each leg's time zones when known.
   - The flying time is the supplier's, or else computed from both airports' zones.
   - An airport outside the dataset is shown by its code.
   - The mock states its flying time but adds it on the departure clock (a mock simplification).
+  - A slice carries its journey time (`durationMinutes`): a nonstop's flying time, otherwise first departure to last arrival in the airports' zones, connections included; null when a zone is unknown.
+- **Reference data (ours)**: airports (`airports.json`, about 120: every Tunisian commercial airport and the airports of the routes we sell, with one shared `city` for multi-airport cities such as London or Paris) and airlines (`airlines.json`, about 50 carriers serving those routes, `IAirlineDirectory`), both in `Modules.Flights/Infrastructure/ReferenceData`. They are hand-curated by us, supplier-neutral, and embedded in the assembly.
+  - Extend them by PR: add the entry (IATA code, name, city, ISO country and IANA zone for an airport; IATA designator and name for an airline). Each loader fails at startup on a duplicate code, an invalid code, an unknown zone or a blank name, and the unit tests load both.
+  - Search results carry the names of the airlines they use (`airlines`); a carrier outside the dataset (such as the mock's `ZZ` and `ZY`) is shown by its code.
+  - `GET /api/v1/flights/airports?query=&limit=` (`SearchAirports`, CUS-03) looks airports up by code, city or name, case- and accent-insensitive, best match first and one city's airports together. It is anonymous (public data, no supplier call), limited per client by the `/api/v1` group, validated (2 to 50 letters, a limit of 1 to 10) and cacheable (`Cache-Control: public, max-age=3600`). The query is never logged.
+  - An authoritative licensed dataset can replace either file behind the same interface. City-as-any-airport (metro codes such as PAR) waits for the supplier's search support (Q6).
 - **Providers by id** (`FlightProviders`): revalidation, booking and booking lookup go to the provider that made the offer (`ProviderOfferRef.ProviderId`).
   - An id that is not composed is never sent to another provider: revalidation reports it unavailable, booking refuses it unsent, and a lookup stays unknown.
   - Search uses `Flights:SearchProviderId` when several providers are composed, otherwise the only one; searching several providers needs a fan-out design first.

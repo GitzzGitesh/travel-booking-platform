@@ -5,6 +5,7 @@
 ## Signals
 - **Traces**: OpenTelemetry across `customer-web`/`admin-web` → Api → Worker (the outbox carries trace context) → supplier/Stripe calls → SQL.
 - **Logs**: structured `ILogger`, correlated by trace ID. **No PII.** Include `OrderId`, `OrderItemId`, `PaymentId`, `ProviderId`, and `ClientReference` as structured properties.
+- **Query strings**: query values are redacted by the ASP.NET Core instrumentation, so free text such as the airport lookup's `query` (what a customer typed, CUS-03) never reaches a span; `PlatformTelemetryTests.Query_values_never_reach_an_exported_span` pins it for that endpoint too. Endpoints never log such free text.
 - **Metrics**: technical (request rate, errors, latency, dependency health) and **business** metrics.
 
 ## Business metrics (initial)

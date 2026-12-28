@@ -1,0 +1,73 @@
+<input
+  #field
+  type="text"
+  class="code-input"
+  role="combobox"
+  aria-autocomplete="list"
+  autocomplete="off"
+  autocapitalize="words"
+  spellcheck="false"
+  [id]="inputId()"
+  [value]="text()"
+  [placeholder]="placeholder()"
+  [disabled]="disabled()"
+  [attr.aria-expanded]="expanded()"
+  [attr.aria-controls]="listId()"
+  [attr.aria-activedescendant]="activeId()"
+  [attr.aria-invalid]="invalid()"
+  [attr.aria-describedby]="describedBy()"
+  (focus)="onFocus()"
+  (input)="onInput($event)"
+  (keydown)="onKeydown($event)"
+  (blur)="onBlur()"
+/>
+
+<!-- The pointer never takes focus from the field: mousedown is cancelled, and a click chooses. -->
+<div
+  class="listbox"
+  role="listbox"
+  [id]="listId()"
+  [class.end]="align() === 'end'"
+  [attr.aria-label]="label() + ' suggestions'"
+  [hidden]="!expanded()"
+  (mousedown)="$event.preventDefault()"
+>
+  @for (section of sections(); track section.key) {
+    @if (section.city) {
+      <div class="group" role="group" [attr.aria-labelledby]="section.headingId">
+        <div class="group-heading" role="presentation" [id]="section.headingId">
+          {{ section.city }}
+        </div>
+        @for (item of section.items; track item.airport.code) {
+          <ng-container *ngTemplateOutlet="option; context: { $implicit: item }" />
+        }
+      </div>
+    } @else {
+      @for (item of section.items; track item.airport.code) {
+        <ng-container *ngTemplateOutlet="option; context: { $implicit: item }" />
+      }
+    }
+  }
+</div>
+
+<ng-template #option let-item>
+  <div
+    class="option"
+    role="option"
+    [id]="optionId(item.index)"
+    [class.active]="item.index === active()"
+    [attr.aria-selected]="item.index === active()"
+    [attr.aria-label]="airportLabel(item.airport)"
+    (click)="choose(item.index)"
+  >
+    <span class="option-text">
+      <span class="option-name">{{ item.airport.name }}</span>
+      <span class="option-place"
+        >{{ item.airport.cityName }}, {{ countryName(item.airport.countryCode) }}</span
+      >
+    </span>
+    <span class="option-code">{{ item.airport.code }}</span>
+  </div>
+</ng-template>
+
+<span class="visually-hidden" aria-live="polite">{{ announcement() }}</span>

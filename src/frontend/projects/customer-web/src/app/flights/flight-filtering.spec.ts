@@ -1,5 +1,14 @@
 import type { FlightOfferResponse } from '@travel-booking/api-client';
-import { applyFilters, compareDecimal, facetsOf, noFilters, sortOffers } from './flight-filtering';
+import {
+  activeFilterCount,
+  applyFilters,
+  compareDecimal,
+  facetsOf,
+  filterChips,
+  noFilters,
+  sortOffers,
+  withoutFilter,
+} from './flight-filtering';
 
 function offer(
   id: string,
@@ -32,7 +41,7 @@ function offer(
       change: 'NotStated',
       ticketingDeadline: null,
     },
-    slices: [{ segments }],
+    slices: [{ segments, durationMinutes: null }],
   };
 }
 
@@ -73,7 +82,7 @@ describe('flight filtering', () => {
     expect(
       applyFilters(offers, { ...noFilters, times: ['early', 'evening'] }).map((o) => o.offerId),
     ).toEqual(['b', 'c']);
-    expect(applyFilters(offers, { stops: [0], times: ['evening'], carriers: [] })).toHaveLength(0);
+    expect(applyFilters(offers, { ...noFilters, stops: [0], times: ['evening'] })).toHaveLength(0);
     expect(applyFilters(offers, { ...noFilters, carriers: ['YY'] }).map((o) => o.offerId)).toEqual([
       'b',
     ]);
@@ -92,5 +101,91 @@ describe('flight filtering', () => {
     expect(compareDecimal('270', '270.00')).toBe(0);
     expect(compareDecimal('0.10', '0.09')).toBeGreaterThan(0);
     expect(compareDecimal('12345678901234567890.01', '12345678901234567890.1')).toBeLessThan(0);
+  });
+
+  describe('price, journey time, fare and airline names', () => {
+    const withFare = (
+      base: FlightOfferResponse,
+      fare: Partial<FlightOfferResponse['fare']>,
+      minutes: (number | null)[] = [null],
+      currency = 'XTS',
+    ): FlightOfferResponse => ({
+      ...base,
+      totalPrice: { ...base.totalPrice, currency },
+      fare: { ...base.fare, ...fare },
+      slices: minutes.map((durationMinutes) => ({ ...base.slices[0], durationMinutes })),
+    });
+
+    it('Price_facet_absent_for_mixed_currencies', () => {
+      const offers = [nonstopMorning, withFare(oneStopEvening, {}, [null], 'TND')];
+      expect(facetsOf(offers).price).toBeNull();
+      expect(facetsOf([nonstopMorning]).price).toBeNull();
+      expect(facetsOf([nonstopMorning, oneStopEvening, nonstopEarly]).price).toEqual({
+        currency: 'XTS',
+        steps: ['99.99', '300', '1000'],
+      });
+    });
+
+    it('Max_price_compares_decimals_exactly', () => {
+      const offers = [nonstopMorning, oneStopEvening, nonstopEarly];
+      const facets = facetsOf(offers);
+      // 99.99 < 300 < 1000 as decimals: as text, "1000" < "300" < "99.99".
+      const upTo300 = { ...noFilters, maxPrice: '300' };
+      expect(applyFilters(offers, upTo300).map((o) => o.offerId)).toEqual(['a', 'b']);
+      expect(
+        applyFilters(offers, { ...noFilters, maxPrice: '99.99' }).map((o) => o.offerId),
+      ).toEqual(['b']);
+      expect(activeFilterCount(upTo300)).toBe(1);
+      expect(filterChips(upTo300, facets).map((c) => c.label.replace(/\s/g, ' '))).toEqual([
+        'Up to XTS 300.00',
+      ]);
+      expect(withoutFilter(upTo300, 'maxPrice', '300')).toEqual(noFilters);
+    });
+
+    it('Journey_facet_absent_when_any_duration_unknown', () => {
+      const short = withFare(nonstopMorning, {}, [120, 450]);
+      const long = withFare(nonstopEarly, {}, [600]);
+      expect(facetsOf([short, long]).journey).toEqual({ steps: [450, 600] });
+      expect(facetsOf([short, long, withFare(oneStopEvening, {}, [300, null])]).journey).toBeNull();
+
+      const filters = { ...noFilters, maxJourneyMinutes: 450 };
+      expect(applyFilters([short, long], filters).map((o) => o.offerId)).toEqual(['a']);
+      expect(filterChips(filters, facetsOf([short, long])).map((c) => c.label)).toEqual([
+        'Up to 7h 30m',
+      ]);
+    });
+
+    it('NotStated_never_matches_refundable_or_bag', () => {
+      const bag = withFare(nonstopMorning, {
+        baggage: { cabinBags: 1, checkedBags: 1, checkedBagMaxWeightKg: 23 },
+        refund: 'AllowedWithFee',
+      });
+      const noBag = withFare(oneStopEvening, {
+        baggage: { cabinBags: 1, checkedBags: 0, checkedBagMaxWeightKg: null },
+        refund: 'NotAllowed',
+      });
+      const offers = [bag, noBag, nonstopEarly];
+
+      expect(facetsOf(offers).fare).toEqual([
+        { value: 'checkedBag', label: 'Checked bag included', count: 1 },
+        { value: 'refundable', label: 'Refundable (fees may apply)', count: 1 },
+      ]);
+      expect(
+        applyFilters(offers, { ...noFilters, fare: ['refundable'] }).map((o) => o.offerId),
+      ).toEqual(['a']);
+      expect(
+        applyFilters(offers, { ...noFilters, fare: ['checkedBag'] }).map((o) => o.offerId),
+      ).toEqual(['a']);
+      expect(facetsOf([nonstopEarly]).fare).toEqual([]);
+    });
+
+    it('Carrier_label_falls_back_to_code', () => {
+      const names = new Map([['YY', 'Example Air']]);
+      const facets = facetsOf([oneStopEvening, nonstopEarly], names);
+      expect(facets.carriers.map((c) => c.label)).toEqual(['Example Air (YY)', 'ZZ']);
+      expect(
+        filterChips({ ...noFilters, carriers: ['YY', 'ZZ'] }, facets, names).map((c) => c.label),
+      ).toEqual(['Airline Example Air', 'Airline ZZ']);
+    });
   });
 });

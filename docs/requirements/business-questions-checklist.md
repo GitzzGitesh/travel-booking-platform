@@ -10,9 +10,9 @@ Last updated: 2026-12-27.
 
 | # | Question | Ref | Default in the code until answered |
 |---|---|---|---|
-| 1 | **Which Amadeus product:** Self-Service APIs or Enterprise? | ADR 0019 R1 | The adapter targets Self-Service; no live Amadeus call has been made |
+| 1 | **Which Amadeus product:** ~~Self-Service APIs or Enterprise?~~ **Answered 2026-12-28: Enterprise** (Self-Service closed on 17 July 2026) | ADR 0019 R1 | The adapter was written against the Self-Service API shape; it is reworked for Enterprise when the contract and documentation arrive |
 | 2 | **Amadeus test (sandbox) API key and secret** | ADR 0019 R2 | Mock flight supplier only |
-| 3 | **Amadeus commercial agreement:** production access, pricing, and who issues tickets (our own Amadeus office through BSP?) | ADR 0019 R3, R4, R7 | None; production is blocked |
+| 3 | **Amadeus commercial agreement:** production access and pricing for the Enterprise API. **Ticketing answered 2026-12-28:** we hold our own IATA accreditation and an existing Amadeus agency account (used for offline bookings), so we ticket ourselves through BSP | ADR 0019 R3, R4, R7 | None; production is blocked until the Enterprise API contract is signed |
 | 4 | **Which payment gateway** (for example ClicToPay, Konnect, Flouci, Paymee or Stripe), and its test credentials | Q14, ADR 0006, ADR 0039 | Mock payment gateway only. A gateway redirect flow is built once the gateway is known |
 | 5 | **Can that gateway hold a payment and charge it later** (authorize, then capture)? If it can only charge immediately, do we accept charging before the ticket is issued, with an automatic refund if booking or ticketing fails? | **Q19** | A gateway that can only charge immediately is refused at startup |
 | 6 | **Company details:** legal name, licence category and number, and the gateway contract | Q14 | None |

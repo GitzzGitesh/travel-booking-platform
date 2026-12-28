@@ -224,6 +224,119 @@ test.describe('customer flight search', () => {
     await expectNoHorizontalOverflow(page);
   });
 
+  test.describe('airport lookup (CUS-03)', () => {
+    const waitForHydration = (page: Page) =>
+      expect(page.locator('[ngh]')).toHaveCount(0, { timeout: 15_000 });
+
+    test('Type_Tunis_choose_TUN_by_keyboard_and_search', async ({ page }) => {
+      requireDatabase();
+      const errors = collectPageErrors(page);
+      await routeApiToBackend(page);
+      await page.goto('/');
+      await waitForHydration(page);
+
+      const from = page.getByRole('combobox', { name: 'From', exact: true });
+      await from.fill('Tunis');
+      const list = page.getByRole('listbox', { name: 'From suggestions' });
+      await expect(list).toBeVisible();
+      await expect(from).toHaveAttribute('aria-expanded', 'true');
+      await expect(
+        list.getByRole('option', {
+          name: 'Tunis-Carthage International Airport, Tunis, Tunisia (TUN)',
+        }),
+      ).toBeVisible();
+      await expectNoAccessibilityViolations(page);
+
+      await page.keyboard.press('ArrowDown');
+      await expect(from).toHaveAttribute('aria-activedescendant', 'origin-option-0');
+      await page.keyboard.press('Enter');
+      await expect(from).toHaveValue('TUN');
+      await expect(list).toBeHidden();
+      await expect(page.locator('#origin-hint')).toContainText('Tunis-Carthage');
+
+      // A typed code and Tab: the code is kept as it is, upper-cased.
+      const to = page.getByRole('combobox', { name: 'To', exact: true });
+      await to.fill('cdg');
+      await page.keyboard.press('Tab');
+      await expect(to).toHaveValue('CDG');
+
+      await fillSearch(page, { airports: false });
+      await page.getByRole('button', { name: 'Search flights' }).click();
+      await expect(results(page)).toHaveCount(3);
+      await expect(page.locator('.search-summary')).toContainText('TUN → CDG');
+      await expectNoAccessibilityViolations(page);
+      expect(errors).toEqual([]);
+    });
+
+    test('F-90 Manual_IATA_entry_still_searches when the lookup is rate-limited', async ({
+      page,
+    }) => {
+      requireDatabase();
+      await routeApiToBackend(page);
+      // Registered last, so it wins over the forwarding route: every lookup is refused (429).
+      await page.route('**/api/v1/flights/airports**', (route) =>
+        route.fulfill({
+          status: 429,
+          contentType: 'application/problem+json',
+          json: {
+            type: 'rate-limited',
+            title: 'Too many requests.',
+            status: 429,
+          },
+        }),
+      );
+      await page.goto('/');
+      await waitForHydration(page);
+
+      const from = page.getByRole('combobox', { name: 'From', exact: true });
+      await from.fill('Lond');
+      await expect(
+        page.getByText('Suggestions are unavailable. Enter a three-letter airport code.'),
+      ).toBeAttached();
+      await expect(page.getByRole('listbox', { name: 'From suggestions' })).toBeHidden();
+      await expect(from).toBeEnabled();
+
+      await fillSearch(page);
+      await page.getByRole('button', { name: 'Search flights' }).click();
+      await expect(results(page)).toHaveCount(3);
+      await expect(page.locator('.search-summary')).toContainText('LHR → JFK');
+      await expectNoAccessibilityViolations(page);
+    });
+
+    test('Filters_by_max_price_and_shows_airline_code_fallback', async ({ page }) => {
+      requireDatabase();
+      await routeApiToBackend(page);
+      await page.goto('/');
+      await fillSearch(page);
+      await page.getByRole('button', { name: 'Search flights' }).click();
+      await expect(results(page)).toHaveCount(3);
+
+      // The mock's synthetic carrier (ZZ) is in no airline list: it shows its code, never a made-up name.
+      await expect(results(page).first().locator('.carrier-code').first()).toHaveText('ZZ');
+      await expect(results(page).first().locator('.carrier-name').first()).toHaveText('ZZ');
+      const sidebar = page.getByRole('complementary', {
+        name: 'Filter flights',
+      });
+      await expect(sidebar.getByLabel(/^ZZ/)).toBeVisible();
+
+      const maxPrice = sidebar.getByLabel('Maximum price');
+      await expect(maxPrice).toHaveAttribute('aria-valuetext', 'Any price');
+      await maxPrice.focus();
+      await page.keyboard.press('Home');
+      await expect(results(page)).toHaveCount(1);
+      await expect(maxPrice).toHaveAttribute('aria-valuetext', /^Up to TND/);
+      await expect(page.getByRole('list', { name: 'Active filters' })).toContainText('Up to TND');
+      await expectNoAccessibilityViolations(page);
+
+      await page.getByRole('button', { name: /^Remove filter: Up to/ }).click();
+      await expect(results(page)).toHaveCount(3);
+
+      // Fare features show only as the airline states them: the mock states bags and refunds on two of its fares.
+      await sidebar.getByLabel(/^Checked bag included/).check();
+      await expect(results(page)).toHaveCount(2);
+    });
+  });
+
   test('invalid input is explained on the page without calling the API', async ({ page }) => {
     let apiCalls = 0;
     await page.route('**/api/**', (route) => {

@@ -16,13 +16,14 @@ internal static class SearchFlightsEndpoint
         FlightSearchRequest request,
         SearchFlightsHandler handler,
         IAirportDirectory airports,
+        IAirlineDirectory airlines,
         CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(request.ToCriteria(), cancellationToken);
 
         if (result.IsSuccess)
         {
-            return TypedResults.Ok(FlightSearchResponse.From(result.Value, airports));
+            return TypedResults.Ok(FlightSearchResponse.From(result.Value, airports, airlines));
         }
 
         return result.Error switch
@@ -56,11 +57,17 @@ internal static class ProviderProblems
 
 /// <summary>A search's offers, selectable by <see cref="SearchId"/> plus an offer id until the offers expire (Option 2).</summary>
 /// <param name="Airports">The airports the offers use that are in the reference data (others are shown by code).</param>
-internal sealed record FlightSearchResponse(Guid SearchId, IReadOnlyList<FlightOfferResponse> Offers, IReadOnlyList<AirportResponse> Airports)
+/// <param name="Airlines">
+/// The marketing, operating and validating carriers the offers use that are in the reference data, by code (others are
+/// shown by code).
+/// </param>
+internal sealed record FlightSearchResponse(
+    Guid SearchId, IReadOnlyList<FlightOfferResponse> Offers, IReadOnlyList<AirportResponse> Airports, IReadOnlyList<AirlineResponse> Airlines)
 {
-    public static FlightSearchResponse From(PricedFlightSearch priced, IAirportDirectory airports) => From(priced.Search, priced.Charges, airports);
+    public static FlightSearchResponse From(PricedFlightSearch priced, IAirportDirectory airports, IAirlineDirectory airlines) =>
+        From(priced.Search, priced.Charges, airports, airlines);
 
-    private static FlightSearchResponse From(CachedFlightSearch search, IReadOnlyList<OfferCharges> charges, IAirportDirectory airports) => new(
+    private static FlightSearchResponse From(CachedFlightSearch search, IReadOnlyList<OfferCharges> charges, IAirportDirectory airports, IAirlineDirectory airlines) => new(
         search.SearchId,
         search.Offers.Select((o, i) => FlightOfferResponse.From(o.OfferId, o.Offer, charges[i], airports)).ToList(),
         search.Offers
@@ -70,8 +77,22 @@ internal sealed record FlightSearchResponse(Guid SearchId, IReadOnlyList<FlightO
             .OfType<Airport>()
             .OrderBy(a => a.Code.Value, StringComparer.Ordinal)
             .Select(AirportResponse.From)
+            .ToList(),
+        search.Offers
+            .SelectMany(o => o.Offer.Slices
+                .SelectMany(slice => slice.Segments.SelectMany(s => new[] { s.MarketingCarrier, s.OperatingCarrier }))
+                .Append(o.Offer.Fare.ValidatingCarrier))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Select(airlines.Find)
+            .OfType<Airline>()
+            .OrderBy(a => a.Code, StringComparer.Ordinal)
+            .Select(a => new AirlineResponse(a.Code, a.Name))
             .ToList());
 }
+
+/// <param name="Code">The IATA airline designator, as on the offers.</param>
+internal sealed record AirlineResponse(string Code, string Name);
 
 /// <summary>
 /// An offer as shown to the customer, with OUR opaque offer id: the adapter's offer token is never exposed.
@@ -162,10 +183,16 @@ internal sealed record MoneyResponse(string Amount, string Currency)
     public static MoneyResponse From(Money money) => new(money.Amount.ToString(CultureInfo.InvariantCulture), money.Currency.Value);
 }
 
-internal sealed record FlightSliceResponse(IReadOnlyList<FlightSegmentResponse> Segments)
+/// <param name="DurationMinutes">
+/// The journey time, connections included: a nonstop's flying time, otherwise first departure to last arrival in the
+/// airports' zones. Null when it cannot be known (an airport outside the reference data).
+/// </param>
+internal sealed record FlightSliceResponse(IReadOnlyList<FlightSegmentResponse> Segments, int? DurationMinutes)
 {
     public static IReadOnlyList<FlightSliceResponse> From(IReadOnlyList<FlightSlice> slices, IAirportDirectory airports) =>
-        slices.Select(slice => new FlightSliceResponse(slice.Segments.Select(s => FlightSegmentResponse.From(s, airports)).ToList())).ToList();
+        slices.Select(slice => new FlightSliceResponse(
+            slice.Segments.Select(s => FlightSegmentResponse.From(s, airports)).ToList(),
+            airports.JourneyDurationOf(slice) is { } duration ? (int)duration.TotalMinutes : null)).ToList();
 }
 
 /// <summary>

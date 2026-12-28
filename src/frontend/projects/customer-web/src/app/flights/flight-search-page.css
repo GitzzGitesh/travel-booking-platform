@@ -40,25 +40,26 @@
   cursor: text;
 }
 
-/* The code's size, weight and spacing come from the search card (styles.css, .search.pass .code-input). */
-.code-input {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  text-transform: uppercase;
-  outline: none;
+/*
+ * The airport fields (flights/search/airport-combobox): the input and its list of suggestions live in the combobox. The
+ * route is a size container, so a list is as wide as the route; while a list is open, its field sits above the rest of
+ * the card (the dates, the search button).
+ */
+.pair {
+  container-type: inline-size;
 }
 
-.code-input::placeholder {
-  /* The size of the empty field (styles.css), so the prompt fits on a phone. */
-  font-size: 1em;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--color-label);
-  opacity: 1;
+.pair:has(.tile.open) {
+  z-index: 2;
+}
+
+.tile.open {
+  z-index: 2;
+}
+
+/* A named airport keeps to one line, cut short with an ellipsis; the hint before it may wrap. */
+.tile .sub.named {
+  white-space: nowrap;
 }
 
 /* The swap control's place and look come from the search card (styles.css, .search.pass .swap). */
