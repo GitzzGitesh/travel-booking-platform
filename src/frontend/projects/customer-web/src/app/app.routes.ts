@@ -20,6 +20,11 @@ export const routes: Routes = [
     loadComponent: () => import('./trips/trips-page').then((m) => m.TripsPage),
   },
   {
+    path: 'account',
+    title: 'Your account | Ahlan Trips',
+    loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
+  },
+  {
     path: 'booking/:orderId',
     title: 'Your booking | Ahlan Trips',
     loadComponent: () => import('./booking/booking-page').then((m) => m.BookingPage),

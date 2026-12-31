@@ -1,4 +1,3 @@
-using System.Net.Mail;
 using TravelBooking.BuildingBlocks;
 
 namespace TravelBooking.Modules.Customers.Domain;
@@ -38,8 +37,8 @@ internal enum TravellerSetError
 /// </summary>
 internal sealed class OrderTravellerSet
 {
-    public const int MaxNameLength = 60;
-    public const int MaxEmailLength = 254;
+    public const int MaxNameLength = PersonalDataRules.MaxNameLength;
+    public const int MaxEmailLength = PersonalDataRules.MaxEmailLength;
 
     private readonly List<Traveller> _travellers = [];
 
@@ -111,7 +110,7 @@ internal sealed class OrderTravellerSet
             return Result<IReadOnlyList<Guid>, TravellerSetError>.Failure(TravellerSetError.WrongPassengers);
         }
 
-        if (!IsValidEmail(email) || !IsValidPhone(phone) || travellers.Any(t => !t.IsValid(retention.LastTravelDate)))
+        if (!PersonalDataRules.IsValidEmail(email) || !PersonalDataRules.IsValidPhone(phone) || travellers.Any(t => !t.IsValid(retention.LastTravelDate)))
         {
             return Result<IReadOnlyList<Guid>, TravellerSetError>.Failure(TravellerSetError.InvalidDetails);
         }
@@ -238,14 +237,6 @@ internal sealed class OrderTravellerSet
         Touch(at);
     }
 
-    public static bool IsValidEmail(string? email) =>
-        email is { Length: > 0 and <= MaxEmailLength } && !email.Any(char.IsWhiteSpace)
-        && MailAddress.TryCreate(email, out var parsed) && parsed.Address == email;
-
-    /// <summary>E.164: a plus sign and 7 to 15 digits.</summary>
-    public static bool IsValidPhone(string? phone) =>
-        phone is { Length: >= 8 and <= 16 } && phone[0] == '+' && phone[1] is >= '1' and <= '9' && phone[1..].All(char.IsAsciiDigit);
-
     private void Touch(DateTimeOffset at)
     {
         UpdatedAt = at;
@@ -315,7 +306,7 @@ internal sealed record TravellerDetails(PassengerKind Kind, string GivenNames, s
     /// </summary>
     public bool IsValid(DateOnly lastTravelDate)
     {
-        if (!IsName(GivenNames) || !IsName(Surname) || !Enum.IsDefined(Kind) || !Enum.IsDefined(Gender)
+        if (!PersonalDataRules.IsLatinName(GivenNames) || !PersonalDataRules.IsLatinName(Surname) || !Enum.IsDefined(Kind) || !Enum.IsDefined(Gender)
             || DateOfBirth.Year < 1900 || DateOfBirth > lastTravelDate)
         {
             return false;
@@ -333,10 +324,6 @@ internal sealed record TravellerDetails(PassengerKind Kind, string GivenNames, s
             _ => age >= 12,
         };
     }
-
-    private static bool IsName(string name) =>
-        name is { Length: > 0 and <= OrderTravellerSet.MaxNameLength } && name.Trim() == name
-        && name.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '\'') && name.Any(char.IsAsciiLetter);
 }
 
 /// <summary>The passenger mix travellers are given for.</summary>

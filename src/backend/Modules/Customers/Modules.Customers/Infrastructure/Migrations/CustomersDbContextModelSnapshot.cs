@@ -150,6 +150,39 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                     b.ToTable("Customers", "customers");
                 });
 
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.CustomerProfile", b =>
+                {
+                    b.Property<string>("CustomerId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CustomerId");
+
+                    b.ToTable("Profiles", "customers");
+                });
+
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.DocumentAccess", b =>
                 {
                     b.Property<long>("Id")
@@ -254,6 +287,52 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.MarketingConsentRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<bool>("OptedIn")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("WordingVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "Channel", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("MarketingConsents", "customers", t =>
+                        {
+                            t.HasCheckConstraint("CK_MarketingConsents_Channel", "[Channel] IN ('Email')");
+                        });
+                });
+
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.OrderTravellerSet", b =>
                 {
                     b.Property<Guid>("OrderId")
@@ -350,6 +429,66 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                     b.HasIndex("OrderId", "Id");
 
                     b.ToTable("RetentionEvents", "customers");
+                });
+
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.SavedTraveller", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ConsentWordingVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("ConsentedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateOnly>("DateOfBirth")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Gender")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("GivenNames")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Surname")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.ToTable("SavedTravellers", "customers", t =>
+                        {
+                            t.HasCheckConstraint("CK_SavedTravellers_Gender", "[Gender] IN ('Female','Male')");
+                        });
                 });
 
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.TravelDocument", b =>

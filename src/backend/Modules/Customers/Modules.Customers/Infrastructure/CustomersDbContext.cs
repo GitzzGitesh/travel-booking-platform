@@ -36,6 +36,43 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
         modelBuilder.AddInbox().AddJobLeases(); // ADR 0007: consumed events (abandoned orders), and the purge job's lease
         modelBuilder.AddAuditLog(); // ADR 0022: staff actions on personal data (legal holds), saved with the action
         MapPersonalData(modelBuilder);
+        MapAccount(modelBuilder);
+    }
+
+    // The customer's own account data (ADR 0051): keyed by our customer id, no foreign key to the Customers table or any other schema.
+    private static void MapAccount(ModelBuilder modelBuilder)
+    {
+        var profile = modelBuilder.Entity<CustomerProfile>();
+        profile.ToTable("Profiles");
+        profile.HasKey(p => p.CustomerId);
+        profile.Property(p => p.CustomerId).HasMaxLength(64).IsUnicode(false).ValueGeneratedNever();
+        profile.Property(p => p.DisplayName).HasMaxLength(PersonalDataRules.MaxNameLength);
+        profile.Property(p => p.ContactEmail).HasMaxLength(PersonalDataRules.MaxEmailLength);
+        profile.Property(p => p.ContactPhone).HasMaxLength(PersonalDataRules.MaxPhoneLength).IsUnicode(false);
+        profile.Property<byte[]>("RowVersion").IsRowVersion();
+
+        var saved = modelBuilder.Entity<SavedTraveller>();
+        saved.ToTable("SavedTravellers", table => table.HasCheckConstraint("CK_SavedTravellers_Gender", "[Gender] IN ('Female','Male')"));
+        saved.HasKey(t => t.Id);
+        saved.Property(t => t.Id).ValueGeneratedNever();
+        saved.Property(t => t.CustomerId).HasMaxLength(64).IsUnicode(false);
+        saved.Property(t => t.GivenNames).HasMaxLength(PersonalDataRules.MaxNameLength);
+        saved.Property(t => t.Surname).HasMaxLength(PersonalDataRules.MaxNameLength);
+        saved.Property(t => t.Gender).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        saved.Property(t => t.ConsentWordingVersion).HasMaxLength(64).IsUnicode(false);
+        saved.Property<byte[]>("RowVersion").IsRowVersion();
+        saved.HasIndex(t => new { t.CustomerId, t.CreatedAt });
+
+        var consent = modelBuilder.Entity<MarketingConsentRecord>();
+        consent.ToTable("MarketingConsents", table => table.HasCheckConstraint("CK_MarketingConsents_Channel", "[Channel] IN ('Email')")); // append-only
+        consent.HasKey(c => c.Id);
+        consent.Property(c => c.Id).UseIdentityColumn();
+        consent.Property(c => c.CustomerId).HasMaxLength(64).IsUnicode(false);
+        consent.Property(c => c.Channel).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        consent.Property(c => c.WordingVersion).HasMaxLength(64).IsUnicode(false);
+        // One record per place in a customer's history (also the latest-record lookup): two parallel decisions cannot
+        // both follow the same latest one.
+        consent.HasIndex(c => new { c.CustomerId, c.Channel, c.Sequence }).IsUnique();
     }
 
     // Personal data (Q9, ADR 0020): kept only here, keyed by internal ids, with no foreign key to other schemas.
@@ -206,6 +243,60 @@ internal sealed class SqlCustomerStore(CustomersDbContext db) : ICustomerStore
             return true;
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        {
+            db.ChangeTracker.Clear();
+            return false;
+        }
+    }
+}
+
+internal sealed class SqlCustomerAccountStore(CustomersDbContext db) : ICustomerAccountStore
+{
+    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
+    private static readonly int[] _uniqueViolations = [2601, 2627];
+
+    public Task<CustomerProfile?> FindProfileAsync(string customerId, CancellationToken cancellationToken) =>
+        db.Set<CustomerProfile>().SingleOrDefaultAsync(p => p.CustomerId == customerId, cancellationToken);
+
+    public void AddProfile(CustomerProfile profile) => db.Set<CustomerProfile>().Add(profile);
+
+    public void RemoveProfile(CustomerProfile profile) => db.Set<CustomerProfile>().Remove(profile);
+
+    public Task<MarketingConsentRecord?> FindLatestConsentAsync(string customerId, ConsentChannel channel, CancellationToken cancellationToken) =>
+        db.Set<MarketingConsentRecord>().AsNoTracking()
+            .Where(c => c.CustomerId == customerId && c.Channel == channel)
+            .OrderByDescending(c => c.Sequence)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public void AddConsent(MarketingConsentRecord record) => db.Set<MarketingConsentRecord>().Add(record);
+
+    public Task<SavedTraveller?> FindTravellerAsync(Guid travellerId, CancellationToken cancellationToken) =>
+        db.Set<SavedTraveller>().SingleOrDefaultAsync(t => t.Id == travellerId, cancellationToken);
+
+    public async Task<IReadOnlyList<SavedTraveller>> ListTravellersAsync(string customerId, CancellationToken cancellationToken) =>
+        await db.Set<SavedTraveller>().AsNoTracking()
+            .Where(t => t.CustomerId == customerId)
+            .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+            .ToListAsync(cancellationToken);
+
+    public Task<int> CountTravellersAsync(string customerId, CancellationToken cancellationToken) =>
+        db.Set<SavedTraveller>().CountAsync(t => t.CustomerId == customerId, cancellationToken);
+
+    public void AddTraveller(SavedTraveller traveller) => db.Set<SavedTraveller>().Add(traveller);
+
+    public void RemoveTraveller(SavedTraveller traveller) => db.Set<SavedTraveller>().Remove(traveller);
+
+    public void Audit(BuildingBlocks.Audit.AuditEntry entry) => db.Set<BuildingBlocks.Audit.AuditEntry>().Add(entry);
+
+    public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
+            || exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
         {
             db.ChangeTracker.Clear();
             return false;

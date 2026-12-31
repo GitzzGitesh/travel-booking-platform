@@ -1,0 +1,97 @@
+/* One account section: a card with its heading, a short note, then its fields or list (design-system.md). */
+.section {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+/* The section cards' own headings only: dialog headings keep the global .sheet-head h2. */
+.section > h2 {
+  font-size: var(--text-xl);
+  font-weight: 700;
+}
+
+.note {
+  color: var(--color-muted);
+}
+
+.fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saved {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-control);
+}
+
+.list .who {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.list .who strong {
+  font-weight: 700;
+}
+
+.list .meta {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.wording {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-fill);
+}
+
+/* Multi-line consent wording: the box sits by the first line. Other checkboxes and radios keep the global primitive. */
+.checkbox.wording {
+  align-items: flex-start;
+}
+
+.checkbox.wording input {
+  margin-block-start: calc(var(--space-1) / 2);
+  flex: none;
+}
+
+.gender {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

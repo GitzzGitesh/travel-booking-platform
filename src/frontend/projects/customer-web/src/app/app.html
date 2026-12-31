@@ -154,6 +154,17 @@
           >My trips</a
         >
       </li>
+      @if (session.signedIn()) {
+        <li>
+          <a
+            routerLink="/account"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page"
+            (click)="menu.close()"
+            >Your account</a
+          >
+        </li>
+      }
       @for (item of comingSoon; track item) {
         <li>
           <span class="soon-item">{{ item }} <span class="badge">Soon</span></span>

@@ -137,6 +137,8 @@
   --press-scale: 0.97;
 
   --page-max: 1200px;
+  /* A single column of form cards (customer-web /account): readable line lengths inside the page column. */
+  --form-column-max: 48rem;
   --gutter: clamp(1rem, 3vw, 2rem);
   --tap: 44px;
 }

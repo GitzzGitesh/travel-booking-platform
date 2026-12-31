@@ -92,6 +92,16 @@ The full context is in [`../product/back-office-plan.md`](../product/back-office
 | BQ-28 | How long are a leaver's staff name and email kept? (BO-1) | Removed by hand under the staff-access runbook once the leaver ticket closes; automatic with BO-5 | Lawyer |
 | BQ-29 | May Operations search orders by traveller surname, and must those lookups be audited? (BO-1) | Yes, through `customers.read`; lookups are not audited, like other order reads | Lawyer |
 
+## 4c. Customer site (from the customer-site plan, 2026-12-31)
+
+The full context is in [`../product/customer-site-plan.md`](../product/customer-site-plan.md) section 2.2. Each question gets the next free Q number in [`open-questions.md`](open-questions.md) when its chunk is built.
+
+| # | Question | Default in the code until answered | Who answers |
+|---|---|---|---|
+| CQ-1 (Q26) | Account data retention: kept until deletion, or an inactivity purge? Is a self-service account closure needed? (C1) | Kept until the customer deletes it; closure through Help | Counsel |
+| CQ-2 (Q27) | Marketing and saved-traveller consent wording. Must a contact email be verified before any marketing send? Are minors allowed as saved travellers on the booker's consent? (C1) | Draft wordings (`*-2026-12-draft1`); no verification (no sender exists); minors allowed on the booker's statement | Counsel |
+| CQ-3 (Q28) | External ID user flow: email one-time code or password, social providers. May a display name be collected? (C1, C2) | Display name optional, on our account page only; scope `openid` only | Client |
+
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 
 These are working and recorded in their ADRs. The business can keep them or change them:
@@ -104,4 +114,5 @@ These are working and recorded in their ADRs. The business can keep them or chan
 - The itinerary and e-ticket email are English HTML, labelled "Itinerary", with no PDF (Q23).
 - A booking found after the payment hold was released is cancelled at the supplier and never charged (Q24, ADR 0040).
 - The legal pages are draft shells with no legal wording, kept out of search engines; no terms checkbox and no cookie banner until counsel answers (Q25).
+- Customer account data is kept until the customer deletes it; marketing email is off until an explicit opt-in against a versioned draft wording; up to 9 saved travellers, never with documents (Q26, Q27, ADR 0051).
 - Replaying an undelivered system message needs the `outbox.replay` permission and a ticket reference, with no second approver (ADR 0040).

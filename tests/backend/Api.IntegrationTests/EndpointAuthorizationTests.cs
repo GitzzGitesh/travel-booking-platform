@@ -99,6 +99,30 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
             .ShouldAllBe(e => !e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy != null && a.Policy.StartsWith("staff:")));
     }
 
+    // The customer's own account (ADR 0051): the customer policy only, never anonymous, never a staff policy. The HTTP
+    // matrix (401 anonymous or staff, 200 for the customer, 404 for another customer's traveller) is CustomerAccountTests.
+    [Theory]
+    [InlineData("GET", "/api/v1/customers/me/profile")]
+    [InlineData("PUT", "/api/v1/customers/me/profile")]
+    [InlineData("DELETE", "/api/v1/customers/me/profile")]
+    [InlineData("GET", "/api/v1/customers/me/marketing-consent")]
+    [InlineData("PUT", "/api/v1/customers/me/marketing-consent")]
+    [InlineData("GET", "/api/v1/customers/me/travellers")]
+    [InlineData("PUT", "/api/v1/customers/me/travellers/{travellerId:guid}")]
+    [InlineData("DELETE", "/api/v1/customers/me/travellers/{travellerId:guid}")]
+    public void Account_endpoints_require_the_customer_policy(string method, string route)
+    {
+        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment("Development"));
+
+        var endpoint = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Single(e => e.RoutePattern.RawText == route
+                && e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods.Contains(method));
+
+        endpoint.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull();
+        endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy)
+            .ShouldBe([TravelBooking.BuildingBlocks.Http.CustomerIdentity.Policy]);
+    }
+
     // The Development stand-ins can never act outside Development (ADR 0023, ADR 0028): a well-formed session protected with
     // the host's own keys is refused there when its issuer is the Development one. (Outside Development the routes are not
     // even mapped yet; this checks the authentication itself, for when they are.)

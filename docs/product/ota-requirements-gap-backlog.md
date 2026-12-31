@@ -105,15 +105,15 @@ Each table below has two parts, matched by ID:
 | CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029). Staff see the refund quote before cancelling (ADR 0037, F-41); batch 4: the customer sees an indicative quote before asking (`GET /api/v1/orders/{orderId}/cancellation-quote`, F-68); staff still cancel. Self-service cancellation waits on Q22 | Partial |
 | CUS-19 | Refund tracking | Refund amount and status on the booking | Batch 4: `refunds` on `GET /api/v1/orders/{id}` (customer status, amount once approved, dates; F-68) and on the booking page | Done |
 | CUS-20 | Changes and exchanges | Date change and re-issue | none | Not implemented |
-| CUS-21 | Account and profile | Profile, contact, preferences | none | Not implemented |
-| CUS-22 | Saved travellers | With consent | none | Not implemented |
+| CUS-21 | Account and profile | Profile, contact, preferences | `cw/account/account-page.ts`, `profile-form.ts`; `/api/v1/customers/me/profile` (ADR 0051); `CustomerAccountTests` | Verified (C1; booking prefill in C3) |
+| CUS-22 | Saved travellers | With consent | `cw/account/saved-travellers.ts`; `/api/v1/customers/me/travellers` (ADR 0051); `CustomerAccountTests` | Partial (C1: API and account page; the booking picker is C3) |
 | CUS-23 | Legal pages and consent | CGV/terms, privacy, cookies, agency identity, withdrawal right, price validity | Batch 7: four prerendered shells (`/legal/terms`, `/legal/privacy`, `/legal/cookies`, `/legal/notice`), linked from the footer, each with a "Draft awaiting counsel" notice, the topics it will cover and robots noindex; only facts already true (company, head office and email; the cookies the site sets). No legal wording | Shells done; texts await counsel (Q25) |
 | CUS-24 | Support, 404 and error pages | Branded 404/500, help | Batch 7 (F-91): a wildcard route to a branded 404 page sent with HTTP 404 and `no-store` (an unknown legal slug too; the URL is never echoed); a static branded 500 page sent by the SSR error handler with HTTP 500 and `no-store`, plain text if it cannot be read; a prerendered help page (`/help`) with the footer contact channels, finding a booking, references, cancellation requests (Q22) and offline-only bookings (Q13); Help in the footer | Done |
 | CUS-25 | Homepage discovery | Popular routes, offers, SEO landing pages | Search form + 3 cards | Partial |
 | CUS-26 | Promotions and promo codes | Server-side validated discounts | none | Not implemented |
 | CUS-27 | Accessibility | WCAG 2.2 AA | axe on all E2E journeys (`tests/e2e/support/page-checks.ts`) | Verified (EN, LTR) |
 | CUS-28 | Responsive | 360/768/1440, no horizontal scroll | Flights E2E at 360/390/768 | Partial (other pages not E2E-checked) |
-| CUS-29 | Notification preferences and marketing opt-in | Explicit opt-in (R-4) | none | Not implemented |
+| CUS-29 | Notification preferences and marketing opt-in | Explicit opt-in (R-4) | `cw/account/marketing-preference.ts`; `/api/v1/customers/me/marketing-consent`, append-only `customers.MarketingConsents` (ADR 0051) | Verified (C1; no marketing email is sent until a sender exists, BO-19) |
 
 ### What to do
 
@@ -127,7 +127,7 @@ Each table below has two parts, matched by ID:
 | CUS-06 | Render the breakdown + fee line | P0 | 2/3/5 | Breakdown on selection and payment matches the server | M1 |
 | CUS-07 | — | — | — | Re-verify with the real supplier | M3 |
 | CUS-08 | Hotels phase 2 (see HTL) | P1 | 8/12/18 | Benchmark hotel UX | Post |
-| CUS-09 | +216 default, country picker, transliteration hint | P0 | 2/3/5 | Tunisian traveller completes the form unaided | M4 |
+| CUS-09 | +216 default, country picker, transliteration hint | P0 | 2/3/5 | Tunisian traveller completes the form unaided. C1: the shared `shared/countries.ts` and `shared/phone-field.ts` (+216 preselected, E.164), used on the account page; the booking form follows in C3 | M4 |
 | CUS-10 | Identity card (CIN) rules if suppliers accept it | P1 | 1/2/3 | Per supplier requirement | Prod |
 | CUS-11 | Provision the tenant; Staging smoke test; end-session | P0 | 3/5/8 (in PLT-05) | Real sign-in in Staging | M2 |
 | CUS-12 | — | — | — | — | — |
@@ -139,15 +139,15 @@ Each table below has two parts, matched by ID:
 | CUS-18 | Quote from fare rules or supplier (needs FLT-04) | P0 | in FLT-04 | Quote shown; staff complete it | M4 |
 | CUS-19 | Add refund summary to the order API and UI | P0 | 2/3/5 | Customer sees refund state | M4 |
 | CUS-20 | Supplier exchange API; at launch, support handles it | P2 | 10/15/25 | — | Post |
-| CUS-21 | Basic account page | P1 | 3/5/8 | Profile editable | Prod |
-| CUS-22 | Traveller profiles with consent | P2 | 5/8/12 | — | Post |
+| CUS-21 | Basic account page | P1 | 3/5/8 | Profile editable. Done in C1 (customer-site plan) | Prod |
+| CUS-22 | Traveller profiles with consent | P2 | 5/8/12 | API and account page done in C1; the booking picker in C3 | Post |
 | CUS-23 | Counsel drafts; pages, footer, terms checkbox with evidence (see CMP-02) | P0 | 3/5/8 | Counsel sign-off; acceptance recorded per order. Shells and footer links done in batch 7; texts await counsel (Q25) | M4 |
 | CUS-24 | Wildcard route, SSR 500 page, help page | P0 | 2/3/5 | No unbranded errors. Done in batch 7 | M4 |
 | CUS-25 | Popular Tunisian routes, SEO pages | P1 | 3/5/8 | — | Prod |
 | CUS-26 | Promotion engine with maker-checker | P2 | 8/12/18 | — | Post |
 | CUS-27 | Re-run in FR and AR (RTL) | P0 | in L10N | axe passes in all locales | M4 |
 | CUS-28 | E2E responsive checks for booking, trips, hotels | P1 | 1/2/3 | No overflow on any page | M4 |
-| CUS-29 | Opt-in capture and preference page | P0 | 2/3/5 | Opt-in recorded with timestamp and text version | M4 |
+| CUS-29 | Opt-in capture and preference page | P0 | 2/3/5 | Opt-in recorded with timestamp and text version. Done in C1 (draft wording until counsel, Q27) | M4 |
 
 ---
 
@@ -377,7 +377,7 @@ All CMP rows are **Not implemented** today. Most need counsel first; every row i
 |---|---|---|---|---|---|---|
 | CMP-01 | INPDP declaration and transfer authorisation inputs | Processing inventory and data-flow map from engineering | P0 | 2/3/5 | Filing submitted by the client | M2 |
 | CMP-02 | Consent and terms acceptance evidence | Store the terms version and acceptance time per order; separate marketing opt-in | P0 | 2/3/5 | Evidence exportable. **Deferred (batch 7):** an acceptance record must name a versioned, approved text, so recording acceptance of a draft would evidence consent to nothing; the orders column, migration and contract change are built with the approved texts in one change, once counsel answers Q25 (one text or several, FR/AR, withdrawal wording R-12, BIZ-04) | M4 |
-| CMP-03 | Data-subject requests | Access export, rectification, objection workflow (staff tool) | P0 | 3/5/8 | A request is fulfilled within the policy | M4 |
+| CMP-03 | Data-subject requests | Access export, rectification, objection workflow (staff tool) | P0 | 3/5/8 | A request is fulfilled within the policy. Includes an audited staff erasure of account data (`customers.Profiles`, `customers.SavedTravellers`, ADR 0051) under a personal-data permission; until then the runbook sends the customer to `/account` and forbids manual deletes (C1 review) | M4 |
 | CMP-04 | Children's data | Counsel's opinion on art. 28; implement the agreed basis | P0 | 1/2/4 | Counsel sign-off | M4 |
 | CMP-05 | Destruction process | Counsel on art. 45; document the purge evidence | P1 | 1/2/3 | Purge evidence report | Prod |
 | CMP-06 | Security audit (ANCS / 2007 arrêté) | External auditor; remediation | P0 | in QA-04 | Audit report | Pilot |
