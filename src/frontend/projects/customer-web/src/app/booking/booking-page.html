@@ -154,13 +154,22 @@
           <circle class="sm-ring" cx="32" cy="32" r="26" pathLength="1" />
           <path class="sm-tick" d="M20 33l8 8 16-18" pathLength="1" />
         </svg>
-        <p>
-          We have emailed your confirmation. Keep the booking reference for your trip.
-          @if (state.order.status === 'PartiallyConfirmed') {
-            You are charged only for what the {{ supplier() }} confirmed.
-          }
-        </p>
+        <p>We have emailed your confirmation.</p>
+      }
 
+      @if (nextSteps(); as next) {
+        <section class="card step next-steps" aria-labelledby="next-steps-heading">
+          <h2 id="next-steps-heading">What happens next</h2>
+          <ul class="next-steps-list">
+            @for (line of next.steps; track $index) {
+              <li>{{ line }}</li>
+            }
+          </ul>
+          <p class="note">Questions about your trip? <a routerLink="/help">See Help</a>.</p>
+        </section>
+      }
+
+      @if (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed') {
         <section class="card step cancellation" aria-labelledby="cancellation-heading">
           <h2 id="cancellation-heading">Cancel this booking</h2>
           @switch (state.order.cancellationRequest?.status) {
@@ -280,6 +289,32 @@
             @for (traveller of travellers.controls; track $index; let i = $index) {
               <fieldset class="card traveller" [formGroup]="traveller">
                 <legend>{{ travellerLabel(traveller.controls.type.value, i) }}</legend>
+                @let options = pickerOptions(traveller.controls.type.value);
+                @if (options.length && !allPickedElsewhere(i, options)) {
+                  <!-- CUS-22: fills this row only; nothing is sent until "Continue to payment". -->
+                  <label class="picker">
+                    <span class="field-label">Fill in from a saved traveller</span>
+                    <select
+                      class="field-select"
+                      [id]="'saved-traveller-' + i"
+                      (change)="pick(i, $any($event.target).value)"
+                    >
+                      <option value="" [selected]="!picks()[i]">Choose</option>
+                      @for (saved of options; track saved.travellerId) {
+                        <option
+                          [value]="saved.travellerId"
+                          [selected]="picks()[i] === saved.travellerId"
+                          [disabled]="pickedElsewhere(i, saved.travellerId)"
+                        >
+                          {{ saved.givenNames }} {{ saved.surname }}
+                          @if (pickedElsewhere(i, saved.travellerId)) {
+                            (already chosen)
+                          }
+                        </option>
+                      }
+                    </select>
+                  </label>
+                }
                 <div class="grid">
                   <label>
                     <span class="field-label">Given names</span>
@@ -289,6 +324,7 @@
                       autocomplete="off"
                       maxlength="60"
                       [attr.aria-invalid]="invalid(traveller.controls.givenNames)"
+                      [attr.aria-describedby]="'names-hint-' + i"
                     />
                   </label>
                   <label>
@@ -299,8 +335,12 @@
                       autocomplete="off"
                       maxlength="60"
                       [attr.aria-invalid]="invalid(traveller.controls.surname)"
+                      [attr.aria-describedby]="'names-hint-' + i"
                     />
                   </label>
+                  <p class="field-hint" [id]="'names-hint-' + i">
+                    Latin letters (A to Z) only. Spaces, hyphens and apostrophes are allowed.
+                  </p>
                   <label>
                     <span class="field-label">Date of birth</span>
                     <input
@@ -355,24 +395,30 @@
                       />
                     </label>
                     <label>
-                      <span class="field-label">Issuing country (2 letters)</span>
-                      <input
-                        class="field-input"
+                      <span class="field-label">Issuing country</span>
+                      <select
+                        class="field-select"
                         formControlName="issuingCountry"
-                        autocomplete="off"
-                        maxlength="2"
                         [attr.aria-invalid]="invalid(traveller.controls.issuingCountry)"
-                      />
+                      >
+                        <option value="" disabled>Choose</option>
+                        @for (option of countries; track option.code) {
+                          <option [value]="option.code">{{ option.name }}</option>
+                        }
+                      </select>
                     </label>
                     <label>
-                      <span class="field-label">Nationality (2 letters)</span>
-                      <input
-                        class="field-input"
+                      <span class="field-label">Nationality</span>
+                      <select
+                        class="field-select"
                         formControlName="nationality"
-                        autocomplete="off"
-                        maxlength="2"
                         [attr.aria-invalid]="invalid(traveller.controls.nationality)"
-                      />
+                      >
+                        <option value="" disabled>Choose</option>
+                        @for (option of countries; track option.code) {
+                          <option [value]="option.code">{{ option.name }}</option>
+                        }
+                      </select>
                     </label>
                     <label>
                       <span class="field-label">Document expiry date</span>
@@ -402,17 +448,20 @@
                     [attr.aria-invalid]="invalid(contact.controls.email)"
                   />
                 </label>
-                <label>
-                  <span class="field-label">Mobile phone (e.g. +447700900123)</span>
-                  <input
-                    class="field-input"
-                    type="tel"
+                <div class="phone-group">
+                  <app-phone-field
                     formControlName="phone"
-                    autocomplete="tel"
-                    maxlength="16"
-                    [attr.aria-invalid]="invalid(contact.controls.phone)"
+                    label="Mobile phone"
+                    inputId="contact-phone"
+                    [invalid]="invalid(contact.controls.phone)"
+                    [describedBy]="invalid(contact.controls.phone) ? 'contact-phone-error' : ''"
                   />
-                </label>
+                  @if (invalid(contact.controls.phone)) {
+                    <span id="contact-phone-error" class="field-error"
+                      >Enter the mobile number without the country code, such as 20 123 456.</span
+                    >
+                  }
+                </div>
               </div>
             </fieldset>
 

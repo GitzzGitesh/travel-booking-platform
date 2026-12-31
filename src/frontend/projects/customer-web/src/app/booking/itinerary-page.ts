@@ -19,7 +19,7 @@ import {
   type OrderResponse,
 } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
-import { localDate, localTime } from '../flights/flight-format';
+import { bookedFlight, localDate, localTime } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
 import { cancellationTermsText } from './cancellation-terms';
 import { PriceBreakdown } from './price-breakdown';
@@ -45,7 +45,7 @@ function itemView(item: OrderItemResponse) {
     cabin: flight?.cabin ?? null,
     segments: (flight?.legs ?? []).flatMap((leg) =>
       leg.segments.map((s) => ({
-        flight: s.flightNumber,
+        flight: bookedFlight(s), // "Tunisair TU712", or the number alone (F-135)
         route: `${s.origin} to ${s.destination}`,
         departs: atAirport(s.departureLocal, s.originTimeZone),
         arrives: atAirport(s.arrivalLocal, s.destinationTimeZone),

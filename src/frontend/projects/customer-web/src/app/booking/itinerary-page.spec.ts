@@ -145,6 +145,38 @@ describe('ItineraryPage', () => {
     expect(text).toContain('Total');
   });
 
+  it('names the airline before the flight number, or shows the code alone (F-135)', async () => {
+    const segment = (flightNumber: string, marketingCarrierName: string | null) => ({
+      marketingCarrier: flightNumber.slice(0, 2),
+      marketingCarrierName,
+      flightNumber,
+      origin: 'TUN',
+      destination: 'CDG',
+      departureLocal: '2026-10-19T07:05:00',
+      arrivalLocal: '2026-10-19T09:20:00',
+      originTimeZone: null,
+      destinationTimeZone: null,
+    });
+    const named = item({
+      product: 'Flight',
+      flight: {
+        cabin: 'Economy',
+        adults: 1,
+        children: 0,
+        infants: 0,
+        legs: [{ segments: [segment('TU712', 'Tunisair'), segment('ZZ202', null)] }],
+      },
+    });
+    const fixture = await ready([named]);
+    http.expectOne(`/api/v1/orders/${orderId}/travellers`).flush({ contact: {}, travellers: [] });
+    await settle();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Flight Tunisair TU712');
+    expect(text).toContain('Flight ZZ202'); // an airline outside our data: its code, never a blank
+  });
+
   it('shows nothing booked before the booking is confirmed', async () => {
     const fixture = await ready(
       [item({ product: 'Flight', status: 'PendingConfirmation' })],

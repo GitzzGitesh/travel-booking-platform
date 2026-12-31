@@ -62,6 +62,12 @@ let nextId = 0;
       gap: var(--space-2);
       margin-block-start: var(--space-1);
     }
+    /* Narrow phones (CUS-09): the country code wraps above the number, so neither is cut. */
+    @media (max-width: 399.98px) {
+      .phone {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
   `,
 })
 export class PhoneField implements ControlValueAccessor {

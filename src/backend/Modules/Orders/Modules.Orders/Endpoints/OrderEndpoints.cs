@@ -345,7 +345,7 @@ internal sealed record FlightItineraryResponse(IReadOnlyList<FlightLegResponse> 
     public static FlightItineraryResponse From(FlightItinerary itinerary) => new(
         [.. itinerary.Legs.Select(leg => new FlightLegResponse([.. leg.Segments.Select(s => new FlightLegSegmentResponse(
             s.MarketingCarrier, s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal,
-            s.OriginTimeZone, s.DestinationTimeZone))]))],
+            s.OriginTimeZone, s.DestinationTimeZone, s.MarketingCarrierName))]))],
         itinerary.Cabin, itinerary.Adults, itinerary.Children, itinerary.Infants);
 }
 
@@ -353,11 +353,12 @@ internal sealed record FlightLegResponse(IReadOnlyList<FlightLegSegmentResponse>
 
 /// <summary>
 /// One booked flight, as in search: departure and arrival are local times at the origin and destination airports (ADR 0010),
-/// with those airports' IANA time zones when they are in the reference data (null otherwise).
+/// with those airports' IANA time zones when they are in the reference data (null otherwise), and the marketing airline's
+/// name when it is in the reference data (null otherwise: show the code).
 /// </summary>
 internal sealed record FlightLegSegmentResponse(
     string MarketingCarrier, string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal,
-    string? OriginTimeZone, string? DestinationTimeZone);
+    string? OriginTimeZone, string? DestinationTimeZone, string? MarketingCarrierName);
 
 /// <summary>The stay of a hotel item: the property, its local dates, the room and board. On the order page only.</summary>
 internal sealed record HotelStayResponse(string Hotel, string Address, string CheckIn, string CheckOut, int Nights, string Room, string Board)

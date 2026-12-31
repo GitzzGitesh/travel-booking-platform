@@ -2973,7 +2973,8 @@
           "departureLocal",
           "arrivalLocal",
           "originTimeZone",
-          "destinationTimeZone"
+          "destinationTimeZone",
+          "marketingCarrierName"
         ],
         "type": "object",
         "properties": {
@@ -3004,6 +3005,12 @@
             ]
           },
           "destinationTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketingCarrierName": {
             "type": [
               "null",
               "string"

@@ -128,7 +128,7 @@ internal sealed partial class OrderBookingSettledHandler(
             facts.Add(new FlightNotice(
                 itinerary?.Cabin,
                 [.. (itinerary?.Legs ?? []).SelectMany(l => l.Segments).Select(s => new FlightSegmentNotice(
-                    s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal, s.OriginTimeZone, s.DestinationTimeZone))],
+                    s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal, s.OriginTimeZone, s.DestinationTimeZone, s.MarketingCarrierName))],
                 item.TicketNumbers ?? []));
         }
 

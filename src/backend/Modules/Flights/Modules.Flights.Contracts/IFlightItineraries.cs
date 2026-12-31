@@ -20,6 +20,10 @@ public sealed record FlightItineraryLeg(IReadOnlyList<FlightItinerarySegment> Se
 /// One flight. Departure and arrival are local times at their own airports (ADR 0010), never converted, with those
 /// airports' IANA time zones when they are in the reference data (null otherwise).
 /// </summary>
+/// <param name="MarketingCarrierName">
+/// The marketing airline's name from Flights' reference data (CUS-04), or null for an airline outside it: then the
+/// <paramref name="MarketingCarrier"/> code is shown instead, never a blank.
+/// </param>
 public sealed record FlightItinerarySegment(
     string MarketingCarrier, string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal,
-    string? OriginTimeZone, string? DestinationTimeZone);
+    string? OriginTimeZone, string? DestinationTimeZone, string? MarketingCarrierName = null);

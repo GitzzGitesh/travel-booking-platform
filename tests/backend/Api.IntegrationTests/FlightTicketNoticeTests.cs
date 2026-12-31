@@ -74,7 +74,7 @@ public sealed class FlightTicketNoticeTests
         await Handler().HandleAsync(Settled(), TestContext.Current.CancellationToken);
 
         var notice = _store.Added.ShouldHaveSingleItem();
-        notice.TemplateVersion.ShouldBe(2);
+        notice.TemplateVersion.ShouldBe(3);
         var text = NoticeTemplates.Render(notice.Kind, notice.Culture, BookingNoticeValues.FromJson(notice.Values)).TextBody;
         text.ShouldContain("Flight: TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (Africa/Tunis), arrives 10:30 (Europe/Paris)");
         text.ShouldContain("Flight: TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (local time), arrives Wed 13 Jan 2027 06:10 (local time)"); // never converted
@@ -85,6 +85,36 @@ public sealed class FlightTicketNoticeTests
 
         NoticeTemplates.Render(NoticeTemplates.BookingCancelled, "en", BookingNoticeValues.FromJson(notice.Values)).TextBody
             .ShouldNotContain("E-ticket"); // only confirmations carry the e-ticket
+    }
+
+    [Fact]
+    public async Task The_airline_name_comes_before_the_flight_number_and_an_unknown_airline_keeps_its_code()
+    {
+        _itineraries.Itinerary = new FlightItinerary(
+            [new FlightItineraryLeg([Segment("Africa/Tunis", "Europe/Paris") with { MarketingCarrierName = "Tunisair" }]), new FlightItineraryLeg([Segment(null, null)])],
+            "Economy", 1, 0, 0);
+
+        await Handler().HandleAsync(Settled(), TestContext.Current.CancellationToken);
+
+        var text = NoticeTemplates.Render(NoticeTemplates.BookingConfirmed, "en", BookingNoticeValues.FromJson(_store.Added.Single().Values)).TextBody;
+        text.ShouldContain("Flight: Tunisair TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (Africa/Tunis)");
+        text.ShouldContain("Flight: TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (local time)"); // F-135: the code, never a blank
+    }
+
+    [Fact]
+    public void F137_version2_values_render_without_airline_names()
+    {
+        // As a version 2 notice stored them, before airline names existed.
+        var stored = $$"""
+            {"orderId":"{{_orderId}}","bookingReferences":["ABC234"],"chargedAmount":"270","chargedCurrency":"XTS","stays":null,
+             "flights":[{"cabin":"Economy","segments":[{"flightNumber":"TU712","origin":"TUN","destination":"CDG","departureLocal":"2027-01-12T08:05:00",
+             "arrivalLocal":"2027-01-12T10:30:00","originZone":"Africa/Tunis","destinationZone":"Europe/Paris"}],"ticketNumbers":["9990000000001"]}]}
+            """;
+
+        var text = NoticeTemplates.Render(NoticeTemplates.BookingConfirmed, "en", BookingNoticeValues.FromJson(stored)).TextBody;
+
+        text.ShouldContain("Flight: TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (Africa/Tunis), arrives 10:30 (Europe/Paris)");
+        text.ShouldContain("E-ticket numbers: 9990000000001");
     }
 
     [Fact]

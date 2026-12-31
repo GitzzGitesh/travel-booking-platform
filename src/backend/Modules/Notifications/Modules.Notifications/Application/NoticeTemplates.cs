@@ -20,8 +20,13 @@ internal sealed record FlightNotice(string? Cabin, IReadOnlyList<FlightSegmentNo
 
 /// <param name="FlightNumber">As the supplier gives it, carrier code included (as on the booking page).</param>
 /// <param name="OriginZone">The origin airport's IANA zone, when known; the departure is shown as local time otherwise.</param>
+/// <param name="CarrierName">
+/// The marketing airline's name (version 3), shown before the flight number; null for an airline outside Flights'
+/// reference data and in a version 2 notice, which then show the flight number alone.
+/// </param>
 internal sealed record FlightSegmentNotice(
-    string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal, string? OriginZone, string? DestinationZone);
+    string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal, string? OriginZone, string? DestinationZone,
+    string? CarrierName = null);
 
 internal sealed record BookingNoticeValues(
     Guid OrderId, IReadOnlyList<string> BookingReferences, string? ChargedAmount, string? ChargedCurrency, IReadOnlyList<StayNotice>? Stays = null,
@@ -54,9 +59,10 @@ internal static class NoticeTemplates
 
     /// <summary>
     /// Bumped when a template's meaning changes; stored on each notification. 2: confirmations list the flights and their
-    /// ticket numbers (CUS-16); a version 1 notice has none, and renders as before.
+    /// ticket numbers (CUS-16); a version 1 notice has none, and renders as before. 3: each flight carries its airline's
+    /// name (CUS-04); a version 2 notice has none, and shows the flight number alone.
     /// </summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     public const string DefaultCulture = "en";
 
@@ -148,7 +154,8 @@ internal static class NoticeTemplates
             var arrival = segment.ArrivalLocal.Date == segment.DepartureLocal.Date
                 ? segment.ArrivalLocal.ToString(texts.TimeFormat, culture)
                 : segment.ArrivalLocal.ToString(texts.FlightTimeFormat, culture);
-            yield return (texts.FlightLabel, string.Format(culture, texts.FlightFormat, segment.FlightNumber, segment.Origin, segment.Destination,
+            var flightNumber = string.IsNullOrWhiteSpace(segment.CarrierName) ? segment.FlightNumber : $"{segment.CarrierName} {segment.FlightNumber}";
+            yield return (texts.FlightLabel, string.Format(culture, texts.FlightFormat, flightNumber, segment.Origin, segment.Destination,
                 segment.DepartureLocal.ToString(texts.FlightTimeFormat, culture), segment.OriginZone ?? texts.LocalTime, arrival, segment.DestinationZone ?? texts.LocalTime));
         }
 

@@ -83,7 +83,9 @@ test.describe('hotel booking', () => {
     await page.getByLabel('Date of birth').fill('1990-05-17');
     await page.getByLabel('Gender (as on the document)').selectOption('Female');
     await page.getByLabel('Email').fill('ada.testperson@example.com');
-    await page.getByLabel('Mobile phone (e.g. +447700900123)').fill('+447700900123');
+    // CUS-09: +216 stays preselected; only the national number is typed.
+    await expect(page.getByLabel('Country code')).toHaveValue('TN');
+    await page.locator('#contact-phone').fill('20 123 456');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 
     await expect(page.getByRole('heading', { name: 'Payment' })).toBeFocused();
@@ -93,6 +95,11 @@ test.describe('hotel booking', () => {
     await expect(page.locator('.summary')).toContainText('Confirmed', { timeout: 30_000 });
     await expect(page.locator('.summary')).toContainText('Booking reference');
     await expect(page.locator('.summary .reference')).toContainText('MH');
+    // CUS-15: what happens next, for a hotel stay.
+    await expect(page.getByRole('heading', { name: 'What happens next' })).toBeVisible();
+    await expect(page.locator('.next-steps')).toContainText(
+      'give the hotel your booking reference',
+    );
     await expectNoAccessibilityViolations(page);
     expect(errors).toEqual([]);
   });

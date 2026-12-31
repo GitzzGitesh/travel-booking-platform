@@ -1,5 +1,6 @@
 import type { FlightFareResponse } from '@travel-booking/api-client';
 import {
+  bookedFlight,
   fareSummary,
   formatDuration,
   formatMoney,
@@ -9,6 +10,15 @@ import {
 } from './flight-format';
 
 describe('flight formatting', () => {
+  it('names the airline before the flight number, or shows the number alone for an unknown airline (F-135)', () => {
+    expect(bookedFlight({ flightNumber: 'TU712', marketingCarrierName: 'Tunisair' })).toBe(
+      'Tunisair TU712',
+    );
+    expect(bookedFlight({ flightNumber: 'ZZ202', marketingCarrierName: null })).toBe('ZZ202');
+    expect(bookedFlight({ flightNumber: 'ZZ202', marketingCarrierName: '  ' })).toBe('ZZ202');
+    expect(bookedFlight({ flightNumber: 'ZZ202' })).toBe('ZZ202');
+  });
+
   it('formats money from the string amount without float rounding', () => {
     expect(formatMoney({ amount: '1234.5', currency: 'EUR' }, 'en-GB')).toBe('€1,234.50');
     expect(formatMoney({ amount: '0.1', currency: 'EUR' }, 'en-GB')).toBe('€0.10');

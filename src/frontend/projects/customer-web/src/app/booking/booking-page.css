@@ -335,3 +335,38 @@ h1 {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* CUS-22: the saved-traveller picker, above the row it fills. */
+.picker {
+  display: grid;
+  gap: var(--space-1);
+  max-inline-size: 24rem;
+  margin-block-end: var(--space-4);
+}
+
+/* CUS-09: the Latin-letters hint, under the names, across the whole row. */
+.field-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+/* The phone group (country code and number) takes a full row, so the code select never squeezes the number. */
+.phone-group {
+  grid-column: 1 / -1;
+}
+
+/* CUS-15: what happens next, one step per line. */
+.next-steps-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+/* Long airline names wrap rather than widen the leg (CUS-04). */
+.leg-flights {
+  overflow-wrap: anywhere;
+  text-align: center;
+}

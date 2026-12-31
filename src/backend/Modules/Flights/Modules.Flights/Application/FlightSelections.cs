@@ -76,15 +76,18 @@ internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSele
     }
 }
 
-/// <summary><see cref="IFlightItineraries"/>: the stored selection's flights and passenger mix (a read).</summary>
-internal sealed class FlightItineraries(ISelectedOfferStore store, IAirportDirectory airports) : IFlightItineraries
+/// <summary>
+/// <see cref="IFlightItineraries"/>: the stored selection's flights and passenger mix (a read), with each airline's name
+/// from the reference data (only the name crosses the boundary; an airline outside it has none).
+/// </summary>
+internal sealed class FlightItineraries(ISelectedOfferStore store, IAirportDirectory airports, IAirlineDirectory airlines) : IFlightItineraries
 {
     public async Task<FlightItinerary?> GetItineraryAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
         await store.FindByIdAsync(selectedOfferId, cancellationToken) is { } offer
             ? new FlightItinerary(
                 [.. offer.Slices.Select(slice => new FlightItineraryLeg([.. slice.Segments.Select(s => new FlightItinerarySegment(
                     s.MarketingCarrier, s.FlightNumber, s.Origin.Value, s.Destination.Value, s.DepartureLocal, s.ArrivalLocal,
-                    airports.Find(s.Origin)?.TimeZoneId, airports.Find(s.Destination)?.TimeZoneId))]))],
+                    airports.Find(s.Origin)?.TimeZoneId, airports.Find(s.Destination)?.TimeZoneId, airlines.Find(s.MarketingCarrier)?.Name))]))],
                 offer.Cabin.ToString(), offer.Adults, offer.Children, offer.Infants)
             : null;
 }
