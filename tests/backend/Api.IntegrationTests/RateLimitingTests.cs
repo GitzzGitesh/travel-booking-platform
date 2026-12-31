@@ -47,6 +47,10 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
         ["/api/v1/session/sign-in"] = RateLimitPolicies.Anonymous,
         ["/api/v1/session/development-sign-in"] = RateLimitPolicies.Anonymous,
 
+        // The sign-in page's options and federated sign-out (ADR 0052): as sign-in.
+        ["/api/v1/session/sign-in-options"] = RateLimitPolicies.Anonymous,
+        ["/api/v1/session/end-session"] = RateLimitPolicies.Anonymous,
+
         // Payment provider notifications (webhooks, ADR 0006): their own budget, mapped when a provider sends them.
         ["/api/v1/payments/notifications/{providerId}"] = RateLimitPolicies.PaymentNotifications,
     };

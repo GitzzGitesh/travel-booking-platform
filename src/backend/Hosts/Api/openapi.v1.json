@@ -1138,11 +1138,28 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "302": {
             "description": "Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           },
           "503": {
             "description": "Service Unavailable",
@@ -1153,6 +1170,39 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/session/sign-in-options": {
+      "get": {
+        "tags": [
+          "Customer session"
+        ],
+        "operationId": "GetCustomerSignInOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerSignInOptionsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session/end-session": {
+      "get": {
+        "tags": [
+          "Customer session"
+        ],
+        "operationId": "EndCustomerSession",
+        "responses": {
+          "302": {
+            "description": "Found"
           }
         }
       }
@@ -2793,6 +2843,17 @@
         "properties": {
           "customerId": {
             "type": "string"
+          }
+        }
+      },
+      "CustomerSignInOptionsResponse": {
+        "required": [
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
           }
         }
       },

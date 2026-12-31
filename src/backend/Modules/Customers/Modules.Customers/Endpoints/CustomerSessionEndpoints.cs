@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using TravelBooking.BuildingBlocks.Http;
@@ -28,16 +29,67 @@ internal static class CustomerSessionEndpoints
     // For the UI only (what to show); the server checks every call itself.
     public static Ok<CustomerSessionResponse> Current(ClaimsPrincipal user) => TypedResults.Ok(new CustomerSessionResponse(user.CustomerId()!));
 
-    public static async Task<Results<ChallengeHttpResult, ProblemHttpResult>> SignIn(IAuthenticationSchemeProvider schemes, string? returnUrl = null)
+    public const string SignInMode = "sign-in";
+
+    /// <summary>Sign-up: the same user flow with <c>prompt=create</c>, so the tenant opens on "create account" (ADR 0052).</summary>
+    public const string SignUpMode = "sign-up";
+
+    // mode: sign-in (the default) or sign-up; anything else is 400, with or without a tenant.
+    public static async Task<Results<ChallengeHttpResult, ProblemHttpResult>> SignIn(
+        IAuthenticationSchemeProvider schemes, string? returnUrl = null, string? mode = null)
     {
-        if (await schemes.GetSchemeAsync(CustomerSessions.SignInScheme) is null)
+        if (mode is not (null or SignInMode or SignUpMode))
+        {
+            return TypedResults.Problem(statusCode: StatusCodes.Status400BadRequest, type: "invalid-request",
+                title: $"mode is {SignInMode} or {SignUpMode}.");
+        }
+
+        if (!await SignInConfigured(schemes))
         {
             return TypedResults.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, type: "customer-sign-in-unavailable",
                 title: "Sign-in is not available yet. Try again later.");
         }
 
-        return TypedResults.Challenge(new AuthenticationProperties { RedirectUri = IsLocal(returnUrl) ? returnUrl : "/" }, [CustomerSessions.SignInScheme]);
+        var properties = new OpenIdConnectChallengeProperties { RedirectUri = IsLocal(returnUrl) ? returnUrl : "/" };
+        if (mode == SignUpMode)
+        {
+            properties.Prompt = "create"; // sent on the authorization request only, never kept in the state
+        }
+
+        return TypedResults.Challenge(properties, [CustomerSessions.SignInScheme]);
     }
+
+    // What the sign-in page may offer (ADR 0052): whether the tenant is configured (sign-in can start, and sign-out
+    // continues at the tenant). It says nothing about any customer.
+    public static async Task<Ok<CustomerSignInOptionsResponse>> SignInOptions(IAuthenticationSchemeProvider schemes)
+    {
+        return TypedResults.Ok(new CustomerSignInOptionsResponse(await SignInConfigured(schemes)));
+    }
+
+    // Federated sign-out (ADR 0052): the local session ends first, whatever happens next; then the tenant's
+    // end_session_endpoint when the tenant is configured (it returns through SignedOutCallbackPath), otherwise straight
+    // to the signed-out page. A tenant step that cannot start never leaves the customer signed in here.
+    public static async Task<Results<EmptyHttpResult, RedirectHttpResult>> EndSession(HttpContext http, IAuthenticationSchemeProvider schemes)
+    {
+        await http.SignOutAsync(CustomerIdentity.SessionScheme);
+        if (await SignInConfigured(schemes))
+        {
+            try
+            {
+                await http.SignOutAsync(CustomerSessions.SignInScheme, new AuthenticationProperties { RedirectUri = CustomerSessions.SignedOutPage });
+                return TypedResults.Empty; // the handler answered with the redirect to the tenant
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or IOException)
+            {
+                CustomerSessions.EndSessionUnavailable(http, exception);
+            }
+        }
+
+        return TypedResults.Redirect(CustomerSessions.SignedOutPage);
+    }
+
+    private static async Task<bool> SignInConfigured(IAuthenticationSchemeProvider schemes) =>
+        await schemes.GetSchemeAsync(CustomerSessions.SignInScheme) is not null;
 
     public static async Task<NoContent> SignOut(HttpContext http)
     {
@@ -75,3 +127,6 @@ internal static class CustomerSessionEndpoints
 
 /// <param name="CustomerId">Our internal customer id; every call is still checked on the server.</param>
 internal sealed record CustomerSessionResponse(string CustomerId);
+
+/// <param name="Available">Whether sign-in can start: the customer tenant is configured (otherwise sign-in answers 503).</param>
+internal sealed record CustomerSignInOptionsResponse(bool Available);

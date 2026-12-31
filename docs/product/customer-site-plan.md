@@ -209,7 +209,7 @@ Sizes are in working days.
   - `GET /session/sign-in` takes `mode=sign-in|sign-up`. Sign-up sets `prompt=create` in `OnRedirectToIdentityProvider`. Other values are 400.
   - `OnMessageReceived`: `access_denied` redirects to `/sign-in?error=cancelled&returnUrl=…`. It is not a security event.
   - `OnRemoteFailure`: redirects to `/sign-in?error=failed&returnUrl=…` and logs the security event. This fixes today's `/?sign-in=failed`, which nothing reads.
-  - New anonymous `GET /session/sign-in-options`, rate-limited like sign-in: 200 `{ available, federatedSignOut }`. `GET /session/sign-in` keeps its 503 contract.
+  - New anonymous `GET /session/sign-in-options`, rate-limited like sign-in: 200 `{ available }`. `GET /session/sign-in` keeps its 503 contract.
   - New anonymous `GET /session/end-session`:
     - It clears the cookie.
     - It returns OIDC sign-out to the tenant's `end_session_endpoint` when one is configured, otherwise a 302 to `/?signed-out=1`.
@@ -226,7 +226,7 @@ Sizes are in working days.
   - `customer-session.ts`:
     - `signIn(returnUrl, mode)`;
     - the state becomes `signed-out` with `reason: 'expired'` when a signed-in call gets 401, so the page shows "Your session ended. Sign in again." and keeps the page;
-    - `signOut()` does the POST, then goes to `end-session` when `federatedSignOut` is true.
+    - `signOut()` does the POST, then goes to `end-session` when `available` is true.
   - All five existing sign-in callers route to `/sign-in?returnUrl=…`, including the C1 account page.
   - `app.html`: "Sign in" link when signed out. When signed in, an accessible "Account" disclosure menu: My trips, Account, Sign out. A site notice shows on `?signed-out=1` and on expiry.
   - The existing session specs are updated, not weakened.

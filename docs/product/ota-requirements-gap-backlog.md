@@ -95,7 +95,7 @@ Each table below has two parts, matched by ID:
 | CUS-08 | Hotel search and results | Destination name, multi-room, photos, filters | One room, IATA city code, no media (`cw/hotels`) | Partial (mock) |
 | CUS-09 | Traveller entry | Validated names (Latin), date of birth for passenger type, contact | `cw/booking/booking-page.ts`; Customers endpoints; `OrderTravellerEndpointTests` | Verified |
 | CUS-10 | Travel documents | Only when required; encrypted | ADR 0020; mock ZDR | Verified |
-| CUS-11 | Sign-in, sign-out, session expiry | Real identity provider; federated sign-out | BFF (ADR 0028); `CustomerSessionTests` (14); Development identity only | Insufficiently verified |
+| CUS-11 | Sign-in, sign-out, session expiry | Real identity provider; federated sign-out | BFF (ADR 0028); C2 (ADR 0052): `cw/sign-in/sign-in-page.ts` (`/sign-in`: sign in or create account with `prompt=create`, cancelled, failed and unavailable messages, local return paths only), `GET /session/sign-in-options`, federated sign-out `GET /session/end-session`, the expiry notice that keeps the page, the header Account menu; `CustomerSessionTests` (21 tests, 36 cases), F-130 to F-134. Development identity only until the tenant exists | Insufficiently verified (code done; no tenant yet) |
 | CUS-12 | Order creation, idempotent | One order per selection and key | `Orders/Application/CreateOrderHandler`; unique indexes | Verified |
 | CUS-13 | Tunisian card payment | Hosted gateway page, 3DS, TND | Mock test methods; Stripe test keys only | External |
 | CUS-14 | Payment states | Pending, declined/retry, 3DS, booking pending, failed | `booking-page.ts`; E2E decline then retry | Verified (mock) |
@@ -129,7 +129,7 @@ Each table below has two parts, matched by ID:
 | CUS-08 | Hotels phase 2 (see HTL) | P1 | 8/12/18 | Benchmark hotel UX | Post |
 | CUS-09 | +216 default, country picker, transliteration hint | P0 | 2/3/5 | Tunisian traveller completes the form unaided. C1: the shared `shared/countries.ts` and `shared/phone-field.ts` (+216 preselected, E.164), used on the account page; the booking form follows in C3 | M4 |
 | CUS-10 | Identity card (CIN) rules if suppliers accept it | P1 | 1/2/3 | Per supplier requirement | Prod |
-| CUS-11 | Provision the tenant; Staging smoke test; end-session | P0 | 3/5/8 (in PLT-05) | Real sign-in in Staging | M2 |
+| CUS-11 | Provision the tenant; Staging smoke test (end-session built in C2) | P0 | 3/5/8 (in PLT-05) | Real sign-in in Staging, following `docs/runbooks/customer-sign-in.md` | M2 |
 | CUS-12 | — | — | — | — | — |
 | CUS-13 | Redirect entry mode, return page, TND 3-decimal fix (`booking/stripe.ts` `minorUnits`) | P0 | in PAY-01 | Sandbox payment completes and returns | M3 |
 | CUS-14 | Add redirect-return states | P0 | in PAY-01 | All states with the real gateway sandbox | M3 |

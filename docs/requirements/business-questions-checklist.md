@@ -100,7 +100,7 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 |---|---|---|---|
 | CQ-1 (Q26) | Account data retention: kept until deletion, or an inactivity purge? Is a self-service account closure needed? (C1) | Kept until the customer deletes it; closure through Help | Counsel |
 | CQ-2 (Q27) | Marketing and saved-traveller consent wording. Must a contact email be verified before any marketing send? Are minors allowed as saved travellers on the booker's consent? (C1) | Draft wordings (`*-2026-12-draft1`); no verification (no sender exists); minors allowed on the booker's statement | Counsel |
-| CQ-3 (Q28) | External ID user flow: email one-time code or password, social providers. May a display name be collected? (C1, C2) | Display name optional, on our account page only; scope `openid` only | Client |
+| CQ-3 (Q28) | External ID user flow: email one-time code or password, social providers. May a display name be collected? (C1, C2) | Display name optional, on our account page only; scope `openid` only; one user flow, sign-up opened with `prompt=create` (ADR 0052); setup in runbook `customer-sign-in.md` | Client |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

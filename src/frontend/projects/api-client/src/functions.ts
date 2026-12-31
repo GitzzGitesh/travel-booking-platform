@@ -31,6 +31,10 @@ export type { GetCustomerSession$Params as GetCustomerSession$Params } from './f
 export { getCustomerSession as getCustomerSession } from './fn/customer-session/get-customer-session';
 export type { SignInCustomer$Params as SignInCustomer$Params } from './fn/customer-session/sign-in-customer';
 export { signInCustomer as signInCustomer } from './fn/customer-session/sign-in-customer';
+export type { GetCustomerSignInOptions$Params as GetCustomerSignInOptions$Params } from './fn/customer-session/get-customer-sign-in-options';
+export { getCustomerSignInOptions as getCustomerSignInOptions } from './fn/customer-session/get-customer-sign-in-options';
+export type { EndCustomerSession$Params as EndCustomerSession$Params } from './fn/customer-session/end-customer-session';
+export { endCustomerSession as endCustomerSession } from './fn/customer-session/end-customer-session';
 export type { SignOutCustomer$Params as SignOutCustomer$Params } from './fn/customer-session/sign-out-customer';
 export { signOutCustomer as signOutCustomer } from './fn/customer-session/sign-out-customer';
 export type { GetCurrentCustomer$Params as GetCurrentCustomer$Params } from './fn/customers/get-current-customer';

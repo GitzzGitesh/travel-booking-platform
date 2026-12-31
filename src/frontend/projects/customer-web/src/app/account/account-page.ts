@@ -154,7 +154,7 @@ export class AccountPage {
   }
 
   protected signIn(): void {
-    void this.session.signIn(this.router.url);
+    this.session.openSignIn(this.router.url);
   }
 
   protected retry(): void {

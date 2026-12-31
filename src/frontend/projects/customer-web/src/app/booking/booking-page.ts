@@ -300,7 +300,7 @@ export class BookingPage {
   }
 
   protected signIn(): void {
-    void this.session.signIn(this.router.url);
+    this.session.openSignIn(this.router.url);
   }
 
   protected travellerLabel(type: TravellerType, index: number): string {

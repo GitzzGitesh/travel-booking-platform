@@ -895,6 +895,9 @@ describe('BookingPage', () => {
     http
       .expectOne('/api/v1/session/sign-out')
       .flush(null, { status: 204, statusText: 'No Content' });
+    // ADR 0052: then whether to continue at the tenant (not without one: the page stays).
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/v1/session/sign-in-options').flush({ available: false });
     await signedOut;
     await settle();
     fixture.detectChanges();

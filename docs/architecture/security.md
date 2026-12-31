@@ -21,6 +21,7 @@ Tokens: the Api validates JWTs from both issuers with separate authentication sc
   - A token and a session together are refused as ambiguous.
   - The Development-only sign-in stand-in is refused at startup in any other environment.
   - customer-web uses the same pattern as admin-web (ADR 0028): an HttpOnly session cookie (`__Host-tb-customer`, SameSite=Lax, idle 60 minutes, at most 12 hours) set by the Api after an OpenID Connect sign-in; no token in the browser; the CSRF header `X-TB-Customer-Csrf` on unsafe requests.
+  - Sign-in starts on customer-web's `/sign-in` page (ADR 0052): sign-in or create account (`prompt=create`, scope `openid` only), a cancel (`access_denied`, not a security event) or a failure (`CustomerSessionRefused (sign-in-failed)`) returns there, and every return path is checked as a local path on the server and the page (never `//host`, `/\host`, a control character, or the sign-in page itself). Sign-out ends the local session first, then the tenant's (`GET /api/v1/session/end-session`, no `id_token_hint`); a tenant step that fails leaves the customer signed out here. Runbook `customer-sign-in.md`.
 
 ## Authorization
 - Permission-based: `orders.read`, `orders.read.pii`, `refunds.request`, `refunds.approve`, `pricing.markups.write`, `access.permissions.grant`, …

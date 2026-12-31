@@ -113,7 +113,7 @@ export class ItineraryPage {
   }
 
   protected signIn(): void {
-    void this.session.signIn(this.router.url);
+    this.session.openSignIn(this.router.url);
   }
 
   protected print(): void {

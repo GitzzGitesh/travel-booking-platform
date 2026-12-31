@@ -76,18 +76,50 @@
     </nav>
 
     <div class="actions">
-      <button
-        type="button"
-        class="btn btn-outline btn-sm sign-in"
-        [disabled]="signingOut()"
-        (click)="session.signedIn() ? signOut() : signIn()"
-      >
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
-        </svg>
-        {{ session.signedIn() ? 'Sign out' : 'Sign in' }}
-      </button>
+      @if (session.signedIn()) {
+        <!-- A disclosure (ADR 0052): a button that shows a list of links; Escape or Tab out closes it. -->
+        <div
+          #accountMenu
+          class="account-menu sign-in"
+          (keydown.escape)="closeAccount(true)"
+          (focusout)="accountFocusOut($event)"
+        >
+          <button
+            #accountButton
+            type="button"
+            class="btn btn-outline btn-sm"
+            aria-controls="account-menu-list"
+            [attr.aria-expanded]="accountOpen()"
+            [disabled]="signingOut()"
+            (click)="toggleAccount()"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+            </svg>
+            Account
+          </button>
+          <ul id="account-menu-list" class="account-list card" [hidden]="!accountOpen()">
+            <li><a routerLink="/trips" (click)="closeAccount(false)">My trips</a></li>
+            <li><a routerLink="/account" (click)="closeAccount(false)">Account</a></li>
+            <li>
+              <button type="button" class="link-button" (click)="signOut()">Sign out</button>
+            </li>
+          </ul>
+        </div>
+      } @else {
+        <a
+          class="btn btn-outline btn-sm sign-in"
+          [routerLink]="signInPage"
+          [queryParams]="signInParams()"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+          </svg>
+          Sign in
+        </a>
+      }
 
       <button
         #menuButton
@@ -171,18 +203,45 @@
         </li>
       }
       <li>
-        <button
-          type="button"
-          class="link-button"
-          [disabled]="signingOut()"
-          (click)="menu.close(); session.signedIn() ? signOut() : signIn()"
-        >
-          {{ session.signedIn() ? 'Sign out' : 'Sign in' }}
-        </button>
+        @if (session.signedIn()) {
+          <button
+            type="button"
+            class="link-button"
+            [disabled]="signingOut()"
+            (click)="menu.close(); signOut()"
+          >
+            Sign out
+          </button>
+        } @else {
+          <a [routerLink]="signInPage" [queryParams]="signInParams()" (click)="menu.close()"
+            >Sign in</a
+          >
+        }
       </li>
     </ul>
   </nav>
 </dialog>
+
+@if (notice(); as notice) {
+  <div class="page site-notice">
+    <div class="alert alert-info" role="status">
+      @if (notice === 'expired') {
+        <p>Your session ended. Sign in again.</p>
+        <a class="btn btn-outline btn-sm" [routerLink]="signInPage" [queryParams]="signInParams()"
+          >Sign in</a
+        >
+      } @else {
+        <p>You are signed out.</p>
+      }
+      <button type="button" class="icon-btn" (click)="dismissNotice()">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+        <span class="visually-hidden">Dismiss</span>
+      </button>
+    </div>
+  </div>
+}
 
 <main id="main-content" tabindex="-1">
   <router-outlet />
@@ -229,17 +288,23 @@
       </a>
     </li>
     <li>
-      <button
-        type="button"
-        [disabled]="signingOut()"
-        (click)="session.signedIn() ? signOut() : signIn()"
-      >
-        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle class="fill" cx="12" cy="8" r="4" />
-          <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
-        </svg>
-        {{ session.signedIn() ? 'Sign out' : 'Sign in' }}
-      </button>
+      @if (session.signedIn()) {
+        <button type="button" [disabled]="signingOut()" (click)="signOut()">
+          <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="fill" cx="12" cy="8" r="4" />
+            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+          </svg>
+          Sign out
+        </button>
+      } @else {
+        <a [routerLink]="signInPage" [queryParams]="signInParams()">
+          <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="fill" cx="12" cy="8" r="4" />
+            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+          </svg>
+          Sign in
+        </a>
+      }
     </li>
   </ul>
 </nav>

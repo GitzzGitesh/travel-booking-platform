@@ -305,7 +305,8 @@ public static class CustomersModule
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 
-    // The customer-web session (ADR 0028). Sign-in is anonymous by nature; everything else needs a signed-in customer.
+    // The customer-web session (ADR 0028, ADR 0052). Sign-in, its options and end-session are anonymous by nature;
+    // everything else needs a signed-in customer.
     private static void MapSessionEndpoints(IEndpointRouteBuilder endpoints)
     {
         var session = endpoints.MapGroup("/session").WithTags("Customer session");
@@ -319,7 +320,19 @@ public static class CustomersModule
             .WithName("SignInCustomer")
             .AllowAnonymous()
             .Produces(StatusCodes.Status302Found)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // The sign-in page's options (ADR 0052): anonymous like sign-in, and rate limited with the /api/v1 group.
+        session.MapGet("/sign-in-options", CustomerSessionEndpoints.SignInOptions)
+            .WithName("GetCustomerSignInOptions")
+            .AllowAnonymous();
+
+        // Federated sign-out (ADR 0052): a top-level navigation, so anonymous; it ends the local session first.
+        session.MapGet("/end-session", CustomerSessionEndpoints.EndSession)
+            .WithName("EndCustomerSession")
+            .AllowAnonymous()
+            .Produces(StatusCodes.Status302Found);
 
         session.MapPost("/sign-out", (Delegate)CustomerSessionEndpoints.SignOut)
             .WithName("SignOutCustomer")

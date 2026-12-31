@@ -60,6 +60,10 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
         // Customer sign-in (ADR 0028), likewise.
         "/api/v1/session/sign-in",
         "/api/v1/session/development-sign-in",
+
+        // The sign-in page's options and federated sign-out (ADR 0052): no customer data; end-session only ends a session.
+        "/api/v1/session/sign-in-options",
+        "/api/v1/session/end-session",
     ];
 
     private static readonly string[] _anonymousAdminRoutes = ["/api/admin/v1/session/sign-in", "/api/admin/v1/session/development-sign-in"];

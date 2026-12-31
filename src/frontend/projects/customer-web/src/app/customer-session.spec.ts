@@ -3,11 +3,14 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { DOCUMENT } from '@angular/common';
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
   CustomerSession,
+  DEVELOPMENT_BUILD,
   customerApiInterceptor,
   developmentCustomerAccount,
+  safeReturnUrl,
 } from './customer-session';
 
 describe('CustomerSession', () => {
@@ -56,8 +59,13 @@ describe('CustomerSession', () => {
     const request = http.expectOne('/api/v1/session/sign-out');
     expect(request.request.headers.get('X-TB-Customer-Csrf')).toBe('1');
     request.flush(null, { status: 204, statusText: 'No Content' });
+    // No tenant: nothing more to end (ADR 0052), and the page stays.
+    (await vi.waitFor(() => http.expectOne('/api/v1/session/sign-in-options'))).flush({
+      available: false,
+    });
     await signedOut;
     expect(session.signedIn()).toBe(false);
+    expect(session.state()).toEqual({ kind: 'signed-out' }); // on purpose, not "expired"
   });
 
   it('is signed out on a 401, and never asks during the server-side render', async () => {
@@ -94,15 +102,110 @@ describe('CustomerSession', () => {
     unsafe.flush(null, { status: 401, statusText: 'Unauthorized' });
     await failed;
     expect(session.signedIn()).toBe(false);
+    // F-130: the session ended mid-page, so the site notice says so; the stale hint goes.
+    expect(session.state()).toEqual({ kind: 'signed-out', reason: 'expired' });
+    expect(document.cookie).not.toContain('tb-customer-hint=1');
 
     void firstValueFrom(client.post('/elsewhere', {}));
     expect(http.expectOne('/elsewhere').request.headers.has('X-TB-Customer-Csrf')).toBe(false);
   });
 
-  it('starts the sign-in on the server, returning to the page', () => {
-    expect(setUp().signInUrl('/?from=LHR')).toBe(
+  it('starts the sign-in on the server, returning to the page, or the sign-up with prompt=create', () => {
+    const session = setUp();
+    expect(session.signInUrl('/?from=LHR')).toBe(
       '/api/v1/session/sign-in?returnUrl=%2F%3Ffrom%3DLHR',
     );
+    expect(session.signInUrl('/trips', 'sign-up')).toBe(
+      '/api/v1/session/sign-in?returnUrl=%2Ftrips&mode=sign-up',
+    );
+  });
+
+  it('opens the sign-in page with a safe return path, never the sign-in page itself', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const session = setUp();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    session.openSignIn('/trips?tab=past');
+    session.openSignIn('/sign-in?returnUrl=%2Ftrips');
+    session.openSignIn('/');
+
+    expect(navigate.mock.calls).toEqual([
+      [['/sign-in'], { queryParams: { returnUrl: '/trips?tab=past' } }],
+      [['/sign-in'], { queryParams: {} }],
+      [['/sign-in'], { queryParams: {} }],
+    ]);
+  });
+
+  it('returns to local paths only (F-133), and never loops back to the sign-in page', () => {
+    for (const local of ['/', '/trips?tab=past', '/booking/1/itinerary#top', '/signing']) {
+      expect(safeReturnUrl(local), local).toBe(local);
+    }
+    for (const foreign of [
+      null,
+      undefined,
+      '',
+      'trips',
+      '//evil.example',
+      '/\\evil.example',
+      '/a\\b',
+      'https://evil.example/',
+      'javascript:alert(1)',
+      '/a\r\nb',
+      '/caf\u00e9',
+      '/sign-in',
+      '/sign-in?returnUrl=%2F',
+      '/SIGN-IN/',
+      '/' + 'a'.repeat(2048),
+    ]) {
+      expect(safeReturnUrl(foreign), String(foreign)).toBe('/');
+    }
+  });
+
+  describe('signing out with a tenant (ADR 0052)', () => {
+    function withPage() {
+      const assign = vi.fn();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(withInterceptors([customerApiInterceptor])),
+          provideHttpClientTesting(),
+          { provide: PLATFORM_ID, useValue: 'browser' },
+          { provide: DOCUMENT, useValue: { cookie: '', location: { assign } } },
+          { provide: DEVELOPMENT_BUILD, useValue: false },
+        ],
+      });
+      http = TestBed.inject(HttpTestingController);
+      return { session: TestBed.inject(CustomerSession), assign };
+    }
+
+    it('ends the local session, then continues at the tenant', async () => {
+      const { session, assign } = withPage();
+
+      const signedOut = session.signOut();
+      http
+        .expectOne('/api/v1/session/sign-out')
+        .flush(null, { status: 204, statusText: 'No Content' });
+      (await vi.waitFor(() => http.expectOne('/api/v1/session/sign-in-options'))).flush({
+        available: true,
+      });
+      await signedOut;
+
+      expect(session.signedIn()).toBe(false);
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/api/v1/session/end-session');
+    });
+
+    it('is still signed out here when the server or the tenant step cannot be reached (F-134)', async () => {
+      const { session, assign } = withPage();
+
+      const signedOut = session.signOut();
+      http.expectOne('/api/v1/session/sign-out').error(new ProgressEvent('offline'));
+      (await vi.waitFor(() => http.expectOne('/api/v1/session/sign-in-options'))).error(
+        new ProgressEvent('offline'),
+      );
+      await signedOut;
+
+      expect(session.state()).toEqual({ kind: 'signed-out' });
+      expect(assign).not.toHaveBeenCalled();
+    });
   });
 
   describe('in a development build (tests run in dev mode)', () => {

@@ -489,9 +489,9 @@ export class FlightSearchPage {
     this.resultsHeading()?.nativeElement.focus();
   }
 
-  /** Starts the sign-in on the server; the customer comes back to the search and selects again (ADR 0028). */
+  /** Opens the sign-in page (ADR 0052); the customer comes back to the search and selects again. */
   protected signIn(): void {
-    void this.session.signIn(this.router.url);
+    this.session.openSignIn(this.router.url);
   }
 
   /**

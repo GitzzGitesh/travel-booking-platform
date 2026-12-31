@@ -25,6 +25,12 @@ export const routes: Routes = [
     loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
   },
   {
+    // Every sign-in starts here (ADR 0052): sign in or create an account, and the cancelled or failed returns.
+    path: 'sign-in',
+    title: 'Sign in | Ahlan Trips',
+    loadComponent: () => import('./sign-in/sign-in-page').then((m) => m.SignInPage),
+  },
+  {
     path: 'booking/:orderId',
     title: 'Your booking | Ahlan Trips',
     loadComponent: () => import('./booking/booking-page').then((m) => m.BookingPage),

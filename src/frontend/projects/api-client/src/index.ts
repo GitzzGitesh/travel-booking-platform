@@ -30,6 +30,7 @@ export type { ContactResponse } from './models/contact-response';
 export type { CreateFlightOrderRequest } from './models/create-flight-order-request';
 export type { CurrentCustomerResponse } from './models/current-customer-response';
 export type { CustomerSessionResponse } from './models/customer-session-response';
+export type { CustomerSignInOptionsResponse } from './models/customer-sign-in-options-response';
 export type { FareAllowance } from './models/fare-allowance';
 export type { FlightFareResponse } from './models/flight-fare-response';
 export type { FlightItineraryResponse } from './models/flight-itinerary-response';
@@ -115,6 +116,10 @@ export type { GetCustomerSession$Params as GetCustomerSession$Params } from './f
 export { getCustomerSession as getCustomerSession } from './fn/customer-session/get-customer-session';
 export type { SignInCustomer$Params as SignInCustomer$Params } from './fn/customer-session/sign-in-customer';
 export { signInCustomer as signInCustomer } from './fn/customer-session/sign-in-customer';
+export type { GetCustomerSignInOptions$Params as GetCustomerSignInOptions$Params } from './fn/customer-session/get-customer-sign-in-options';
+export { getCustomerSignInOptions as getCustomerSignInOptions } from './fn/customer-session/get-customer-sign-in-options';
+export type { EndCustomerSession$Params as EndCustomerSession$Params } from './fn/customer-session/end-customer-session';
+export { endCustomerSession as endCustomerSession } from './fn/customer-session/end-customer-session';
 export type { SignOutCustomer$Params as SignOutCustomer$Params } from './fn/customer-session/sign-out-customer';
 export { signOutCustomer as signOutCustomer } from './fn/customer-session/sign-out-customer';
 export type { GetCurrentCustomer$Params as GetCurrentCustomer$Params } from './fn/customers/get-current-customer';

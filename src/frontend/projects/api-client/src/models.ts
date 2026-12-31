@@ -24,6 +24,7 @@ export type { ContactResponse } from './models/contact-response';
 export type { CreateFlightOrderRequest } from './models/create-flight-order-request';
 export type { CurrentCustomerResponse } from './models/current-customer-response';
 export type { CustomerSessionResponse } from './models/customer-session-response';
+export type { CustomerSignInOptionsResponse } from './models/customer-sign-in-options-response';
 export type { FareAllowance } from './models/fare-allowance';
 export type { FlightFareResponse } from './models/flight-fare-response';
 export type { FlightItineraryResponse } from './models/flight-itinerary-response';

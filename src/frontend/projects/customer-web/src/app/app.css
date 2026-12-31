@@ -228,6 +228,84 @@
   padding-inline: var(--space-4);
 }
 
+/* The signed-in "Account" disclosure (ADR 0052): a small card of links under its button. */
+.account-menu {
+  position: relative;
+  padding-inline: 0;
+}
+
+.account-menu > .btn {
+  padding-inline: var(--space-4);
+}
+
+.account-list {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 12rem;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+}
+
+.account-list[hidden] {
+  display: none;
+}
+
+.account-list a,
+.account-list .link-button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.account-list a:hover,
+.account-list .link-button:hover {
+  background: var(--color-canvas);
+}
+
+/*
+ * The site notice (signed out, or the session ended mid-page): a card held just under the sticky header, so it never
+ * moves the page (the search hero runs up under the header) and stays in view while the customer scrolls.
+ */
+.site-notice {
+  position: fixed;
+  inset-block-start: calc(var(--header-height) + var(--space-2));
+  inset-inline: 0;
+  z-index: 19;
+  pointer-events: none;
+}
+
+.site-notice .alert {
+  max-width: var(--form-column-max);
+  margin-inline: auto;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.site-notice .alert p {
+  flex: 1;
+  margin: 0;
+}
+
 .menu-button {
   display: none;
   place-items: center;
