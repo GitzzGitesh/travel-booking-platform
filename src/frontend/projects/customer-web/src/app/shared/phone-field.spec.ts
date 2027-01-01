@@ -42,7 +42,8 @@ describe('PhoneField', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.phone.value).toBe('+3320123456');
-    expect(code.getAttribute('aria-label')).toBe('Country code: France (+33)');
+    expect(code.querySelector('.visually-hidden')?.textContent).toBe('Country code: France');
+    expect(code.querySelector('.dial')?.textContent).toBe('+33');
     expect(element.querySelector('dialog')!.open).toBe(false);
   });
 });

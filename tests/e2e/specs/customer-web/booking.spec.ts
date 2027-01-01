@@ -64,7 +64,7 @@ test.describe('customer booking', () => {
     await fillBirthAndGender(page, '1990-05-17', 'Female');
     await page.getByLabel('Email').fill('ada.testperson@example.com');
     // CUS-09: +216 stays preselected; only the national number is typed.
-    await expect(page.getByRole('button', { name: 'Country code: Tunisia (+216)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Country code: Tunisia +216' })).toBeVisible();
     await page.locator('#contact-phone').fill('20 123 456');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 

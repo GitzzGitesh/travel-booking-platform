@@ -42,11 +42,12 @@ function flagOf(code: string): string {
         class="field-input code"
         [id]="id + '-country'"
         aria-haspopup="dialog"
-        [attr.aria-label]="'Country code: ' + selected().name + ' (+' + selected().dial + ')'"
         [disabled]="disabled()"
         (click)="choose()"
       >
-        <span class="flag">{{ flagOf(country()) }}</span>
+        <!-- Its name is its own text, so what is seen is also what is said (WCAG 2.5.3). -->
+        <span class="visually-hidden">Country code: {{ selected().name }}</span>
+        <span class="flag" aria-hidden="true">{{ flagOf(country()) }}</span>
         <span class="dial">+{{ selected().dial }}</span>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </button>

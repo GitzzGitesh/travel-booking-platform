@@ -1544,9 +1544,10 @@ describe('BookingPage travellers step', () => {
   it('preselects +216 and sends the phone as E.164 from the national number', async () => {
     const { fixture, page, element } = await travellersStep();
 
-    expect(element.querySelector('.phone .code')?.getAttribute('aria-label')).toBe(
-      'Country code: Tunisia (+216)',
+    expect(element.querySelector('.phone .code .visually-hidden')?.textContent).toBe(
+      'Country code: Tunisia',
     );
+    expect(element.querySelector('.phone .code .dial')?.textContent).toBe('+216');
     const number = element.querySelector<HTMLInputElement>('#contact-phone')!;
     number.value = '20 123 456';
     number.dispatchEvent(new Event('input'));
