@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TravelBooking.BuildingBlocks.Background;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.Modules.Notifications.Application;
 using TravelBooking.Modules.Notifications.Domain;
 using TravelBooking.Modules.Notifications.Infrastructure;
@@ -15,7 +16,6 @@ using TravelBooking.Modules.Notifications.Ports;
 using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Orders.Domain;
 using TravelBooking.Modules.Orders.Infrastructure;
-using TravelBooking.BuildingBlocks.Background.Persistence;
 
 namespace TravelBooking.Api.IntegrationTests;
 
