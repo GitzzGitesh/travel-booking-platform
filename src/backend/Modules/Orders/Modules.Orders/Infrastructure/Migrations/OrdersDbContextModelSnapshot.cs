@@ -661,6 +661,42 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TravelBooking.Modules.Orders.Domain.TripDocumentResendRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("TripDocumentResendRequests", "orders");
+                });
+
             modelBuilder.Entity("TravelBooking.Modules.Orders.Domain.OrderItem", b =>
                 {
                     b.HasOne("TravelBooking.Modules.Orders.Domain.Order", null)

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
@@ -12,6 +13,7 @@ using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Orders.Endpoints;
 using TravelBooking.Modules.Orders.Infrastructure;
+using TravelBooking.Modules.Orders.Infrastructure.Documents;
 
 namespace TravelBooking.Modules.Orders;
 
@@ -72,6 +74,17 @@ public static class OrdersModule
         services.AddScoped<RefundCaseHandler>();
         services.AddScoped<RefundQuoteQuery>(); // ADR 0037
         services.AddScoped<CustomerCancellationQuoteQuery>(); // CUS-18: the customer's estimate, through the same quote
+        // ADR 0053: the travel documents. Their issuer is required outside Development (no customer gets one without it).
+        services.AddOptions<TripDocumentsOptions>()
+            .Bind(configuration.GetSection(TripDocumentsOptions.SectionName))
+            .Validate<IHostEnvironment>((o, environment) => environment.IsDevelopment() || o.Issuer.IsComplete,
+                "Orders:TripDocuments:Issuer needs LegalName, Address and Email outside Development.")
+            .ValidateOnStart();
+        services.TryAddSingleton<ITripDocumentRenderer, MigraDocTripDocumentRenderer>();
+        services.AddScoped<TripDocumentQuery>();
+        services.AddScoped<ITripDocuments>(provider => provider.GetRequiredService<TripDocumentQuery>());
+        services.AddScoped<ITripDocumentResendStore, SqlTripDocumentResendStore>();
+        services.AddScoped<TripDocumentResendHandler>();
         services.AddOptions<RefundOptions>()
             .Bind(configuration.GetSection(RefundOptions.SectionName))
             .Validate(o => o.IsValid(), "Refunds: fees must not be negative, and ExecutionTargetDays must be positive.")
@@ -134,6 +147,23 @@ public static class OrdersModule
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         group.MapPost("/{orderId:guid}/cancellation-requests/{requestId:guid}/withdrawal", CancellationRequestEndpoints.Withdraw)
             .WithName("WithdrawCancellationRequest")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        // CUS-16 (ADR 0053): the PDF of the confirmed bookings, rendered on demand, and emailing it again.
+        group.MapGet("/{orderId:guid}/trip-document", TripDocumentEndpoints.Download)
+            .WithName("DownloadTripDocument")
+            .RequireCustomerDocumentLimit() // rendering costs CPU: its own per-customer budget
+            .Produces<Stream>(StatusCodes.Status200OK, TripDocument.ContentType) // a binary string in the contract
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        group.MapPost("/{orderId:guid}/trip-document-resends", TripDocumentEndpoints.Resend)
+            .WithName("ResendTripDocument")
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)

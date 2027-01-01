@@ -69,3 +69,7 @@ export type { RequestCancellation$Params as RequestCancellation$Params } from '.
 export { requestCancellation as requestCancellation } from './fn/orders/request-cancellation';
 export type { WithdrawCancellationRequest$Params as WithdrawCancellationRequest$Params } from './fn/orders/withdraw-cancellation-request';
 export { withdrawCancellationRequest as withdrawCancellationRequest } from './fn/orders/withdraw-cancellation-request';
+export type { DownloadTripDocument$Params as DownloadTripDocument$Params } from './fn/orders/download-trip-document';
+export { downloadTripDocument as downloadTripDocument } from './fn/orders/download-trip-document';
+export type { ResendTripDocument$Params as ResendTripDocument$Params } from './fn/orders/resend-trip-document';
+export { resendTripDocument as resendTripDocument } from './fn/orders/resend-trip-document';

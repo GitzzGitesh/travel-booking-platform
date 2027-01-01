@@ -23,6 +23,7 @@ import { bookedFlight, localDate, localTime } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
 import { cancellationTermsText } from './cancellation-terms';
 import { PriceBreakdown } from './price-breakdown';
+import { TripDocument } from './trip-document';
 
 type PageState =
   | { kind: 'loading' }
@@ -68,12 +69,12 @@ function itemView(item: OrderItemResponse) {
 /**
  * The printable itinerary of the customer's own booking (CUS-16): references, flights in each airport's local time
  * with its zone, ticket numbers, the stay and the price as the server states them, and the travellers' names only
- * (never their documents). HTML only: the airline's e-ticket record stays authoritative (Q23). Client-rendered (the
+ * (never their documents), and the same bookings as a PDF (ADR 0053). The airline's e-ticket record stays authoritative (Q23). Client-rendered (the
  * `**` server route); printing is asked only in the browser.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PriceBreakdown],
+  imports: [RouterLink, PriceBreakdown, TripDocument],
   selector: 'app-itinerary-page',
   styleUrl: './itinerary-page.css',
   templateUrl: './itinerary-page.html',

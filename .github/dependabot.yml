@@ -27,6 +27,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: Microsoft.Extensions.*
         update-types: ["version-update:semver-major"]
+      # ADR 0053: PDFsharp and MigraDoc are MIT up to 6.2.x only; 6.5.0 and later are AGPL-3.0-only.
+      - dependency-name: PDFsharp*
+        versions: [">=6.5.0"]
 
   - package-ecosystem: npm
     directory: /src/frontend

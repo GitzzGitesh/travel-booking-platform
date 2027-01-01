@@ -37,6 +37,9 @@ public sealed class ApiRateLimitingOptions
     /// <see cref="CustomerWriteLimiter"/>. Sized for the largest booking (an order, its travellers, nine documents, checkout).
     /// </summary>
     public RateLimitWindowOptions Customer { get; set; } = new();
+
+    /// <summary>A signed-in customer's travel-document downloads (ADR 0053), per customer: see <see cref="CustomerDocumentLimiter"/>.</summary>
+    public RateLimitWindowOptions DocumentDownloads { get; set; } = new();
 }
 
 internal static class ApiRateLimiting
@@ -51,7 +54,7 @@ internal static class ApiRateLimiting
     {
         services.AddOptions<ApiRateLimitingOptions>()
             .Bind(configuration.GetSection(ApiRateLimitingOptions.SectionName))
-            .Validate(o => IsValid(o.Anonymous) && IsValid(o.SupplierCalls) && IsValid(o.PaymentNotifications) && IsValid(o.Customer), "RateLimiting windows need PermitLimit 1-100000 and WindowSeconds 1-3600.")
+            .Validate(o => IsValid(o.Anonymous) && IsValid(o.SupplierCalls) && IsValid(o.PaymentNotifications) && IsValid(o.Customer) && IsValid(o.DocumentDownloads), "RateLimiting windows need PermitLimit 1-100000 and WindowSeconds 1-3600.")
             .ValidateOnStart();
 
         services.AddRateLimiter(limiter =>
@@ -63,18 +66,21 @@ internal static class ApiRateLimiting
         });
 
         // Per signed-in customer, after authorization (an endpoint filter), for their writes only.
-        services.AddSingleton(provider =>
-        {
-            var window = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApiRateLimitingOptions>>().Value.Customer;
-            return new CustomerWriteLimiter(PartitionedRateLimiter.Create<string, string>(customerId =>
-                RateLimitPartition.GetFixedWindowLimiter(customerId, _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = window.PermitLimit,
-                    Window = TimeSpan.FromSeconds(window.WindowSeconds),
-                    QueueLimit = 0,
-                })));
-        });
+        services.AddSingleton(provider => new CustomerWriteLimiter(PerCustomer(provider, options => options.Customer)));
+        services.AddSingleton(provider => new CustomerDocumentLimiter(PerCustomer(provider, options => options.DocumentDownloads)));
         return services;
+    }
+
+    private static PartitionedRateLimiter<string> PerCustomer(IServiceProvider provider, Func<ApiRateLimitingOptions, RateLimitWindowOptions> select)
+    {
+        var window = select(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApiRateLimitingOptions>>().Value);
+        return PartitionedRateLimiter.Create<string, string>(customerId =>
+            RateLimitPartition.GetFixedWindowLimiter(customerId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = window.PermitLimit,
+                Window = TimeSpan.FromSeconds(window.WindowSeconds),
+                QueueLimit = 0,
+            }));
     }
 
     private static bool IsValid(RateLimitWindowOptions window) =>

@@ -16,7 +16,19 @@ public interface IEmailSender
 
 /// <param name="MessageId">Ours: the notification id.</param>
 /// <param name="To">Personal data: never logged.</param>
-public sealed record EmailMessage(Guid MessageId, string To, string Subject, string HtmlBody, string TextBody);
+/// <param name="Attachments">Files sent with it (the travel documents, ADR 0053); usually none.</param>
+public sealed record EmailMessage(
+    Guid MessageId, string To, string Subject, string HtmlBody, string TextBody, IReadOnlyList<EmailAttachment>? Attachments = null);
+
+/// <summary>A file sent with a message. Its content is personal data: never printed, logged or stored.</summary>
+public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append($"FileName = {FileName}, ContentType = {ContentType}, Content = [{Content.Length} bytes]");
+        return true;
+    }
+}
 
 public abstract record EmailSendResult
 {

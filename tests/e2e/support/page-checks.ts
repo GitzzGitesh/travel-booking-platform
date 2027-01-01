@@ -1,5 +1,6 @@
+import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // WCAG 2.2 AA, including the 2.0 and 2.1 A/AA rules it builds on (frontend rules: WCAG 2.2 AA).
 const wcag22AaTags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -89,4 +90,18 @@ export async function expectFitsEveryWidth(page: Page): Promise<void> {
     await expectNoAccessibilityViolations(page);
   }
   if (original) await page.setViewportSize(original);
+}
+
+/**
+ * CUS-16 (ADR 0053): downloads the travel documents from the page's own button and checks it is a PDF, under a file name
+ * that carries nothing personal. The journeys use synthetic travellers only.
+ */
+export async function expectTripDocumentDownload(page: Page): Promise<void> {
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^ahlan-trips-[0-9a-f]{8}\.pdf$/);
+  const file = test.info().outputPath(download.suggestedFilename());
+  await download.saveAs(file);
+  expect((await readFile(file)).subarray(0, 5).toString()).toBe('%PDF-');
 }

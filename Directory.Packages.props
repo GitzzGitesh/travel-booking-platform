@@ -29,6 +29,12 @@
     <PackageVersion Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.22.0" />
   </ItemGroup>
+  <ItemGroup Label="Documents">
+    <!-- ADR 0053. 6.2.4 is the last MIT release: 6.5.0 and later are AGPL-3.0-only, which this closed-source product cannot
+         use. Exact versions, and Dependabot ignores 6.5 and later (.github/dependabot.yml). Never raise past 6.2.x. -->
+    <PackageVersion Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
+    <PackageVersion Include="PDFsharp" Version="[6.2.4]" />
+  </ItemGroup>
   <ItemGroup Label="Testing">
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />

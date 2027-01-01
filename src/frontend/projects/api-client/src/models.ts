@@ -71,6 +71,7 @@ export type { SelectedOfferProblemResponse } from './models/selected-offer-probl
 export type { SelectFlightOfferRequest } from './models/select-flight-offer-request';
 export type { SelectHotelOfferRequest } from './models/select-hotel-offer-request';
 export type { SetMarketingConsentRequest } from './models/set-marketing-consent-request';
+export type { Stream } from './models/stream';
 export type { TestPaymentMethodResponse } from './models/test-payment-method-response';
 export type { TravelDocumentKind } from './models/travel-document-kind';
 export type { TravelDocumentRequest } from './models/travel-document-request';
@@ -79,3 +80,4 @@ export type { TravellerRequest } from './models/traveller-request';
 export type { TravellerResponse } from './models/traveller-response';
 export type { TravellersNeededResponse } from './models/travellers-needed-response';
 export type { TravellerType } from './models/traveller-type';
+export type { TripDocumentResendResponse } from './models/trip-document-resend-response';

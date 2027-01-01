@@ -272,6 +272,22 @@ internal sealed class TravelDocumentReader(IPersonalDataStore store, IDocumentPr
     }
 }
 
+/// <summary>The names on an order's travel documents (ADR 0053); nothing once anonymised.</summary>
+internal sealed class OrderTravellerNamesQuery(IPersonalDataStore store) : IOrderTravellerNames
+{
+    public async Task<IReadOnlyList<OrderTravellerName>?> GetNamesAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        if (await store.FindSetAsync(orderId, cancellationToken) is not { AnonymisedAt: null, Travellers.Count: > 0 } set || set.Travellers.Any(t => t.Details is null))
+        {
+            return null;
+        }
+
+        return [.. set.Travellers.OrderBy(t => t.Position).Select(t => new OrderTravellerName(
+            t.Kind switch { PassengerKind.Child => TravellerType.Child, PassengerKind.Infant => TravellerType.Infant, _ => TravellerType.Adult },
+            t.Details!.GivenNames, t.Details.Surname))];
+    }
+}
+
 /// <summary>The booker email for an order's customer notices (ADR 0024); nothing once anonymised.</summary>
 internal sealed class OrderContactsQuery(IPersonalDataStore store) : IOrderContacts
 {

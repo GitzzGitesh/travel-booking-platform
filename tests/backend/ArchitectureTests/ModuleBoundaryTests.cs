@@ -45,7 +45,7 @@ public sealed class ModuleBoundaryTests
         var violations = _moduleAssemblies
             .SelectMany(module => module.GetReferencedAssemblies()
                 .Select(reference => reference.Name!)
-                .Where(name => !IsAllowedModuleReference(name))
+                .Where(name => !IsAllowedModuleReference(name) && !(module.GetName().Name == "Modules.Orders" && IsPdfLibrary(name))) // ADR 0053
                 .Select(name => $"{module.GetName().Name} -> {name}"))
             .ToList();
 
@@ -118,6 +118,38 @@ public sealed class ModuleBoundaryTests
             .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Customers.Contracts.IOrderTravellers"))
             .Because("travellers' personal data leaves the Customers module only for the supplier booking")
             .Check(_architecture);
+
+    // ADR 0053: the travellers' names leave Customers for the order's own travel documents only, and the rendered documents
+    // (which carry them) leave Orders only to be attached to the customer's email.
+    [Fact]
+    public void Only_orders_reads_traveller_names() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Customers)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Customers.Contracts.IOrderTravellerNames"))
+            .Because("travellers' names leave the Customers module only for the order's travel documents")
+            .Check(_architecture);
+
+    [Fact]
+    public void Only_notifications_uses_rendered_trip_documents() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Notifications)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Orders.Contracts.ITripDocuments"))
+            .Because("it checks no ownership: the customer's own download goes through Orders' endpoint")
+            .Check(_architecture);
+
+    // ADR 0053: one place knows the PDF library, so it can be replaced.
+    [Fact]
+    public void Only_the_orders_document_renderer_uses_the_pdf_library()
+    {
+        bool UsesPdf(System.Reflection.Assembly assembly) =>
+            assembly.GetReferencedAssemblies().Any(r => IsPdfLibrary(r.Name!));
+
+        _moduleAssemblies.Concat(_integrationAssemblies).Append(_buildingBlocks).Append(Assembly.Load("Api")).Append(Assembly.Load("Worker"))
+            .Where(UsesPdf).Select(a => a.GetName().Name).ShouldBe(["Modules.Orders"]);
+
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.Orders\.Infrastructure\.Documents$")
+            .Should().NotDependOnAny(Types(true).That().ResideInNamespaceMatching(@"^(PdfSharp|MigraDoc)(\..+)?$"))
+            .Because("the PDF library stays behind ITripDocumentRenderer (ADR 0053)")
+            .Check(_architecture);
+    }
 
     // BO-1: staff search by traveller surname (our order ids only) is the Orders operations search's, which enforces
     // customers.read.
@@ -329,6 +361,9 @@ public sealed class ModuleBoundaryTests
 
     private static GivenTypesConjunction ModuleInternalTypes() =>
         Types().That().ResideInAssembly(_moduleInternalAssemblies[0], _moduleInternalAssemblies[1..]);
+
+    private static bool IsPdfLibrary(string name) =>
+        name.StartsWith("PdfSharp", StringComparison.Ordinal) || name.StartsWith("MigraDoc", StringComparison.Ordinal);
 
     private static bool IsAllowedModuleReference(string name) =>
         IsFrameworkOrBuildingBlocks(name)

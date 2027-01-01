@@ -77,6 +77,7 @@ export type { SelectedOfferProblemResponse } from './models/selected-offer-probl
 export type { SelectFlightOfferRequest } from './models/select-flight-offer-request';
 export type { SelectHotelOfferRequest } from './models/select-hotel-offer-request';
 export type { SetMarketingConsentRequest } from './models/set-marketing-consent-request';
+export type { Stream } from './models/stream';
 export type { TestPaymentMethodResponse } from './models/test-payment-method-response';
 export type { TravelDocumentKind } from './models/travel-document-kind';
 export type { TravelDocumentRequest } from './models/travel-document-request';
@@ -85,6 +86,7 @@ export type { TravellerRequest } from './models/traveller-request';
 export type { TravellerResponse } from './models/traveller-response';
 export type { TravellersNeededResponse } from './models/travellers-needed-response';
 export type { TravellerType } from './models/traveller-type';
+export type { TripDocumentResendResponse } from './models/trip-document-resend-response';
 
 export type { GetPaymentEntry$Params as GetPaymentEntry$Params } from './fn/payments/get-payment-entry';
 export { getPaymentEntry as getPaymentEntry } from './fn/payments/get-payment-entry';
@@ -154,3 +156,7 @@ export type { RequestCancellation$Params as RequestCancellation$Params } from '.
 export { requestCancellation as requestCancellation } from './fn/orders/request-cancellation';
 export type { WithdrawCancellationRequest$Params as WithdrawCancellationRequest$Params } from './fn/orders/withdraw-cancellation-request';
 export { withdrawCancellationRequest as withdrawCancellationRequest } from './fn/orders/withdraw-cancellation-request';
+export type { DownloadTripDocument$Params as DownloadTripDocument$Params } from './fn/orders/download-trip-document';
+export { downloadTripDocument as downloadTripDocument } from './fn/orders/download-trip-document';
+export type { ResendTripDocument$Params as ResendTripDocument$Params } from './fn/orders/resend-trip-document';
+export { resendTripDocument as resendTripDocument } from './fn/orders/resend-trip-document';

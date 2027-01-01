@@ -120,7 +120,7 @@
 | 0053 | Server-side trip documents with PDFsharp-MigraDoc | New dependency. QuestPDF rejected (revenue licence), a hand-written writer rejected (WinAnsi only), headless Chromium rejected (runtime). Orders owns rendering. English only. Arabic needs a new ADR. ADR 0024 is not superseded |
 | 0054 | Promo codes in Pricing | Amends ADR 0015 (one more synchronous checkout command, `IPromoCodes.ReserveAsync`) and ADR 0038 §7 (price invariant and refund formula). Status-line notes on both |
 
-**New dependency:** `PDFsharp-MigraDoc` 6.x (core build, MIT, managed code only), referenced by `Modules.Orders` only, under a new "Documents" label in `Directory.Packages.props`. The Figtree TTF fonts (SIL OFL 1.1) and `OFL.txt` are embedded as resources. No other new library, project, host or cloud service.
+**New dependency:** `PDFsharp-MigraDoc` 6.2.4 exactly (core build, managed code only; the last MIT release, 6.5.0 and later are AGPL-3.0-only, ADR 0053), referenced by `Modules.Orders` only, under a new "Documents" label in `Directory.Packages.props`. The Figtree TTF fonts (SIL OFL 1.1) and `OFL.txt` are embedded as resources. No other new library, project, host or cloud service.
 
 ---
 

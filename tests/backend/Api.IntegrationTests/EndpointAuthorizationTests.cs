@@ -114,6 +114,8 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
     [InlineData("GET", "/api/v1/customers/me/travellers")]
     [InlineData("PUT", "/api/v1/customers/me/travellers/{travellerId:guid}")]
     [InlineData("DELETE", "/api/v1/customers/me/travellers/{travellerId:guid}")]
+    [InlineData("GET", "/api/v1/orders/{orderId:guid}/trip-document")] // ADR 0053; the HTTP matrix is TripDocumentEndpointTests
+    [InlineData("POST", "/api/v1/orders/{orderId:guid}/trip-document-resends")]
     public void Account_endpoints_require_the_customer_policy(string method, string route)
     {
         using var host = factory.WithWebHostBuilder(b => b.UseEnvironment("Development"));

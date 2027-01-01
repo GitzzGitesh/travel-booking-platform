@@ -39,6 +39,7 @@ public static class NotificationsModule
         services.AddIntegrationEventHandler<OrderCancellationRecorded, OrderCancellationRecordedHandler>();
         services.AddIntegrationEventHandler<CustomerCancellationRequested, CustomerCancellationRequestedHandler>();
         services.AddIntegrationEventHandler<CustomerCancellationDeclined, CustomerCancellationDeclinedHandler>();
+        services.AddIntegrationEventHandler<TripDocumentsResendRequested, TripDocumentsResendRequestedHandler>(); // ADR 0053
         services.AddBackgroundJob<SendNotificationsJob, NotificationsDbContext>(SendNotificationsJob.Name, TimeSpan.FromSeconds(30));
         return services;
     }

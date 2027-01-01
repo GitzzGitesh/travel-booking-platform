@@ -9,6 +9,7 @@ import {
   collectPageErrors,
   expectFitsEveryWidth,
   expectNoAccessibilityViolations,
+  expectTripDocumentDownload,
 } from '../../support/page-checks';
 
 /** A date `days` from today, as yyyy-mm-dd: the calendar's data-date. */
@@ -116,6 +117,7 @@ test.describe('hotel booking', () => {
     await expect(page.locator('.itinerary')).toContainText(
       /Booking reference|Your itinerary is ready once your booking is confirmed/,
     );
+    await expectTripDocumentDownload(page); // the voucher, from the itinerary page (ADR 0053)
     await expectFitsEveryWidth(page);
     await page.goto('/trips');
     await expect(page.locator('li.trip')).toHaveCount(1);

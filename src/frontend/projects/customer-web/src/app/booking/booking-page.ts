@@ -69,6 +69,7 @@ import { cancellationTermsText } from './cancellation-terms';
 import { nextSteps } from './next-steps';
 import { orderStatusLabel } from './order-status';
 import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
+import { TripDocument } from './trip-document';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
 
 /** Mirrors the API's rules (OrderTravellerSet, TravelDocument); the server remains the authority. */
@@ -126,7 +127,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown, PhoneField],
+  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown, PhoneField, TripDocument],
   selector: 'app-booking-page',
   styleUrl: './booking-page.css',
   templateUrl: './booking-page.html',

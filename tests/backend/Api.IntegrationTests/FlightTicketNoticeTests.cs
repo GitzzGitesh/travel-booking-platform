@@ -74,7 +74,7 @@ public sealed class FlightTicketNoticeTests
         await Handler().HandleAsync(Settled(), TestContext.Current.CancellationToken);
 
         var notice = _store.Added.ShouldHaveSingleItem();
-        notice.TemplateVersion.ShouldBe(3);
+        notice.TemplateVersion.ShouldBe(4);
         var text = NoticeTemplates.Render(notice.Kind, notice.Culture, BookingNoticeValues.FromJson(notice.Values)).TextBody;
         text.ShouldContain("Flight: TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (Africa/Tunis), arrives 10:30 (Europe/Paris)");
         text.ShouldContain("Flight: TU712 TUN to CDG, Tue 12 Jan 2027 08:05 (local time), arrives Wed 13 Jan 2027 06:10 (local time)"); // never converted
@@ -129,6 +129,7 @@ public sealed class FlightTicketNoticeTests
         text.ShouldBe(
             $"Your booking is confirmed. Keep the booking reference for your trip.{nl}{nl}"
             + $"Order: {_orderId}{nl}Booking reference: ABC234{nl}Charged: 270 XTS{nl}{nl}"
+            + $"You can download your travel documents from your booking page, under My trips.{nl}{nl}" // version 4's line, for every confirmation
             + "This is an automated message about your order. Your trip details are in your account.");
     }
 

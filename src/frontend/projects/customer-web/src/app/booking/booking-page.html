@@ -126,16 +126,6 @@
         </dl>
       }
 
-      @if (hasItinerary()) {
-        <p>
-          <a
-            class="btn btn-outline itinerary-link"
-            [routerLink]="['/booking', orderId, 'itinerary']"
-            >Print itinerary</a
-          >
-        </p>
-      }
-
       @if (message(); as message) {
         <p
           class="alert"
@@ -155,6 +145,19 @@
           <path class="sm-tick" d="M20 33l8 8 16-18" pathLength="1" />
         </svg>
         <p>We have emailed your confirmation.</p>
+      }
+
+      @if (hasItinerary()) {
+        <section class="card step documents" aria-labelledby="documents-heading">
+          <h2 id="documents-heading">Documents</h2>
+          <p class="note">
+            Your e-ticket itinerary and hotel voucher as a PDF, for each confirmed booking.
+            <a class="itinerary-link" [routerLink]="['/booking', orderId, 'itinerary']"
+              >Print itinerary</a
+            >
+          </p>
+          <app-trip-document [orderId]="orderId" [canResend]="true" />
+        </section>
       }
 
       @if (nextSteps(); as next) {

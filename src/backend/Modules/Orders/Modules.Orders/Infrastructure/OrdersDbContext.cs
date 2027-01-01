@@ -72,6 +72,17 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         cancellation.HasIndex(r => r.OrderId).IsUnique().HasFilter("[Status] = 'Open'").HasDatabaseName("IX_CancellationRequests_OrderId_Open");
         cancellation.HasIndex(r => new { r.Status, r.RequestedAt });
 
+        // CUS-16: requests to email the travel documents again. One per customer and key (non-negotiable 4), and one per
+        // order and sequence number, so parallel requests cannot pass the daily limit.
+        var resend = modelBuilder.Entity<TripDocumentResendRequest>();
+        resend.ToTable("TripDocumentResendRequests");
+        resend.HasKey(r => r.Id);
+        resend.Property(r => r.Id).ValueGeneratedNever();
+        resend.Property(r => r.CustomerId).HasMaxLength(Order.MaxCustomerIdLength);
+        resend.Property(r => r.IdempotencyKey).HasMaxLength(Application.CreateOrderHandler.MaxIdempotencyKeyLength).IsUnicode(false);
+        resend.HasIndex(r => new { r.CustomerId, r.IdempotencyKey }).IsUnique();
+        resend.HasIndex(r => new { r.OrderId, r.Sequence }).IsUnique();
+
         var order = modelBuilder.Entity<Order>();
         order.ToTable("Orders");
         order.HasKey(o => o.Id);

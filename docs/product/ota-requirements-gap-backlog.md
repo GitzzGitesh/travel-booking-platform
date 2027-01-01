@@ -99,8 +99,8 @@ Each table below has two parts, matched by ID:
 | CUS-12 | Order creation, idempotent | One order per selection and key | `Orders/Application/CreateOrderHandler`; unique indexes | Verified |
 | CUS-13 | Tunisian card payment | Hosted gateway page, 3DS, TND | Mock test methods; Stripe test keys only | External |
 | CUS-14 | Payment states | Pending, declined/retry, 3DS, booking pending, failed | `booking-page.ts`; E2E decline then retry | Verified (mock) |
-| CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page; the confirmation email lists the flights (local times with zones) and ticket numbers (batch 4); a printable itinerary page; C3: a "What happens next" card per status and product (`cw/booking/next-steps.ts`). No PDF or FR/AR | Partial (PDF in C5) |
-| CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | Batch 4: ticket numbers on the order API and booking page; the e-ticket confirmation email (flights and ticket numbers; the stay for hotels); a printable HTML itinerary for flights and hotels (`/booking/:orderId/itinerary`). Deferred: PDF and email attachment (need a library), FR/AR, a customer resend, a staff resend, tickets per passenger | Partial |
+| CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page; the confirmation email lists the flights (local times with zones) and ticket numbers (batch 4); a printable itinerary page; C3: a "What happens next" card per status and product (`cw/booking/next-steps.ts`). C5: the PDF. No FR/AR | Done (EN) |
+| CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | Batch 4: ticket numbers on the order API and booking page; the e-ticket confirmation email (flights and ticket numbers; the stay for hotels); a printable HTML itinerary for flights and hotels (`/booking/:orderId/itinerary`). C5 (ADR 0053): the PDF itinerary and voucher, attached to the confirmation, downloaded and emailed again by the customer. Left: FR/AR, a staff resend (BO-6), tickets per passenger, the issuer's details (Q30) | Done for customers (EN) |
 | CUS-17 | My trips | Upcoming/past, route, dates, status | `cw/trips/trips-page.ts`: route codes or the hotel, dates, upcoming/past, reference, price; C4: a plane or bed icon with visually hidden "Flight" or "Hotel", status tones (success for Confirmed/PartiallyConfirmed, info for Pending, muted for Failed, Abandoned and Cancelled), and an empty tab with older pages left says "No upcoming trips in your latest bookings" above "Show older trips". Deferred: a server-side upcoming filter, airline logos | Done |
 | CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029). Staff see the refund quote before cancelling (ADR 0037, F-41); batch 4: the customer sees an indicative quote before asking (`GET /api/v1/orders/{orderId}/cancellation-quote`, F-68); staff still cancel. Self-service cancellation waits on Q22 | Partial |
 | CUS-19 | Refund tracking | Refund amount and status on the booking | Batch 4: `refunds` on `GET /api/v1/orders/{id}` (customer status, amount once approved, dates; F-68) and on the booking page | Done |
@@ -133,7 +133,7 @@ Each table below has two parts, matched by ID:
 | CUS-12 | — | — | — | — | — |
 | CUS-13 | Redirect entry mode, return page, TND 3-decimal fix (`booking/stripe.ts` `minorUnits`) | P0 | in PAY-01 | Sandbox payment completes and returns | M3 |
 | CUS-14 | Add redirect-return states | P0 | in PAY-01 | All states with the real gateway sandbox | M3 |
-| CUS-15 | Printable itinerary, next steps | P0 | in CUS-16 | Customer can print or save. Next steps done in C3; the PDF is C5 | M4 |
+| CUS-15 | Printable itinerary, next steps | P0 | in CUS-16 | Customer can print or save. Next steps done in C3, the PDF in C5 | M4 |
 | CUS-16 | Ticket numbers from the supplier; PDF itinerary in FR/AR/EN; email attachment; resend | P0 | 6/10/16 | E-ticket received in Staging | M4 |
 | CUS-17 | Route, dates, upcoming/past | P1 | 2/3/5 | Trips list matches the design | M4 |
 | CUS-18 | Quote from fare rules or supplier (needs FLT-04) | P0 | in FLT-04 | Quote shown; staff complete it | M4 |
@@ -329,7 +329,7 @@ FLT-01 to FLT-05 depend on FLT-08. FLT-03 and FLT-04 also depend on the ticketin
 |---|---|---|---|
 | NTF-01 | Email delivery | `RecordingEmailSender` only (`Worker/WorkerComposition.cs:46`); ADR 0024 | Not implemented |
 | NTF-02 | Templates in FR/AR/EN | English notices | Not implemented |
-| NTF-03 | E-ticket and itinerary document | See CUS-16 | Partial (batch 4: the e-ticket confirmation email and the HTML itinerary; no PDF or attachment) |
+| NTF-03 | E-ticket and itinerary document | See CUS-16 | Done for customers (batch 4: the e-ticket email and the HTML itinerary; C5: the PDF, attached and resent, ADR 0053) |
 | NTF-04 | SMS or WhatsApp | none | Business decision |
 
 ### What to do

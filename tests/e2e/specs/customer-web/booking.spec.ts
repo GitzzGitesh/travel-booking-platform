@@ -10,6 +10,7 @@ import {
   collectPageErrors,
   expectFitsEveryWidth,
   expectNoAccessibilityViolations,
+  expectTripDocumentDownload,
 } from '../../support/page-checks';
 
 // The booking journey against the real Api and the deterministic mocks (ADR 0028, ADR 0006): a signed-in customer
@@ -78,6 +79,12 @@ test.describe('customer booking', () => {
     await expect(page.getByRole('heading', { name: 'What happens next' })).toBeVisible();
     await expect(page.locator('.next-steps')).toContainText('Check in with the airline');
     await expectFitsEveryWidth(page);
+
+    // CUS-16 (ADR 0053): the PDF, and asking for it by email again.
+    await expectTripDocumentDownload(page);
+    await page.getByRole('button', { name: 'Email it to me again' }).click();
+    await expect(page.getByText('We are emailing your travel documents')).toBeVisible();
+    await expectNoAccessibilityViolations(page);
 
     // CUS-16: the printable itinerary of this booking. Tickets are issued by the Worker (ADR 0036), which this suite
     // does not run, so the page may still say the itinerary follows; either way it passes axe. Ticket numbers on the

@@ -383,6 +383,7 @@ Each role is listed explicitly (architecture review 14). Privacy, Legal and Comm
   - The Worker sends a new Notification linked to the original.
   - It is audited.
   - The recipient is still read from Customers at send time, never stored.
+  - For the travel documents, reuse `orders.TripDocumentsResendRequested` with `RequestedBy = Staff` (ADR 0053): the customer's own resend already works this way.
 
 ### 3.6 Accounts (new, schema `accounts`; ADR 0045, BO-10)
 

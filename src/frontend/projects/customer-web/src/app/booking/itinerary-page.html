@@ -92,6 +92,7 @@
         <p class="no-print">
           <button type="button" class="btn btn-primary" (click)="print()">Print</button>
         </p>
+        <app-trip-document class="no-print" [orderId]="orderId" />
       } @else {
         <p class="note">Your itinerary is ready once your booking is confirmed.</p>
       }
