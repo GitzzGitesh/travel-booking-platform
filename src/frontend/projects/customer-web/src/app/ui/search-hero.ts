@@ -1,6 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { runMotion } from './motion';
 
 /** One product in the switch: a search here, or one not offered yet. */
 type ProductTab =
@@ -263,6 +272,35 @@ export class SearchHero {
   readonly heading = input.required<string>();
 
   protected readonly products = products;
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroyRef = inject(DestroyRef);
+    // The photograph leaves at four fifths of the page's speed (ADR 0055). Only while scrolling, never on phones: the
+    // frosted search card above it is redrawn as it moves.
+    afterNextRender(() =>
+      runMotion(
+        host,
+        destroyRef,
+        ({ gsap }, { lite }) => {
+          if (lite) {
+            return;
+          }
+          gsap.to('.backdrop img', {
+            yPercent: 20,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: '.hero',
+              start: 'top top',
+              end: 'bottom top',
+              scrub: true,
+            },
+          });
+        },
+        { afterScroll: true },
+      ),
+    );
+  }
 
   protected asSearch(tab: ProductTab): Extract<ProductTab, { kind: 'search' }> {
     return tab as Extract<ProductTab, { kind: 'search' }>;

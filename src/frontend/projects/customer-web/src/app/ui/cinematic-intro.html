@@ -1,0 +1,132 @@
+<div class="cover">
+  <div class="sky"></div>
+  <div class="shade"></div>
+  <div class="outside"></div>
+
+  <div class="quote first">
+    <svg class="mark" viewBox="0 0 240 24">
+      <path d="M0 12h98M142 12h98" stroke="#fff" stroke-opacity="0.75" />
+      <path
+        transform="translate(109 1) rotate(45 11 11)"
+        fill="#fff"
+        d="M11 0c1 0 1.6 1.6 1.6 3.2v5L21 13v2.2l-8.4-2.600v4.800l2.4 1.800v1.600L11 19.8 7 20.800v-1.600l2.4-1.800v-4.800L1 15.200V13l8.4-4.800v-5C9.4 1.6 10 0 11 0z"
+      />
+    </svg>
+    <p>
+      @for (word of first; track $index) {
+        <span class="word" [class.accent]="word.accent">{{ word.text }}</span>{{ ' ' }}
+      }
+    </p>
+  </div>
+
+  <div class="window">
+    <div class="glass">
+      <div class="view"></div>
+      <p class="quote second">Made for the moments <em>between</em> here and there.</p>
+    </div>
+
+    <svg class="frame" viewBox="0 0 560 790">
+      <defs>
+        <linearGradient id="ci-wall" x1="0" y1="0" x2="0.25" y2="1">
+          <stop offset="0" stop-color="#fdfaf4" />
+          <stop offset="0.5" stop-color="#f0eae0" />
+          <stop offset="1" stop-color="#d3cabc" />
+        </linearGradient>
+        <linearGradient id="ci-edge" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fff" />
+          <stop offset="0.3" stop-color="#fff" stop-opacity="0.2" />
+          <stop offset="1" stop-color="#8c8172" stop-opacity="0.7" />
+        </linearGradient>
+        <!-- The bevel falls away towards the glass: dark above, lit below. -->
+        <linearGradient id="ci-bevel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#b3a897" />
+          <stop offset="0.45" stop-color="#ded6c9" />
+          <stop offset="1" stop-color="#fffdf9" />
+        </linearGradient>
+        <linearGradient id="ci-streak" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#fff" stop-opacity="0" />
+          <stop offset="0.5" stop-color="#fff" stop-opacity="0.2" />
+          <stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="ci-wing" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#d5dee7" />
+          <stop offset="1" stop-color="#7f93a7" />
+        </linearGradient>
+        <clipPath id="ci-glass"><rect x="90" y="80" width="380" height="560" rx="170" /></clipPath>
+      </defs>
+
+      <g clip-path="url(#ci-glass)">
+        <!-- The wing tip, bottom right. -->
+        <path fill="url(#ci-wing)" d="M500 652 500 514 356 498 338 510z" />
+        <path fill="#fff" fill-opacity="0.85" d="M500 522 500 514 356 498 350 502z" />
+        <path
+          fill="none"
+          stroke="#4d6175"
+          stroke-opacity="0.55"
+          stroke-width="1.5"
+          d="M374 517 500 601M412 505 404 540M448 509 440 566"
+        />
+        <path fill="#5f7388" d="M500 652 338 510 336 514 500 664z" />
+        <path fill="#f97316" d="M356 498 338 510 324 474 331 472z" />
+        <!-- The glass: a slight blue tint, and a diagonal reflection. -->
+        <rect x="90" y="80" width="380" height="560" fill="#1d6fb8" fill-opacity="0.08" />
+        <g transform="rotate(24 280 360)">
+          <rect x="130" y="-60" width="92" height="840" fill="url(#ci-streak)" />
+          <rect x="236" y="-60" width="26" height="840" fill="url(#ci-streak)" />
+        </g>
+      </g>
+
+      <!-- The cabin wall round it, cut out for the glass. -->
+      <path
+        fill="url(#ci-wall)"
+        fill-rule="evenodd"
+        d="M236 0h88a236 236 0 0 1 236 236v318a236 236 0 0 1-236 236h-88A236 236 0 0 1 0 554V236A236 236 0 0 1 236 0zM260 80A170 170 0 0 0 90 250v220a170 170 0 0 0 170 170h40a170 170 0 0 0 170-170V250A170 170 0 0 0 300 80z"
+      />
+      <rect
+        x="2"
+        y="2"
+        width="556"
+        height="786"
+        rx="234"
+        fill="none"
+        stroke="url(#ci-edge)"
+        stroke-width="4"
+      />
+      <g fill="none" stroke="#7d705d" stroke-opacity="0.09">
+        <rect x="62" y="52" width="436" height="616" rx="198" stroke-width="20" />
+        <rect x="62" y="52" width="436" height="616" rx="198" stroke-width="12" />
+        <rect x="62" y="52" width="436" height="616" rx="198" stroke-width="5" />
+      </g>
+      <rect
+        x="74"
+        y="64"
+        width="412"
+        height="592"
+        rx="186"
+        fill="none"
+        stroke="url(#ci-bevel)"
+        stroke-width="26"
+      />
+      <!-- The rubber seal. -->
+      <rect
+        x="88"
+        y="78"
+        width="384"
+        height="564"
+        rx="172"
+        fill="none"
+        stroke="#23272c"
+        stroke-width="5"
+      />
+      <!-- Engraved: a light edge below, the letters dark at low opacity. -->
+      <g font-size="19" font-weight="600" letter-spacing="7" text-anchor="middle">
+        <text x="283" y="727" fill="#fff" fill-opacity="0.9">AHLAN TRIPS</text>
+        <text x="283" y="726" fill="#5b5042" fill-opacity="0.5">AHLAN TRIPS</text>
+      </g>
+    </svg>
+  </div>
+
+  <span class="puff one"></span>
+  <span class="puff two"></span>
+  <span class="puff three"></span>
+</div>

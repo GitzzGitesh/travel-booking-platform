@@ -6,6 +6,8 @@ The Ahlan Trips typefaces, self-hosted (Latin and Latin Extended), as on `ahlan-
   Project Authors (https://github.com/erikdkennedy/figtree).
 - **Libre Caslon Display**: display headings. SIL Open Font License 1.1, Copyright 2012 The Libre Caslon Project Authors
   (https://github.com/impallari/Libre-Caslon-Display).
+- **Instrument Serif Italic** (Latin): the accent word of the home page's intro only (ADR 0055). SIL Open Font License 1.1,
+  Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif).
 
 Archivo (design-system/fonts) stays for airport codes, times and prices: the itinerary set in condensed numerals.
 The licence text is `../../../design-system/fonts/OFL.txt` (SIL OFL 1.1).

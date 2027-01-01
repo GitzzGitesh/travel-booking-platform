@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../../support/test';
 
 // A slow phone: the server's HTML is on screen before the page's JavaScript runs. What is typed and clicked meanwhile
 // must not be lost, and the browser must not submit the form itself (that reloads the page).

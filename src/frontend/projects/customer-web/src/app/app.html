@@ -1,3 +1,7 @@
+@if (introPossible()) {
+  <app-cinematic-intro (done)="introPossible.set(false)" />
+}
+
 <a class="skip-link" href="#main-content">Skip to main content</a>
 
 <header class="site-header glass" [class.over-hero]="overHero()" [class.scrolled]="scrolled()">
@@ -10,9 +14,6 @@
         width="957"
         height="313"
       />
-      @if (introOn()) {
-        <app-intro-flight (done)="introDone()" />
-      }
     </a>
 
     <nav class="primary-nav" aria-label="Main">

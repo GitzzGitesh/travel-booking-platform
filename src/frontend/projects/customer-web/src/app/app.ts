@@ -25,8 +25,8 @@ import { filter, first, map } from 'rxjs';
 import { CustomerSession, safeReturnUrl, signInPage } from './customer-session';
 import { SiteFooter } from './site-footer/site-footer';
 import { closeOnBackdropClick, openSheet } from './ui/dialog';
-import { IntroFlight } from './ui/intro-flight';
-import { loadGsap, motionProfile } from './ui/motion';
+import { CinematicIntro } from './ui/cinematic-intro';
+import { smoothScroll } from './ui/smooth-scroll';
 
 /** The pages that open on the search hero, whose photograph runs under the header. */
 const heroPaths = new Set(['/', '/hotels']);
@@ -34,15 +34,10 @@ const heroPaths = new Set(['/', '/hotels']);
 /** How far the page scrolls before the header turns solid and shows the products. */
 const scrolledAfter = 24;
 
-/** Set in this browser once the logo intro has played: it plays on the first visit only. */
-const introPlayed = 'ahlan.intro.v1';
-/** An intro that could only start later than this after the page began loading is worse than none. */
-const introLatest = 2500;
-
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:click)': 'documentClick($event)' },
-  imports: [IntroFlight, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
+  imports: [CinematicIntro, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -109,8 +104,11 @@ export class App {
       : null;
   });
 
-  /** The first visit's logo intro (ui/intro-flight.ts): browser-only, so never in the server-side render. */
-  protected readonly introOn = signal(false);
+  /**
+   * The home page's intro (ADR 0055) is in its HTML, unseen, so it can cover the page from the first paint; the element
+   * goes as soon as it has ended or is known not to play (ui/cinematic-intro.ts).
+   */
+  protected readonly introPossible = signal((inject(Location).path() || '/') === '/');
 
   /** Set in the browser only: the server-side render is always at the top of the page. */
   protected readonly scrolled = signal(false);
@@ -144,50 +142,8 @@ export class App {
         .subscribe(() => document.documentElement.setAttribute('data-navigated', ''));
       destroyRef.onDestroy(() => navigated.unsubscribe());
 
-      // Presentation only (ADR 0041): the logo intro, on a first visit at the top of a visible page, never under reduced
-      // motion or Save-Data, and only if GSAP is ready in time. It never covers the page or holds it back: GSAP is only
-      // requested once the first page has loaded (its lazy chunks are in and it is being hydrated), so the motion
-      // library never competes with the page itself for the network or the main thread.
-      if (this.introWanted()) {
-        const startIntro = (): void => {
-          void loadGsap().then((motion) => {
-            if (motion && performance.now() < introLatest && window.scrollY === 0) {
-              this.introOn.set(true);
-            }
-          });
-        };
-        if (this.router.navigated) {
-          startIntro();
-        } else {
-          const firstPage = this.router.events
-            .pipe(first((event) => event instanceof NavigationEnd))
-            .subscribe(startIntro);
-          destroyRef.onDestroy(() => firstPage.unsubscribe());
-        }
-      }
+      smoothScroll(destroyRef);
     });
-  }
-
-  /** The intro has played (or could not): it is not shown again in this browser. */
-  protected introDone(): void {
-    this.introOn.set(false);
-    try {
-      localStorage.setItem(introPlayed, '1');
-    } catch {
-      // Storage refused: the next visit cannot tell and skips the intro (introWanted).
-    }
-  }
-
-  private introWanted(): boolean {
-    const { reduced, saveData } = motionProfile();
-    if (reduced || saveData || window.scrollY !== 0 || document.visibilityState !== 'visible') {
-      return false;
-    }
-    try {
-      return localStorage.getItem(introPlayed) === null;
-    } catch {
-      return false; // storage errors count as a repeat visit
-    }
   }
 
   protected dismissNotice(): void {
