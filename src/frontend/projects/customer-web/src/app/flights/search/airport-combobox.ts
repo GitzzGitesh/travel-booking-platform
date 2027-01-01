@@ -147,7 +147,6 @@ export class AirportCombobox implements ControlValueAccessor {
     return sections;
   });
 
-  protected readonly airportLabel = airportLabel;
   protected readonly countryName = countryName;
 
   private readonly queries = new Subject<string | null>();
