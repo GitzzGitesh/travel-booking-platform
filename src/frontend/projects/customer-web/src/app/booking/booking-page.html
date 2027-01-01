@@ -356,6 +356,11 @@
                         }
                       </select>
                     </label>
+                  } @else if (savedProfiles().length && !options.length) {
+                    <p class="field-hint saved-hint">
+                      None of your saved travellers can be used here.
+                      {{ ageHint(traveller.controls.type.value) }}
+                    </p>
                   }
                   <div class="grid">
                     <label>

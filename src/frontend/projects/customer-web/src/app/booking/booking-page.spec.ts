@@ -1555,6 +1555,24 @@ describe('BookingPage travellers step', () => {
     expect(page.contact.controls.phone.valid).toBe(true);
   });
 
+  it('says why no saved traveller is offered when none has the right age', async () => {
+    const { element } = await travellersStep({
+      travellers: saved([{ ...ada, dateOfBirth: '2026-09-24' }]), // a baby, for an adult's seat
+    });
+
+    expect(element.querySelector('#saved-traveller-0')).toBeNull();
+    expect(element.querySelector('.saved-hint')?.textContent).toContain(
+      'None of your saved travellers can be used here.',
+    );
+    expect(element.querySelector('.saved-hint')?.textContent).toContain('12 or over');
+  });
+
+  it('says nothing about saved travellers when there are none', async () => {
+    const { element } = await travellersStep();
+
+    expect(element.querySelector('.saved-hint')).toBeNull();
+  });
+
   it('folds a traveller away and opens it again when a detail needs correcting', async () => {
     const { fixture, page, element } = await travellersStep();
     const fold = element.querySelector<HTMLButtonElement>('fieldset.traveller .fold')!;
