@@ -46,6 +46,7 @@ import { landingHeading, landingRouteFor, type LandingRoute } from '../home/land
 import { suggestedRoutes } from '../home/popular-routes';
 import { SearchHero } from '../ui/search-hero';
 import { Pop, ShakeTurn } from '../ui/pop';
+import { SearchButton } from '../ui/search-button';
 import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from './flight-format';
@@ -159,6 +160,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     LandingIntro,
     PriceBreakdown,
     Pop,
+    SearchButton,
     SubmitWhenReady,
     AirportCombobox,
   ],

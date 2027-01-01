@@ -2,9 +2,9 @@
   display: contents;
 }
 
-/* The label grey (muted fails 4.5:1 on the grey field); white at 78% on the ink fill. */
+/* The label grey: muted fails 4.5:1 on the grey field. */
 .tile.inactive .value {
-  color: var(--tile-label, var(--color-label));
+  color: var(--color-label);
   font-size: var(--text-lg);
 }
 

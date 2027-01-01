@@ -1,0 +1,270 @@
+/*
+ * What the search button draws inside itself (its size, lift, shadow and press are in styles.css, .submit-row .btn).
+ * The idle face is in the flow and gives the button its size; the other faces lie over it, so the size never changes.
+ * Transform and opacity only. Durations match search-button.ts.
+ */
+.layers,
+.face.searching,
+.face.found {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layers {
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Hover: a slightly deeper orange sweeps across (the ink text stays above 4.5:1 on it). */
+.fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #f8782a 0%, #e8590a 100%);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-sweep-fill) var(--ease-smooth);
+}
+
+:host-context([dir='rtl']) .fill {
+  transform-origin: right center;
+}
+
+/* Idle: one faint band of light crosses every 4 seconds. */
+.shine {
+  position: absolute;
+  inset-block: -20%;
+  left: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.28), transparent);
+  transform: translateX(-150%) skewX(-20deg);
+  animation: shine 4s var(--ease-in-out) infinite;
+}
+
+:host([data-phase='searching']) .shine,
+:host([data-phase='found']) .shine {
+  animation: none;
+}
+
+@keyframes shine {
+  0%,
+  70% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+
+  100% {
+    transform: translateX(450%) skewX(-20deg);
+  }
+}
+
+/* Press: a soft white circle opens from the point pressed. */
+.ripple {
+  position: absolute;
+  width: 200%;
+  aspect-ratio: 1;
+  margin: -100% 0 0 -100%;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.45);
+  opacity: 0;
+  animation: ripple 450ms var(--ease-out);
+}
+
+@keyframes ripple {
+  from {
+    opacity: 1;
+    transform: scale(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+/* The three faces cross-fade. */
+.face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  transition:
+    opacity var(--duration-dropdown) var(--ease-out),
+    transform var(--duration-dropdown) var(--ease-smooth);
+}
+
+.face.searching,
+.face.found,
+:host([data-phase='searching']) .idle,
+:host([data-phase='found']) .idle {
+  opacity: 0;
+}
+
+.face.searching {
+  transform: translateY(6px);
+}
+
+:host([data-phase='searching']) .idle {
+  transform: translateY(-6px);
+}
+
+:host([data-phase='searching']) .searching,
+:host([data-phase='found']) .found {
+  opacity: 1;
+  transform: none;
+}
+
+.idle .icon {
+  transition: transform var(--duration-field) var(--ease-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :host(:hover:not(:disabled)) .fill {
+    transform: none;
+  }
+
+  :host(:hover:not(:disabled)) .idle .icon {
+    transform: translateX(2px);
+  }
+}
+
+/* The plane's lane: each dot shows as the plane passes over it, then fades. */
+.lane {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 1.25rem;
+}
+
+.dot {
+  position: absolute;
+  top: calc(50% - 1.5px);
+  left: calc(var(--dot) * 0.625rem);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+
+.plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: currentColor;
+  -webkit-mask: var(--icon-plane) center / contain no-repeat;
+  mask: var(--icon-plane) center / contain no-repeat;
+  /* The drawn plane points up and to the right: turned, it flies level. */
+  transform: translateX(2.25rem) rotate(45deg);
+}
+
+:host([data-phase='searching']) .plane {
+  animation: fly 900ms cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+:host([data-phase='searching']) .dot {
+  animation: trail 900ms linear calc(var(--dot) * 110ms + 150ms) infinite;
+}
+
+@keyframes fly {
+  0% {
+    opacity: 0;
+    transform: translateX(-0.5rem) rotate(45deg);
+  }
+
+  15%,
+  92% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(2.25rem) rotate(45deg);
+  }
+}
+
+@keyframes trail {
+  0% {
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 0.9;
+  }
+
+  75%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Landed: the plane moves to the middle as it shrinks, and the check opens there. */
+:host([data-phase='found']) .searching {
+  opacity: 1;
+  color: transparent;
+  transform: none;
+}
+
+:host([data-phase='found']) .plane {
+  background: var(--color-on-brand);
+  animation: land 220ms var(--ease-smooth) both;
+}
+
+@keyframes land {
+  from {
+    opacity: 1;
+    transform: translateX(2.25rem) rotate(45deg);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(4rem) rotate(90deg) scale(0.4);
+  }
+}
+
+.check {
+  width: 1.75rem;
+  height: 1.75rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:host([data-phase='found']) .check {
+  animation: check-in 320ms var(--ease-smooth) both;
+}
+
+@keyframes check-in {
+  from {
+    opacity: 0;
+    transform: rotate(-45deg) scale(0.4);
+  }
+}
+
+/* Reduced motion: the faces change at once; the plane and the check stand still. */
+@media (prefers-reduced-motion: reduce) {
+  .shine,
+  .ripple {
+    display: none;
+  }
+
+  .face,
+  :host([data-phase]) .face,
+  :host([data-phase]) .idle .icon {
+    transform: none;
+  }
+
+  :host([data-phase='searching']) :is(.plane, .dot),
+  :host([data-phase='found']) .check {
+    animation: none;
+  }
+
+  :host([data-phase='found']) .plane {
+    display: none;
+  }
+}

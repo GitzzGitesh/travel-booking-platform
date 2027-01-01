@@ -210,21 +210,14 @@
       <div class="submit-row">
         <button
           appSubmitWhenReady
+          appSearchButton
+          label="Search flights"
+          [busy]="state().kind === 'loading'"
+          [found]="state().kind === 'results'"
           class="btn btn-primary btn-lg"
           [disabled]="state().kind === 'loading'"
           [attr.aria-busy]="state().kind === 'loading' ? 'true' : null"
-        >
-          @if (state().kind === 'loading') {
-            <span class="btn-spinner" aria-hidden="true"></span>
-            <span class="btn-shimmer" aria-hidden="true"></span>
-          } @else {
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-          }
-          Search flights
-        </button>
+        ></button>
       </div>
     </div>
   </form>

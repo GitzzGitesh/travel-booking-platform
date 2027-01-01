@@ -125,10 +125,22 @@
   --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fill: 400ms;
   --duration-reveal: 500ms;
-  /* A filled field's words turn white once most of the field is ink; the tick's moment; the loading spinner and sweep. */
-  --fill-text-delay: 60ms;
+  /*
+   * The search card: a focused field (its tint, soft shadow, growth and time), the dropdowns, the swap, the trip type's
+   * thumb, and the fill that sweeps across the search button and the route chips.
+   */
+  --color-field-focus: #fff7f0;
+  --shadow-field-focus: 0 8px 22px -6px rgb(242 96 12 / 0.32), 0 0 0 4px rgb(242 96 12 / 0.1);
+  --field-scale: 1.015;
+  --duration-field: 220ms;
+  --duration-dropdown: 200ms;
+  --duration-swap: 350ms;
+  --duration-toggle: 250ms;
+  --duration-sweep-fill: 300ms;
+  --duration-press: 120ms;
+  --press-scale-chip: 0.96;
+  /* The tick's moment; the loading sweep. */
   --duration-tick: 1600ms;
-  --duration-spin: 700ms;
   --duration-sweep: 1200ms;
   /* The search button's deeper shadow on hover (faded in on a pseudo-element, never animated). */
   --shadow-cta-raised: 0 14px 28px -8px rgb(242 96 12 / 0.5);
@@ -149,7 +161,14 @@
     --press-scale-tab: 1;
     --duration-fill: 0ms;
     --duration-reveal: 0ms;
-    --fill-text-delay: 0ms;
+    --field-scale: 1;
+    --duration-field: 0ms;
+    --duration-dropdown: 0ms;
+    --duration-swap: 0ms;
+    --duration-toggle: 0ms;
+    --duration-sweep-fill: 0ms;
+    --duration-press: 0ms;
+    --press-scale-chip: 1;
     --duration-tick: 0ms;
   }
 
@@ -774,10 +793,9 @@ a.pill-link.active .product-icon .fill {
   background: var(--color-surface);
 }
 
-/* --tile-ink and --tile-label are set by the search card's filled fields (white on ink); elsewhere the defaults hold. */
 .tile .field-label {
   font-size: var(--text-footnote);
-  color: var(--tile-label, var(--color-label));
+  color: var(--color-label);
 }
 
 .tile .value {
@@ -786,19 +804,19 @@ a.pill-link.active .product-icon .fill {
   line-height: 1.15;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  color: var(--tile-ink, var(--color-ink));
+  color: var(--color-ink);
 }
 
 .tile .value.placeholder {
   font-size: var(--text-xl);
   font-weight: 600;
-  color: var(--tile-label, var(--color-label));
+  color: var(--color-label);
 }
 
 .tile .sub {
   overflow: hidden;
   font-size: var(--text-sm);
-  color: var(--tile-label, var(--color-label));
+  color: var(--color-label);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1026,6 +1044,39 @@ dialog.modal-sheet.anchored[open]::backdrop {
 @starting-style {
   dialog.modal-sheet[open]::backdrop {
     background-color: transparent;
+  }
+}
+
+/*
+ * The search card's calendar and traveller picker: quicker and smaller than other dialogs (200ms, from 98%), with no
+ * dark veil over the page. On phones they stay bottom sheets, over a light veil.
+ */
+.search.pass dialog.modal-sheet[open]::backdrop {
+  background-color: rgb(255 255 255 / 0.5);
+}
+
+@media (min-width: 640px) {
+  .search.pass dialog.modal-sheet[open]::backdrop {
+    background-color: transparent;
+  }
+
+  .search.pass dialog.modal-sheet {
+    transition:
+      opacity var(--duration-dropdown) var(--ease-smooth),
+      transform var(--duration-dropdown) var(--ease-smooth),
+      overlay var(--duration-dropdown) allow-discrete,
+      display var(--duration-dropdown) allow-discrete;
+  }
+
+  .search.pass dialog.modal-sheet:not([open]) {
+    transform: translateY(8px) scale(0.98);
+  }
+
+  @starting-style {
+    .search.pass dialog.modal-sheet[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
   }
 }
 
@@ -1357,9 +1408,9 @@ html.vt-shared::view-transition-new(product-pill),
 }
 
 /*
- * The trip type's thumb slides between the options on a spring, as in iOS (CSS only, where :has is supported). The
- * options get equal columns, so the thumb is one third of the track; on phones the options keep their own widths and
- * the chosen one carries its own white background instead.
+ * The trip type's thumb slides between the options in 250ms (CSS only, where :has is supported). The options get equal
+ * columns, so the thumb is one third of the track; on phones the options keep their own widths, so each of the two has
+ * its own thumb, and both move together: one leaves as the other arrives, and it reads as a single thumb.
  */
 @media (min-width: 640px) {
   @supports selector(:has(*)) {
@@ -1382,7 +1433,7 @@ html.vt-shared::view-transition-new(product-pill),
       background: var(--color-surface);
       box-shadow: var(--shadow-thumb);
       transform: translateX(calc(var(--seg-i, 0) * (100% + 2px)));
-      transition: transform var(--duration-spring) var(--ease-spring);
+      transition: transform var(--duration-toggle) var(--ease-smooth);
     }
 
     .search.pass .trip-type .segmented:has(label:nth-child(2) input:checked) {
@@ -1400,15 +1451,59 @@ html.vt-shared::view-transition-new(product-pill),
   }
 }
 
+@media (max-width: 639.98px) {
+  @supports selector(:has(*)) {
+    .search.pass .trip-type .segmented {
+      isolation: isolate;
+    }
+
+    .search.pass .trip-type .segmented label:has(input:checked) {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .search.pass .trip-type .segmented label:nth-child(-n + 2) {
+      position: relative;
+    }
+
+    .search.pass .trip-type .segmented label:nth-child(-n + 2)::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: var(--color-surface);
+      box-shadow: var(--shadow-thumb);
+      opacity: 0;
+      transform: translateX(var(--thumb-away));
+      transition:
+        transform var(--duration-toggle) var(--ease-smooth),
+        opacity var(--duration-toggle) var(--ease-smooth);
+    }
+
+    .search.pass .trip-type .segmented label:nth-child(1) {
+      --thumb-away: 100%;
+    }
+
+    .search.pass .trip-type .segmented label:nth-child(2) {
+      --thumb-away: -100%;
+    }
+
+    .search.pass .trip-type .segmented label:has(input:checked)::before {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
 /*
  * The fields: rounded grey pills set apart by gaps (the route, then when and who), each led by a small icon.
  *
- * Focused, or while its calendar or traveller picker is open, a field fills with ink from its inline start: the field
- * turns ink and a grey cover on a pseudo-element shrinks away towards the inline end (scale only, --ease-smooth,
- * 400ms). Its words turn white a moment later (--fill-text-delay), once most of the field is ink, and its icon grows a
- * little. Leaving, the cover and the colours snap back together (--duration-instant), as iOS leaves faster than it
- * enters. A newly chosen value pops in and an orange tick shows for a moment (ui/pop.ts). Reduced motion fills at once.
- * White on ink is 16.8:1; the 78% white labels and hints are 10.6:1.
+ * Focused, or while its calendar or traveller picker is open, a field turns warm white with an orange edge and a soft
+ * orange shadow, grows a little and rises 1px, and its label turns orange (the accent text colour, readable on it). The
+ * edge, tint and shadow are one pseudo-element fading in (220ms, --ease-smooth), so only opacity and transform move. The
+ * text stays dark. One field at a time: focus is in one place, and an open picker keeps its own field lit. A newly
+ * chosen value pops in and an orange tick shows for a moment (ui/pop.ts). Reduced motion changes at once, with no growth.
  */
 .search.pass .fields {
   display: grid;
@@ -1481,58 +1576,51 @@ html.vt-shared::view-transition-new(product-pill),
   border: 0;
   border-radius: var(--radius-field-pill);
   background: var(--pill-bg);
-  color: var(--tile-ink, var(--color-ink));
+  color: var(--color-ink);
+  transition:
+    scale var(--duration-field) var(--ease-smooth),
+    translate var(--duration-field) var(--ease-smooth),
+    background-color var(--duration-quick) var(--ease-out);
 }
 
-/* The grey cover: at rest it is the field's face; filled, it shrinks away and the ink beneath shows. */
+/* The lit face: hidden at rest, it fades in over the grey. */
 .search.pass .tile::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--pill-bg);
-  transform-origin: right center;
-  scale: var(--pill-cover, 1) 1;
+  background: var(--color-field-focus);
+  box-shadow:
+    inset 0 0 0 1.5px var(--field-edge, var(--color-brand)),
+    var(--shadow-field-focus);
+  opacity: 0;
   pointer-events: none;
-  transition:
-    scale var(--duration-instant) var(--ease-out),
-    background-color var(--duration-quick) var(--ease-out);
-}
-
-[dir='rtl'] .search.pass .tile::before {
-  transform-origin: left center;
+  transition: opacity var(--duration-field) var(--ease-smooth);
 }
 
 .search.pass .tile:hover {
   --pill-bg: var(--color-fill-hover);
 }
 
+/* The outline is transparent: the orange edge is the focus ring, and forced colours still draw the outline. */
 .search.pass .tile:is(:focus, :focus-within, .open),
 .search.pass app-traveller-picker:has(> dialog[open]) > .tile {
-  --pill-cover: 0;
-  --tile-ink: var(--color-on-night);
-  --tile-label: rgb(255 255 255 / 0.78);
-  --icon-scale: 1.15;
-  --color-focus: var(--color-focus-on-night);
-  background: var(--color-ink);
-  color-scheme: dark;
+  background: var(--pill-bg);
+  box-shadow: none;
+  outline: 2px solid transparent;
+  scale: var(--field-scale);
+  translate: 0 calc(var(--lift) / 2);
 }
 
-/* Entering, the cover shrinks over 400ms; the words follow the fill (below). */
 .search.pass .tile:is(:focus, :focus-within, .open)::before,
 .search.pass app-traveller-picker:has(> dialog[open]) > .tile::before {
-  transition:
-    scale var(--duration-fill) var(--ease-smooth),
-    background-color var(--duration-quick) var(--ease-out);
+  opacity: 1;
 }
 
-/* The ring stays visible on the fill: the night focus colour (8.4:1 on ink) and the halo outside. */
-.search.pass .tile:focus-visible,
-.search.pass .tile:has(input:focus-visible) {
-  outline: 2px solid var(--color-focus);
-  outline-offset: -4px;
-  box-shadow: var(--focus-halo);
+.search.pass .tile:is(:focus, :focus-within, .open) > :is(.field-label, legend),
+.search.pass app-traveller-picker:has(> dialog[open]) > .tile > .field-label {
+  color: var(--color-accent-text);
 }
 
 /* The code's field carries the ring, so the input itself shows none. */
@@ -1556,8 +1644,6 @@ html.vt-shared::view-transition-new(product-pill),
   background: currentColor;
   -webkit-mask: var(--field-icon, var(--icon-calendar)) center / contain no-repeat;
   mask: var(--field-icon, var(--icon-calendar)) center / contain no-repeat;
-  scale: var(--icon-scale, 1);
-  transition: scale var(--duration-fill) var(--ease-smooth);
 }
 
 .search.pass .airport label[for='origin'] {
@@ -1573,21 +1659,12 @@ html.vt-shared::view-transition-new(product-pill),
   --field-icon: var(--icon-people);
 }
 
-.search.pass .tile :is(.field-label, .value, .sub, legend),
-.search.pass .code-input,
-.search.pass .code-input::placeholder {
-  transition: color var(--duration-instant) var(--ease-out);
-}
-
-.search.pass .tile:is(:focus, :focus-within, .open) :is(.field-label, .value, .sub, legend),
-.search.pass .tile:is(:focus, :focus-within) .code-input,
-.search.pass .tile:is(:focus, :focus-within) .code-input::placeholder,
-.search.pass app-traveller-picker:has(> dialog[open]) > .tile :is(.field-label, .value, .sub) {
-  transition: color var(--duration-quick) var(--ease-out) var(--fill-text-delay);
+.search.pass .tile > :is(.field-label, legend) {
+  transition: color var(--duration-field) var(--ease-smooth);
 }
 
 /*
- * The tick: decorative (a pseudo-element), orange (8.4:1 on the ink fill, 3.4:1 on the grey), at the field's inline end.
+ * The tick: decorative (a pseudo-element), orange (over 3:1 on the grey and on the lit field), at the field's inline end.
  * It shows for a moment when a value is newly chosen (data-pop, ui/pop.ts), never on the page's first render and never
  * for focus alone.
  */
@@ -1599,7 +1676,7 @@ html.vt-shared::view-transition-new(product-pill),
   width: 1.25rem;
   height: 1.25rem;
   margin-block-start: -0.625rem;
-  background: var(--color-brand-on-night);
+  background: var(--color-accent-text);
   -webkit-mask: var(--icon-tick) center / contain no-repeat;
   mask: var(--icon-tick) center / contain no-repeat;
   opacity: 0;
@@ -1685,6 +1762,7 @@ html.vt-shared::view-transition-new(product-pill),
  * while the person edits.
  */
 .search.pass .tile.invalid {
+  --field-edge: var(--color-danger);
   box-shadow: 0 0 0 2px var(--color-danger);
 }
 
@@ -1767,16 +1845,11 @@ html.vt-shared::view-transition-new(product-pill),
   padding-inline: var(--space-5);
 }
 
-/* Reduced motion: the icon keeps its size and a newly chosen value's tick simply stays, with no scale or fade. */
+/* Reduced motion: a newly chosen value's tick simply stays, with no scale or fade. */
 @media (prefers-reduced-motion: reduce) {
   .search.pass .tile.chosen[data-pop]::after {
     animation: none;
     opacity: 1;
-  }
-
-  .search.pass .tile:is(:focus, :focus-within, .open),
-  .search.pass app-traveller-picker:has(> dialog[open]) > .tile {
-    --icon-scale: 1;
   }
 }
 
@@ -1786,7 +1859,7 @@ html.vt-shared::view-transition-new(product-pill),
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: 0.01em;
-  color: var(--tile-ink, var(--color-ink));
+  color: var(--color-ink);
   /* One line of the code's size, empty or not, so typing the first letter never makes the field taller. */
   block-size: calc(var(--text-figure) * 1.1);
 }
@@ -1798,7 +1871,7 @@ html.vt-shared::view-transition-new(product-pill),
 
 .search.pass .code-input::placeholder {
   font-weight: 600;
-  color: var(--tile-label, var(--color-label));
+  color: var(--color-label);
 }
 
 /* Hints and the guests' labels wrap instead of being cut off ("Child 1: age at check-out", "Choose your check-out"). */
@@ -1807,8 +1880,8 @@ html.vt-shared::view-transition-new(product-pill),
 }
 
 /*
- * The swap control: a white circle between the two route pills. Each press turns it half a turn, and the two codes
- * slide past each other into their new places (a fresh animation name each time, so it runs on every press).
+ * The swap control: a white circle between the two route pills. Each press turns it half a turn (350ms), and the two codes
+ * and their names slide past each other into their new places (a fresh animation name each time, so it runs on every press).
  */
 .search.pass .swap {
   position: relative;
@@ -1823,7 +1896,7 @@ html.vt-shared::view-transition-new(product-pill),
   rotate: calc(var(--swap-turns, 0) * 180deg);
   transition:
     background-color var(--duration-quick) var(--ease-out),
-    rotate var(--duration-fill) var(--ease-smooth),
+    rotate var(--duration-swap) var(--ease-smooth),
     scale var(--duration-base) var(--ease-spring);
 }
 
@@ -1843,20 +1916,20 @@ html.vt-shared::view-transition-new(product-pill),
   --swap-dir: -1;
 }
 
-.search.pass .pair[data-swap='odd'] #origin {
-  animation: swap-from-end-a var(--duration-fill) var(--ease-smooth);
+.search.pass .pair[data-swap='odd'] :is(#origin, #origin-hint) {
+  animation: swap-from-end-a var(--duration-swap) var(--ease-smooth);
 }
 
-.search.pass .pair[data-swap='even'] #origin {
-  animation: swap-from-end-b var(--duration-fill) var(--ease-smooth);
+.search.pass .pair[data-swap='even'] :is(#origin, #origin-hint) {
+  animation: swap-from-end-b var(--duration-swap) var(--ease-smooth);
 }
 
-.search.pass .pair[data-swap='odd'] #destination {
-  animation: swap-from-start-a var(--duration-fill) var(--ease-smooth);
+.search.pass .pair[data-swap='odd'] :is(#destination, #destination-hint) {
+  animation: swap-from-start-a var(--duration-swap) var(--ease-smooth);
 }
 
-.search.pass .pair[data-swap='even'] #destination {
-  animation: swap-from-start-b var(--duration-fill) var(--ease-smooth);
+.search.pass .pair[data-swap='even'] :is(#destination, #destination-hint) {
+  animation: swap-from-start-b var(--duration-swap) var(--ease-smooth);
 }
 
 @keyframes swap-from-end-a {
@@ -1911,18 +1984,9 @@ html.vt-shared::view-transition-new(product-pill),
   }
 }
 
-/* Its buttons on the grey field, and on the ink fill. */
+/* Its buttons, on the grey field. */
 .search.pass .guests .btn-outline {
   background: var(--color-surface);
-}
-
-.search.pass .guests:focus-within .btn-outline {
-  background: rgb(255 255 255 / 0.14);
-  color: var(--color-on-night);
-}
-
-.search.pass .guests:focus-within .btn-ghost {
-  color: var(--color-brand-on-night);
 }
 
 /* Under the row: routes to start from, then the search action at the far end. */
@@ -1981,11 +2045,13 @@ html.vt-shared::view-transition-new(product-pill),
 }
 
 /*
- * The search button: on hover it rises a little and a deeper orange shadow fades in (a pseudo-element's opacity, never
- * an animated box-shadow); pressed, it scales to 0.97 on the spring (.btn). While the search runs it keeps its name
- * ("Search flights", with aria-busy), a spinner takes the icon's place and a light band sweeps across it. Its
- * transitions are with its size, above.
+ * The search button: on hover it rises 2px and a deeper orange shadow fades in (a pseudo-element's opacity, never an
+ * animated box-shadow); pressed, it goes to 0.97 in 120ms. What moves inside it (the fill sweep, the ripple, the shine,
+ * the plane and the check) is in ui/search-button.ts. Its transitions are with its size, above.
  */
+.search.pass .submit-row .btn::before {
+  content: none;
+}
 
 .search.pass .submit-row .btn::after {
   content: '';
@@ -2013,71 +2079,33 @@ html.vt-shared::view-transition-new(product-pill),
   }
 }
 
+.search.pass .submit-row .btn:active:not(:disabled) {
+  transition-duration: var(--duration-press);
+  transition-timing-function: var(--ease-out);
+}
+
 .search.pass .submit-row .btn[aria-busy='true'] {
   cursor: progress;
   opacity: 1;
 }
 
-.btn-spinner {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
-  border: 2px solid currentColor;
-  border-inline-end-color: transparent;
-  border-radius: 50%;
-  animation: spin var(--duration-spin) linear infinite;
-}
-
-@keyframes spin {
-  to {
-    rotate: 1turn;
-  }
-}
-
-.btn-shimmer {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.btn-shimmer::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 40%;
-  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.5), transparent);
-  transform: translateX(-100%);
-  animation: btn-sweep var(--duration-sweep) var(--ease-in-out) infinite;
-}
-
-@keyframes btn-sweep {
-  to {
-    transform: translateX(250%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn-shimmer {
-    display: none;
-  }
-}
-
 /*
- * Popular routes: hovered with a mouse, a chip fills with ink from its inline start (scale only) and its words turn
- * white a moment later, once most of it is ink; leaving, fill and colour snap back together. On touch a chip keeps
- * only its press, so a tapped chip never looks selected.
+ * Popular routes: hovered with a mouse, a soft orange sweeps across the chip from its inline start (300ms), its words
+ * turn orange and it rises 1px; pressed, it goes to 0.96. On touch a chip keeps only its press, so a tapped chip never
+ * looks selected.
  */
+.search.pass .suggestions .chip:active {
+  scale: var(--press-scale-chip);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .search.pass .suggestions .chip {
     position: relative;
     isolation: isolate;
     transition:
-      color var(--duration-instant) var(--ease-out),
-      scale var(--duration-base) var(--ease-spring);
+      color var(--duration-sweep-fill) var(--ease-smooth),
+      translate var(--duration-sweep-fill) var(--ease-smooth),
+      scale var(--duration-press) var(--ease-out);
   }
 
   .search.pass .suggestions .chip::before {
@@ -2086,11 +2114,11 @@ html.vt-shared::view-transition-new(product-pill),
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    background: var(--color-ink);
+    background: var(--color-brand-soft);
     scale: 0 1;
     transform-origin: left center;
     pointer-events: none;
-    transition: scale var(--duration-instant) var(--ease-out);
+    transition: scale var(--duration-sweep-fill) var(--ease-smooth);
   }
 
   [dir='rtl'] .search.pass .suggestions .chip::before {
@@ -2098,15 +2126,12 @@ html.vt-shared::view-transition-new(product-pill),
   }
 
   .search.pass .suggestions .chip:hover {
-    color: var(--color-on-night);
-    transition:
-      color var(--duration-quick) var(--ease-out) var(--fill-text-delay),
-      scale var(--duration-base) var(--ease-spring);
+    color: var(--color-accent-text);
+    translate: 0 calc(var(--lift) / 2);
   }
 
   .search.pass .suggestions .chip:hover::before {
     scale: 1 1;
-    transition: scale var(--duration-fill) var(--ease-smooth);
   }
 
   .search.pass .suggestions .chip:hover .icon {

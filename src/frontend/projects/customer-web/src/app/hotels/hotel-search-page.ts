@@ -42,6 +42,7 @@ import { HomeSections } from '../home/home-sections';
 import { SearchHero } from '../ui/search-hero';
 import { Pop, ShakeTurn } from '../ui/pop';
 import { KeepTyped } from '../ui/keep-typed';
+import { SearchButton } from '../ui/search-button';
 import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { DateRangePicker } from '../ui/date-range-picker';
 import { CustomerSession } from '../customer-session';
@@ -138,6 +139,7 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
     PriceBreakdown,
     Pop,
     KeepTyped,
+    SearchButton,
     SubmitWhenReady,
   ],
   templateUrl: './hotel-search-page.html',
