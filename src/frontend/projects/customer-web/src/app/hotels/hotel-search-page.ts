@@ -50,6 +50,7 @@ import { displayLocale } from '../display-locale';
 import { formatMoney } from '../flights/flight-format';
 import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
 import { boardLabel } from './hotel-format';
+import { Icon } from '../ui/icon';
 
 /** Mirrors the API's limits (HotelSearchCriteria, ADR 0030). The server remains the authority. */
 export const maxAdults = 4;
@@ -132,6 +133,7 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
   selector: 'app-hotel-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Icon,
     ReactiveFormsModule,
     DateRangePicker,
     SearchHero,

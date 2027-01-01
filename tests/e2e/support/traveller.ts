@@ -11,3 +11,11 @@ export async function fillBirthAndGender(
   await page.keyboard.type(`${day}${month}${year}`); // each part moves on to the next
   await page.getByRole('radio', { name: gender, exact: true }).check();
 }
+
+/** Gives a synthetic passport, which every flight traveller needs. */
+export async function fillPassport(page: Page): Promise<void> {
+  await page.getByLabel('Passport number').fill('x1234567'); // shown, and kept, in capitals
+  await page.getByRole('group', { name: 'Passport expiry date' }).getByLabel('Day').click();
+  await page.keyboard.type('31012035');
+  await page.getByLabel('Nationality').selectOption('TN');
+}

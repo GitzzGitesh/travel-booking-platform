@@ -159,3 +159,14 @@
     animation: none;
   }
 }
+
+/* Over the sign-in photograph: white words, until the page scrolls and the header turns to glass. */
+:host(.immersive) .over-hero .primary-nav a,
+:host(.immersive) .over-hero .primary-nav a:hover {
+  color: var(--color-on-photo);
+}
+
+:host(.immersive) .over-hero .trips-icon rect,
+:host(.immersive) .over-hero .product-icon .fill {
+  fill: rgb(255 255 255 / 0.2);
+}

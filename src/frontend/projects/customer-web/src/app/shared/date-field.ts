@@ -119,7 +119,7 @@ export function readDate(text: string): Record<Part, string> | null {
     input {
       width: 2.5ch;
       min-width: 2.1rem;
-      min-height: 44px;
+      min-height: 26px;
       padding: 0;
       border: 0;
       border-radius: var(--radius-xs);
@@ -133,7 +133,7 @@ export function readDate(text: string): Record<Part, string> | null {
     }
     /* The part being typed: a soft orange pill, as the border is the whole field's. */
     input:focus {
-      background: linear-gradient(var(--color-brand-soft) 0 0) center / 100% 28px no-repeat;
+      background: linear-gradient(var(--color-brand-soft) 0 0) center / 100% 24px no-repeat;
     }
     input.year {
       min-width: 3.5rem;

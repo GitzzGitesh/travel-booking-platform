@@ -109,6 +109,7 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 | CQ-6 (Q31) | How often may a customer have their documents emailed again? (C5) | 3 times per order in 24 hours | Product owner |
 | CQ-7 (Q32) | The booking site's public domain, for search engines (depends on Q2). (C6) | None: until `PUBLIC_ORIGIN` is set, `robots.txt` keeps every crawler out | Product owner |
 | CQ-8 (Q33) | Promo codes: who proposes and who approves; is a budget limit in money needed besides the limit on uses; may a code combine with another offer; is the discount shown on the travel documents? (C7) | Commercial proposes, Finance approves (ADR 0054); uses are limited, money is not; one code per order, once per customer unless stated; shown on the itinerary PDF | Product owner |
+| CQ-9 (Q34) | The booking form asks every flight traveller for a passport. Should it be stored even when the airline does not require it? | Asked for always; sent and stored only when the airline requires it (ADR 0020) | Product owner, Counsel |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

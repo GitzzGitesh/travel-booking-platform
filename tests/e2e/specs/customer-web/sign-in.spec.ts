@@ -26,7 +26,7 @@ test.describe('customer sign-in', () => {
     await page.goto('/sign-in?error=cancelled&returnUrl=%2Ftrips');
 
     await expect(page).toHaveTitle('Sign in | Ahlan Trips');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome back');
     await expect(page.getByRole('alert')).toContainText('Sign-in was cancelled');
     await page.getByText('Create account').click();
     await page.getByRole('button', { name: 'Create account' }).click();

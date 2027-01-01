@@ -60,6 +60,7 @@ import { dayMonth, shortLabel } from '../ui/calendar';
 import { DateRangePicker } from '../ui/date-range-picker';
 import { TravellerPicker, type Travellers } from './search/traveller-picker';
 import { AirportCombobox } from './search/airport-combobox';
+import { Icon } from '../ui/icon';
 
 /** Mirrors the API's limits (PassengerMix, FlightSearchRequest). The server remains the authority. */
 const maxSeatedPassengers = 9;
@@ -161,6 +162,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
   selector: 'app-flight-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Icon,
     ReactiveFormsModule,
     FlightResults,
     FareFacts,

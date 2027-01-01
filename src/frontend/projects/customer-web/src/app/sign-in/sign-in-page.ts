@@ -22,7 +22,8 @@ type SignInError = 'cancelled' | 'failed' | 'unavailable';
 const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed', 'unavailable']);
 
 /**
- * The sign-in page (ADR 0052, CUS-11): "Sign in" or "Create account" at the customer tenant, with a clear message
+ * The sign-in page (ADR 0052, CUS-11). It asks for no email or password: the tenant's own page does (ADR 0008), so a
+ * field here would go nowhere. It offers "Sign in" or "Create account" at the customer tenant, with a clear message
  * when a sign-in was cancelled or failed, or when sign-in is not available. It returns only to a local path, never
  * to itself (`safeReturnUrl`), and a signed-in customer goes straight there. Client-rendered and kept out of search
  * engines.
@@ -31,13 +32,14 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
   changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-sign-in-page',
   template: `
+    <!-- Behind everything, the header and the footer too; it stays put while the page scrolls. -->
+    <div class="photo" aria-hidden="true"><div class="zoom"></div></div>
     <div class="scene">
       <div class="page">
         <div class="glass-card">
           <!-- Decorative: the page's name follows, and the header's logo is the link home. -->
           <img class="logo" src="/brand/ahlan-trips-logo.png" alt="" width="957" height="313" />
-          <h1>Sign in</h1>
-          <p class="lead">Sign in to book, see your trips and manage your account.</p>
+          <h1>{{ mode() === 'sign-up' ? 'Create your account' : 'Welcome back' }}</h1>
 
           @switch (message()) {
             @case ('cancelled') {
@@ -90,40 +92,60 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
             >
               {{ mode() === 'sign-up' ? 'Create account' : 'Sign in' }}
             </button>
-            <p class="note">
-              You continue on our secure sign-in page, then come back here. We never see your
-              password.
-            </p>
           </form>
         </div>
       </div>
     </div>
   `,
   styles: `
-    /* A destination, blurred in the file itself, behind one frosted card. */
-    .scene {
-      display: grid;
-      align-items: center;
-      min-height: calc(100dvh - var(--header-height));
-      padding-block: var(--space-7);
-      position: relative;
-      isolation: isolate;
+    /* The photograph fills the window, fixed; a dark veil at its top keeps the header's words readable. */
+    .photo {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
       overflow: hidden;
       background: #8a6a6d;
     }
-    /* The photograph drifts closer, very slowly, and back. */
-    .scene::before {
+    .zoom {
+      position: absolute;
+      inset: 0;
+      background: url('/images/hero/hotels-2000.webp') 50% 40% / cover;
+      animation: drift 32s ease-in-out infinite alternate;
+    }
+    @media (max-width: 899.98px) {
+      .zoom {
+        background-image: url('/images/hero/hotels-1280.webp');
+      }
+    }
+    /* On a wide window the plane flies beside the card, not behind it. */
+    @media (min-width: 900px) and (min-aspect-ratio: 11/10) {
+      .zoom {
+        background-position: 100% 60%;
+        background-size: 150%;
+      }
+    }
+    .photo::after {
       content: '';
       position: absolute;
       inset: 0;
-      z-index: -1;
-      background: url('/images/hero/sign-in-blur.webp') center / cover;
-      animation: drift 32s ease-in-out infinite alternate;
+      background: linear-gradient(
+        rgb(30 12 18 / 0.66),
+        rgb(30 12 18 / 0.5) 5rem,
+        transparent 14rem
+      );
     }
     @keyframes drift {
       to {
         transform: scale(1.14) translate(-1.5%, 1%);
       }
+    }
+    /* Under the header, which is see-through here (app-pro.css). */
+    .scene {
+      display: grid;
+      align-items: center;
+      min-height: 100dvh;
+      margin-block-start: calc(-1 * var(--header-height));
+      padding-block: calc(var(--header-height) + var(--space-5)) var(--space-7);
     }
     @keyframes card-in {
       from {
@@ -132,8 +154,10 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       }
     }
     .told {
-      padding-inline-start: var(--space-3);
-      border-inline-start: 3px solid var(--color-brand);
+      padding: var(--space-3) var(--space-4);
+      border-radius: 12px;
+      background: rgb(255 255 255 / 0.72);
+      box-shadow: inset 0 0 0 1px var(--color-brand);
       color: var(--color-ink);
       font-size: var(--text-sm);
       font-weight: 600;
@@ -141,8 +165,18 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       animation: told-in var(--duration-base) var(--ease-smooth);
     }
     .told.wrong {
-      border-color: var(--color-danger);
-      color: var(--color-danger);
+      box-shadow: inset 0 0 0 1.5px var(--color-danger);
+      animation: told-shake var(--duration-shake) var(--ease-in-out);
+    }
+    @keyframes told-shake {
+      20%,
+      60% {
+        transform: translateX(-6px);
+      }
+      40%,
+      80% {
+        transform: translateX(6px);
+      }
     }
     @keyframes told-in {
       from {
@@ -156,13 +190,14 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       max-width: 27rem;
       margin-inline: auto;
       padding: var(--space-6);
-      border-radius: var(--radius-card);
-      /* Clear glass, with no blur of its own: the photograph is blurred already, and it moves. */
-      background: rgb(255 255 255 / 0.86);
+      border: 1px solid rgb(255 255 255 / 0.6);
+      border-radius: 24px;
+      /* Frosted glass. Its words are all ink: 5:1 even over the darkest part of the photograph. */
+      background: rgb(255 255 255 / 0.55);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
       animation: card-in 480ms var(--ease-smooth) backwards;
-      box-shadow:
-        inset 0 0 0 1px var(--glass-highlight),
-        var(--shadow-float);
+      box-shadow: 0 24px 60px rgb(40 16 20 / 0.28);
       text-align: center;
     }
     /* The logo draws in from its suitcase to the end of its name. */
@@ -186,17 +221,27 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       .logo,
       .glass-card,
       .told,
-      .scene::before {
+      .told.wrong,
+      .zoom {
         animation: none;
+      }
+    }
+    /* No blur to read through: nearly solid instead. */
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      .glass-card {
+        background: rgb(255 255 255 / 0.92);
+      }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .glass-card {
+        background: var(--color-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
       }
     }
     h1 {
       font-size: var(--text-large-title);
       font-weight: 700;
-    }
-    .lead,
-    .note {
-      color: var(--color-label);
     }
     .note {
       font-size: var(--text-sm);

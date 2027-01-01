@@ -232,9 +232,11 @@ type Tab = When | 'cancelled';
     }
     .when {
       margin: 0;
-      padding: 0;
-      border: 0;
-      border-block-end: 1px solid var(--color-hairline);
+      padding: 0 var(--space-3);
+      border: 1px solid var(--color-hairline);
+      border-radius: var(--radius-card);
+      background: var(--color-surface);
+      box-shadow: var(--shadow-card);
     }
     /* The tabs: an icon and a word each, and one orange line that slides under the chosen one. */
     .tabs {
@@ -246,7 +248,7 @@ type Tab = When | 'cancelled';
     .tabs::after {
       content: '';
       position: absolute;
-      inset: auto auto -1px 0;
+      inset: auto auto 0 0;
       width: calc(100% / 3);
       height: 3px;
       border-radius: 3px 3px 0 0;

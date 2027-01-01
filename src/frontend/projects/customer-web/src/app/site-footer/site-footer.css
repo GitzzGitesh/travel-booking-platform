@@ -1,6 +1,7 @@
 /*
- * The footer, light as on iOS: the canvas under a hairline, the logo and motto, the Tunis office's time and WhatsApp,
- * the directory in small grey type, and the name set large and faint at the foot. Muted text on the canvas is 4.66:1.
+ * The footer: warm charcoal under an orange line, so every page ends in contrast. The logo and motto, the Tunis office's
+ * time and WhatsApp, then the directory. It sets the shared tokens to their dark values; its words are 9:1 or more.
+ * On the sign-in page (.immersive) it is dark glass over the same photograph, which shows through at its top.
  */
 :host {
   display: block;
@@ -10,10 +11,65 @@
   position: relative;
   margin-block-start: var(--section-gap);
   overflow: hidden;
-  border-block-start: 1px solid var(--color-hairline);
+  --color-canvas: #211a16;
+  --color-surface: rgb(255 255 255 / 0.06);
+  --color-fill: rgb(255 255 255 / 0.12);
+  --color-fill-hover: rgb(255 255 255 / 0.2);
+  --color-hairline: rgb(255 255 255 / 0.14);
+  --color-ink: #fff;
+  --color-ink-2: #ece4de;
+  --color-muted: #cdc2ba;
+  --color-accent-text: #ff9f5f;
+  --color-focus: var(--color-focus-on-night);
+
+  border-block-start: 3px solid var(--color-brand);
   background: var(--color-canvas);
   font-size: var(--text-footnote);
   color: var(--color-muted);
+}
+
+:host-context(.immersive) .site-footer {
+  isolation: isolate;
+  margin-block-start: 0;
+  padding-block-start: var(--space-8);
+  border: 0;
+  background: linear-gradient(transparent, rgb(20 16 12 / 0.55) 9rem);
+}
+
+/* The photograph behind the words, blurred and darkened; the mask lets it in gradually, so no line shows. */
+:host-context(.immersive) .site-footer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  -webkit-backdrop-filter: blur(14px) brightness(0.5);
+  backdrop-filter: blur(14px) brightness(0.5);
+  -webkit-mask-image: linear-gradient(transparent, #000 9rem);
+  mask-image: linear-gradient(transparent, #000 9rem);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :host-context(.immersive) .site-footer {
+    background: linear-gradient(transparent, rgb(20 16 12 / 0.88) 9rem);
+  }
+}
+
+/* Its words fade in as they scroll into view, where the browser can tie that to the scroll. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    :host-context(.immersive) .site-footer > .page {
+      animation: footer-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 16rem;
+    }
+  }
+}
+
+@keyframes footer-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
 }
 
 .site-footer a {
@@ -152,7 +208,7 @@
   font-size: var(--text-footnote);
   font-weight: 600;
   letter-spacing: 0;
-  color: var(--color-ink);
+  color: var(--color-accent-text);
 }
 
 .directory ul {
@@ -216,7 +272,6 @@
   gap: var(--space-2) var(--space-6);
   padding-block: var(--space-5) var(--space-6);
   border-block-start: 1px solid var(--color-hairline);
-  background: var(--color-canvas);
   font-size: var(--text-xs);
 }
 

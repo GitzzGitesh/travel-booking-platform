@@ -4,7 +4,11 @@
 
 <a class="skip-link" href="#main-content">Skip to main content</a>
 
-<header class="site-header glass" [class.over-hero]="overHero()" [class.scrolled]="scrolled()">
+<header
+  class="site-header glass"
+  [class.over-hero]="overHero() || (immersive() && !scrolled())"
+  [class.scrolled]="scrolled()"
+>
   <div class="page bar">
     <a #brand class="brand" routerLink="/">
       <img

@@ -370,7 +370,9 @@
               (submit)="$event.preventDefault(); saveTravellers()"
               novalidate
             >
-              <h2 #stepHeading tabindex="-1">Who is travelling</h2>
+              <h2 #stepHeading tabindex="-1" class="titled">
+                <span class="tile-icon"><app-icon name="users" /></span>Who is travelling
+              </h2>
               @if (isHotel()) {
                 <p class="note">
                   Enter every guest's name in Latin letters, the lead guest (an adult) first. Each
@@ -573,44 +575,88 @@
                           }
                         </div>
                       </div>
-                      @if (documentsRequired()) {
-                        <label>
-                          <span class="field-label">Document</span>
-                          <select class="field-select" formControlName="documentType">
-                            <option value="Passport">Passport</option>
-                            <option value="IdentityCard">Identity card</option>
-                          </select>
-                        </label>
-                        <label>
-                          <span class="field-label">Document number</span>
-                          <input
-                            class="field-input"
-                            placeholder=" "
-                            formControlName="documentNumber"
-                            autocomplete="off"
-                            maxlength="20"
-                            [attr.aria-invalid]="invalid(traveller.controls.documentNumber)"
-                          />
-                        </label>
-                        <label>
-                          <span class="field-label">Issuing country</span>
-                          <select
-                            class="field-select"
-                            formControlName="issuingCountry"
-                            [attr.aria-invalid]="invalid(traveller.controls.issuingCountry)"
+                      @if (passports()) {
+                        @let doc = traveller.controls;
+                        @let paper =
+                          doc.documentType.value === 'IdentityCard' ? 'Identity card' : 'Passport';
+                        <h3 class="paper titled">
+                          <span class="tile-icon"><app-icon name="passport" /></span>{{ paper }}
+                        </h3>
+                        @if (documentsRequired()) {
+                          <label>
+                            <span class="field-label">Document</span>
+                            <select class="field-select" formControlName="documentType">
+                              <option value="Passport">Passport</option>
+                              <option value="IdentityCard">Identity card</option>
+                            </select>
+                          </label>
+                        }
+                        <div class="paper-field">
+                          <label>
+                            <span class="field-label">{{ paper }} number</span>
+                            <input
+                              class="field-input paper-number"
+                              placeholder=" "
+                              formControlName="documentNumber"
+                              autocomplete="off"
+                              autocapitalize="characters"
+                              spellcheck="false"
+                              maxlength="20"
+                              (input)="formatNumber(traveller, $event)"
+                              [attr.aria-invalid]="invalid(doc.documentNumber)"
+                              [attr.aria-describedby]="'number-hint-' + i"
+                            />
+                          </label>
+                          <span
+                            [class]="invalid(doc.documentNumber) ? 'field-error' : 'field-hint'"
+                            [id]="'number-hint-' + i"
+                            >{{
+                              invalid(doc.documentNumber)
+                                ? 'Enter the ' +
+                                  paper.toLowerCase() +
+                                  ' number: letters and digits only.'
+                                : 'Exactly as printed on ' + paper.toLowerCase()
+                            }}</span
                           >
-                            <option value="" disabled>Choose</option>
-                            @for (option of countries; track option.code) {
-                              <option [value]="option.code">{{ option.name }}</option>
-                            }
-                          </select>
-                        </label>
+                        </div>
+                        <div>
+                          <app-date-field
+                            [label]="paper + ' expiry date'"
+                            formControlName="expiryDate"
+                            [invalid]="invalid(doc.expiryDate)"
+                            [describedBy]="
+                              doc.expiryDate.hasError('expired') && invalid(doc.expiryDate)
+                                ? 'expiry-hint-' + i
+                                : ''
+                            "
+                          />
+                          @if (doc.expiryDate.hasError('expired') && invalid(doc.expiryDate)) {
+                            <span class="field-error" [id]="'expiry-hint-' + i"
+                              >It must be valid until the end of the trip.</span
+                            >
+                          }
+                        </div>
+                        @if (documentsRequired()) {
+                          <label>
+                            <span class="field-label">Issuing country</span>
+                            <select
+                              class="field-select"
+                              formControlName="issuingCountry"
+                              [attr.aria-invalid]="invalid(doc.issuingCountry)"
+                            >
+                              <option value="" disabled>Choose</option>
+                              @for (option of countries; track option.code) {
+                                <option [value]="option.code">{{ option.name }}</option>
+                              }
+                            </select>
+                          </label>
+                        }
                         <label>
                           <span class="field-label">Nationality</span>
                           <select
                             class="field-select"
                             formControlName="nationality"
-                            [attr.aria-invalid]="invalid(traveller.controls.nationality)"
+                            [attr.aria-invalid]="invalid(doc.nationality)"
                           >
                             <option value="" disabled>Choose</option>
                             @for (option of countries; track option.code) {
@@ -618,11 +664,6 @@
                             }
                           </select>
                         </label>
-                        <app-date-field
-                          label="Document expiry date"
-                          formControlName="expiryDate"
-                          [invalid]="invalid(traveller.controls.expiryDate)"
-                        />
                       }
                     </div>
                   </div>
@@ -697,7 +738,9 @@
               (submit)="$event.preventDefault(); pay()"
               novalidate
             >
-              <h2 #stepHeading tabindex="-1">Payment</h2>
+              <h2 #stepHeading tabindex="-1" class="titled">
+                <span class="tile-icon"><app-icon name="wallet" /></span>Payment
+              </h2>
               @if (entry(); as entry) {
                 @if (entry.mode === 'Test' || entry.mode === 'Card') {
                   @if (entry.mode === 'Test') {

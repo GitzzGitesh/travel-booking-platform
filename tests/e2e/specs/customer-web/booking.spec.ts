@@ -14,7 +14,7 @@ import {
   expectNoAccessibilityViolations,
   expectTripDocumentDownload,
 } from '../../support/page-checks';
-import { fillBirthAndGender } from '../../support/traveller';
+import { fillBirthAndGender, fillPassport } from '../../support/traveller';
 
 // The booking journey against the real Api and the deterministic mocks (ADR 0028, ADR 0006): a signed-in customer
 // selects a flight, confirms its price, gives the travellers and pays with a test method; the airline confirms.
@@ -62,6 +62,7 @@ test.describe('customer booking', () => {
     await page.getByLabel('Given names').fill('Ada');
     await page.getByLabel('Surname').fill('Testperson');
     await fillBirthAndGender(page, '1990-05-17', 'Female');
+    await fillPassport(page);
     await page.getByLabel('Email').fill('ada.testperson@example.com');
     // CUS-09: +216 stays preselected; only the national number is typed.
     await expect(page.getByRole('button', { name: 'Country code: Tunisia +216' })).toBeVisible();
@@ -142,6 +143,7 @@ test.describe('customer booking', () => {
     await page.getByLabel('Given names').fill('Alan');
     await page.getByLabel('Surname').fill('Testperson');
     await fillBirthAndGender(page, '1985-01-02', 'Male');
+    await fillPassport(page);
     await page.getByLabel('Email').fill('alan.testperson@example.com');
     await page.locator('#contact-phone').fill('20 123 457');
     await page.getByRole('button', { name: 'Continue to payment' }).click();

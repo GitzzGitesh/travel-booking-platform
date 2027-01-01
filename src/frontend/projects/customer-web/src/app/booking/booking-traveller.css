@@ -88,11 +88,13 @@
 
 /* A field that is right: a green check slides in at its end. Only text fields with something in them. */
 .grid > label,
+.paper-field > label,
 .phone-group {
   position: relative;
 }
 
-.grid > label:has(> .field-input.ng-valid:not(:placeholder-shown, :focus))::after,
+:is(.grid, .paper-field)
+  > label:has(> .field-input.ng-valid:not(:placeholder-shown, :focus))::after,
 .grid > app-date-field.ng-valid::after,
 .phone-group:has(> app-phone-field.ng-valid)::after {
   content: '';
