@@ -173,7 +173,7 @@ export class AccountPage {
   private async load(): Promise<void> {
     await this.session.load();
     if (!this.session.signedIn()) {
-      this.state.set('signed-out');
+      this.state.set(this.session.state().kind === 'unavailable' ? 'error' : 'signed-out');
       return;
     }
     try {

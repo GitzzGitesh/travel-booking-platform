@@ -12,8 +12,8 @@ internal sealed record CustomerOrderDetails(
     Order Order, CancellationRequest? Cancellation, IReadOnlyDictionary<Guid, BookedItemDetails> Booked, IReadOnlyList<RefundCase> Refunds);
 
 /// <summary>
-/// The customer's own order page (QA BUG-002): the order, found only for its owner, with what each item booked, read
-/// through the product modules' query contracts (ADR 0002, ADR 0015: queries). Never used for order lists.
+/// The customer's own order page (QA BUG-002) and My trips: an order, found only for its owner, with what each item booked,
+/// read through the product modules' query contracts (ADR 0002, ADR 0015: queries).
 /// </summary>
 internal sealed class CustomerOrderDetailsQuery(
     IOrderStore store, ICancellationRequestStore cancellations, IRefundCaseStore refunds, IFlightItineraries flights, IHotelStays hotels)
@@ -25,15 +25,24 @@ internal sealed class CustomerOrderDetailsQuery(
             return null;
         }
 
+        return new CustomerOrderDetails(order, await cancellations.FindLatestForOrderAsync(order.Id, cancellationToken),
+            await DescribeAsync([order], cancellationToken), await refunds.FindForOrderAsync(order.Id, cancellationToken));
+    }
+
+    /// <summary>
+    /// What each item of these orders (already the customer's own) booked, by item id. One read by primary key per item, one
+    /// after the other (the contexts are scoped): meant for one page of orders, at most <c>MaxPageSize</c>.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, BookedItemDetails>> DescribeAsync(IEnumerable<Order> orders, CancellationToken cancellationToken)
+    {
         var booked = new Dictionary<Guid, BookedItemDetails>();
-        foreach (var item in order.Items)
+        foreach (var item in orders.SelectMany(order => order.Items))
         {
             booked[item.Id] = item.Product is OrderProduct.Hotel
                 ? new BookedItemDetails(null, await hotels.GetStayAsync(item.SelectedOfferId, cancellationToken))
                 : new BookedItemDetails(await flights.GetItineraryAsync(item.SelectedOfferId, cancellationToken), null);
         }
 
-        return new CustomerOrderDetails(order, await cancellations.FindLatestForOrderAsync(order.Id, cancellationToken), booked,
-            await refunds.FindForOrderAsync(order.Id, cancellationToken));
+        return booked;
     }
 }

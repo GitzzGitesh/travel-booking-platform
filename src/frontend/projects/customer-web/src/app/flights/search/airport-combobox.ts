@@ -17,6 +17,7 @@ import { type ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import type { AirportResponse } from '@travel-booking/api-client';
 import { type Subscription, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { displayLocale } from '../../display-locale';
+import { KeepTyped } from '../../ui/keep-typed';
 import { AirportLookup } from './airport-lookup';
 
 /** Mirrors the lookup's rules (AirportLookupRequest): letters, marks, spaces, apostrophes, dots and hyphens. */
@@ -86,7 +87,7 @@ interface Section {
   selector: 'app-airport-combobox',
   exportAs: 'airportCombobox',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, KeepTyped],
   templateUrl: './airport-combobox.html',
   styleUrl: './airport-combobox.css',
   providers: [

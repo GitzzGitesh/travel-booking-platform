@@ -209,7 +209,7 @@
       </div>
       <div class="submit-row">
         <button
-          type="submit"
+          appSubmitWhenReady
           class="btn btn-primary btn-lg"
           [disabled]="state().kind === 'loading'"
           [attr.aria-busy]="state().kind === 'loading' ? 'true' : null"

@@ -41,6 +41,8 @@ import {
 import { HomeSections } from '../home/home-sections';
 import { SearchHero } from '../ui/search-hero';
 import { Pop, ShakeTurn } from '../ui/pop';
+import { KeepTyped } from '../ui/keep-typed';
+import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { DateRangePicker } from '../ui/date-range-picker';
 import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
@@ -128,7 +130,16 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-hotel-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, DateRangePicker, SearchHero, HomeSections, PriceBreakdown, Pop],
+  imports: [
+    ReactiveFormsModule,
+    DateRangePicker,
+    SearchHero,
+    HomeSections,
+    PriceBreakdown,
+    Pop,
+    KeepTyped,
+    SubmitWhenReady,
+  ],
   templateUrl: './hotel-search-page.html',
   styleUrls: [
     '../flights/flight-search-page.css',

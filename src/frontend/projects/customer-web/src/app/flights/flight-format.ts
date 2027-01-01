@@ -32,6 +32,17 @@ export function localDate(localDateTime: string, locale = displayLocale): string
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+/** "1990-05-17" (a date with no time, e.g. a date of birth) → "17 May 1990": the same calendar date everywhere. */
+export function calendarDate(date: string, locale = displayLocale): string {
+  const [year, month, day] = date.slice(0, 10).split('-').map(Number);
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
 /**
  * An instant from the API ("2026-10-04T08:00:00+00:00", e.g. when an order was made) → "4 October 2026": the
  * calendar date in the customer's own time zone, unlike `localDate`, which keeps an airport's.

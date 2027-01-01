@@ -48,6 +48,7 @@ public sealed class HotelCheckoutBookingTests(SqlApiFactory api) : IClassFixture
         using var mine = await Send(HttpMethod.Get, $"/api/v1/orders/{order}", token);
         var stay = (await Read(mine)).GetProperty("items")[0].GetProperty("hotel");
         (stay.GetProperty("hotel").GetString(), stay.GetProperty("nights").GetInt32(), stay.GetProperty("room").GetString()).ShouldBe(("Mock Central Hotel", 3, "Double room"));
+        stay.GetProperty("timeZone").GetString().ShouldNotBeNullOrEmpty(); // its cancellation deadline is shown in it
         stay.GetProperty("checkIn").GetString().ShouldBe(CheckIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         item.GetProperty("ticketing").ValueKind.ShouldBe(JsonValueKind.Null); // no tickets for a stay
 

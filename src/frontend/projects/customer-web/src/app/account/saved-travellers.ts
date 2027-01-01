@@ -21,7 +21,7 @@ import {
   type TravellerGenderType,
 } from '@travel-booking/api-client';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
-import { localDate } from '../flights/flight-format';
+import { calendarDate } from '../flights/flight-format';
 
 const latinName = /^[A-Za-z][A-Za-z '-]{0,59}$/;
 
@@ -59,7 +59,7 @@ function today(): string {
             <li>
               <span class="who">
                 <strong>{{ traveller.givenNames }} {{ traveller.surname }}</strong>
-                <span class="meta">Born {{ localDate(traveller.dateOfBirth) }}</span>
+                <span class="meta">Born {{ calendarDate(traveller.dateOfBirth) }}</span>
               </span>
               <span class="actions">
                 <button
@@ -217,7 +217,7 @@ export class SavedTravellers {
   private readonly editor = viewChild.required<ElementRef<HTMLDialogElement>>('editor');
   private readonly remover = viewChild.required<ElementRef<HTMLDialogElement>>('remover');
   protected readonly closeOnBackdropClick = closeOnBackdropClick;
-  protected readonly localDate = localDate;
+  protected readonly calendarDate = calendarDate;
   protected readonly maxDate = today();
 
   readonly initial = input.required<SavedTravellersResponse>();

@@ -21,6 +21,7 @@
           <input
             #destinationInput
             id="destination"
+            appKeepTyped
             class="code-input"
             formControlName="destination"
             placeholder="Add city"
@@ -122,7 +123,7 @@
     <div class="pass-actions">
       <div class="submit-row">
         <button
-          type="submit"
+          appSubmitWhenReady
           class="btn btn-primary btn-lg"
           [disabled]="state().kind === 'loading' || booking().kind === 'creating'"
           [attr.aria-busy]="state().kind === 'loading' ? 'true' : null"

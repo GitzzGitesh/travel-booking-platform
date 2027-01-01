@@ -9,4 +9,5 @@ export interface HotelStayResponse {
   hotel: string;
   nights: number;
   room: string;
+  timeZone: string;
 }

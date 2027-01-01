@@ -5,7 +5,7 @@ import { PricingRules } from './pricing-rules';
 
 const rulesUrl = '/api/admin/v1/pricing/rules';
 const changesUrl = '/api/admin/v1/pricing/changes';
-const me = '0c0de000-0000-4000-8000-0000000000a1';
+const me = 'staff:0c0de0000000400080000000000000a1'; // as the session names the signed-in person
 const other = '0c0de000-0000-4000-8000-0000000000a2';
 const terms = (markupPercent: string, serviceFeePerBooking: string) => ({
   markupPercent,
@@ -38,7 +38,7 @@ const change = (requestedBy: string, changeId = 'c1') => ({
   cabin: null,
   proposedTerms: terms('12', '7.000'),
   reason: 'PRICE-7',
-  requestedBy: `staff:${requestedBy}`,
+  requestedBy,
   requestedAt: '2026-12-20T09:00:00+00:00',
   decidedBy: null,
   decidedAt: null,

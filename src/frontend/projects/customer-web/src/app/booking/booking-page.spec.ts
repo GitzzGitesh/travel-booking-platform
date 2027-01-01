@@ -72,7 +72,19 @@ describe('BookingPage', () => {
       .flush({ consentWording: { version: 'v', text: 't' }, maxTravellers: 9, travellers: [] });
   }
 
-  async function atPayment(entryBody: object = entry, stripe?: StripeJs) {
+  /** Once booked, the confirmation reads the travellers' names, as a reload does. */
+  function bookedNames() {
+    http.expectOne(`/api/v1/orders/${orderId}/travellers`).flush({
+      contact: {},
+      travellers: [{ position: 0, givenNames: 'Ada', surname: 'Testperson', type: 'Adult' }],
+    });
+  }
+
+  async function atPayment(
+    entryBody: object = entry,
+    stripe?: StripeJs,
+    loaded: object = order('AwaitingPayment'),
+  ) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -91,7 +103,7 @@ describe('BookingPage', () => {
     await settle();
     http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
     await settle();
-    http.expectOne(`/api/v1/orders/${orderId}`).flush(order('AwaitingPayment'));
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(loaded);
     await settle();
     noAccount();
     await settle();
@@ -155,6 +167,7 @@ describe('BookingPage', () => {
       order: order('Confirmed'),
     });
     await paying;
+    bookedNames();
   });
 
   const checkoutUrl = `/api/v1/orders/${orderId}/checkout`;
@@ -175,6 +188,39 @@ describe('BookingPage', () => {
 
     http.expectOne(checkoutUrl).flush(answer('Booked', 'Confirmed'));
     await Promise.all([first, second]);
+    bookedNames();
+  });
+
+  it('keeps the flights on screen and names the travellers once booked, though the answer leaves them out', async () => {
+    const segment = {
+      marketingCarrier: 'ZZ',
+      marketingCarrierName: null,
+      flightNumber: 'ZZ202',
+      origin: 'LHR',
+      destination: 'JFK',
+      departureLocal: '2026-10-19T07:05:00',
+      arrivalLocal: '2026-10-19T09:20:00',
+      originTimeZone: 'Europe/London',
+      destinationTimeZone: 'America/New_York',
+    };
+    const toPay = order('AwaitingPayment');
+    const flight = { legs: [{ segments: [segment] }], cabin: 'Economy', adults: 1 };
+    const { page, fixture } = await atPayment(entry, undefined, {
+      ...toPay,
+      items: [{ ...toPay.items[0], flight }],
+    });
+
+    const paying = page.pay();
+    await settle();
+    http.expectOne(checkoutUrl).flush(answer('Booked', 'Confirmed'));
+    await paying;
+    bookedNames();
+    await settle();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('LHR → JFK · ZZ202');
+    expect(text).toContain('Ada Testperson');
   });
 
   it('keeps the key after a challenge, a network error or a payment still in progress', async () => {
@@ -287,6 +333,7 @@ describe('BookingPage', () => {
     );
     second.flush(answer('Booked', 'Confirmed'));
     await again;
+    bookedNames();
   });
 
   /** The order with a promo code: the server's discount and total (ADR 0054). */
@@ -358,6 +405,7 @@ describe('BookingPage', () => {
     );
     second.flush(answer('Booked', 'Confirmed'));
     await again;
+    bookedNames();
   });
 
   it('F-149: says when the code no longer applies, with the full total', async () => {
@@ -522,6 +570,7 @@ describe('BookingPage', () => {
     expect(resumed.request.body).toEqual({ paymentMethodToken: 'pm_mock_timeout_authorized' });
     resumed.flush(answer('Booked', 'Confirmed'));
     await settle();
+    bookedNames();
     expect(sessionStorage.getItem(`booking:${orderId}:payment`)).toBeNull(); // final: forgotten
   });
 
@@ -558,6 +607,7 @@ describe('BookingPage', () => {
       order: order('Confirmed'),
     });
     await retried;
+    bookedNames();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('MOCK42');
   });
@@ -623,6 +673,9 @@ describe('BookingPage', () => {
         request.flush(body);
       }
       await paying;
+      if ((answers.at(-1) as { outcome?: string }).outcome === 'Booked') {
+        bookedNames();
+      }
       return sent;
     }
 
@@ -772,10 +825,10 @@ describe('BookingPage', () => {
     [
       {
         refundable: true,
-        freeCancellationUntil: '2026-11-08T12:00:00+00:00',
+        freeCancellationUntil: '2099-11-08T12:00:00+00:00',
         penaltyAfterDeadline: { amount: '120', currency: 'XTS' },
       },
-      /Free cancellation if you ask before .*2026.*; after that, .*120.* is kept./,
+      /Free cancellation if you ask before .*2099.*; after that, .*120.* is kept./,
     ],
     [
       { refundable: false, freeCancellationUntil: null, penaltyAfterDeadline: null },

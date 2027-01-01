@@ -6,7 +6,7 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **103 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-154) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **104 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-155) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
@@ -20,7 +20,7 @@ Levels: U = domain/application unit · I = integration (real DB) · A = API · C
 | `F-7x` | Customer notices | F-70–F-72 (3) |
 | `F-8x` | Operations and recovery | F-80–F-81 (2) |
 | `F-9x` | Customer site and back office | F-90–F-92 (3) |
-| `F-125`–`F-154` | Customer account and site (reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-154 (30) |
+| `F-125`–`F-155` | Customer account and site (F-125–F-154 reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-155 (31) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
 
@@ -173,3 +173,4 @@ Reserved by [`../product/customer-site-plan.md`](../product/customer-site-plan.m
 | F-152 | Promo codes: self-approval, approval after 7 days, parallel decisions, someone else's withdrawal | Refused; one decision wins (the other 409); a security event on self-approval | U, A | **Done** (C7; U: PromoCodeTests.F152_…, PromoCodeReservationTests.F152_…; A: PromoCodeApiTests.F152_…) |
 | F-153 | A code applied or removed once a payment may hold funds, or after the booking started | 409, nothing changes | U, A | **Done** (C7; U: PromoCodeHandlerTests.F153_…, ItemPriceTests.F153_…; A: PromoCodeApiTests.F153_…) |
 | F-154 | A promo code on another customer's order | 404; nothing is held | U, A | **Done** (C7; U: PromoCodeHandlerTests.F154_…; A: PromoCodeApiTests.F154_…) |
+| F-155 | The signed-in customer's session cannot be read for a moment (rate limit, server error) | The page says it could not load and to try again; never "Sign in" to somebody who is signed in; the next page or retry asks again | U | **Done** (browser-test fixes; U: customer-session.spec.ts, trips-page.spec.ts "F-155") |
