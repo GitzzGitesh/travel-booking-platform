@@ -309,6 +309,10 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("CancellationRequestedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
                     b.Property<DateTimeOffset?>("FulfilmentFailedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -345,6 +349,14 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
                         .HasMaxLength(10)
                         .IsUnicode(false)
                         .HasColumnType("varchar(10)");
+
+                    b.Property<string>("PromoCode")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<Guid?>("PromoRedemptionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ProviderId")
                         .HasMaxLength(50)
@@ -453,7 +465,9 @@ namespace TravelBooking.Modules.Orders.Infrastructure.Migrations
 
                     b.ToTable("FlightOrderItems", "orders", t =>
                         {
-                            t.HasCheckConstraint("CK_FlightOrderItems_PriceBreakdown", "[AgreedAmount] = [SupplierPriceAmount] + [MarkupAmount] + [ServiceFeeAmount] AND [MarkupAmount] >= 0 AND [ServiceFeeAmount] >= 0");
+                            t.HasCheckConstraint("CK_FlightOrderItems_Discount", "([DiscountAmount] = 0 AND [PromoCode] IS NULL AND [PromoRedemptionId] IS NULL) OR ([DiscountAmount] > 0 AND [AgreedAmount] > 0 AND [PromoCode] IS NOT NULL AND [PromoRedemptionId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_FlightOrderItems_PriceBreakdown", "[AgreedAmount] = [SupplierPriceAmount] + [MarkupAmount] + [ServiceFeeAmount] - [DiscountAmount] AND [MarkupAmount] >= 0 AND [ServiceFeeAmount] >= 0");
 
                             t.HasCheckConstraint("CK_FlightOrderItems_Product", "[Product] IN ('Flight', 'Hotel')");
 

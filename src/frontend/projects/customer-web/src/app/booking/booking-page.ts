@@ -69,6 +69,7 @@ import { cancellationTermsText } from './cancellation-terms';
 import { nextSteps } from './next-steps';
 import { orderStatusLabel } from './order-status';
 import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
+import { PromoCode } from './promo-code';
 import { TripDocument } from './trip-document';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
 
@@ -127,7 +128,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown, PhoneField, TripDocument],
+  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown, PhoneField, PromoCode, TripDocument],
   selector: 'app-booking-page',
   styleUrl: './booking-page.css',
   templateUrl: './booking-page.html',
@@ -271,6 +272,19 @@ export class BookingPage {
   private readonly confirmedPrice = signal<MoneyResponse | null>(null);
   /** The service fee in that confirmed price (ADR 0038). */
   private readonly confirmedFee = signal<MoneyResponse | null>(null);
+  /** The promo code on the order (ADR 0054), as the server states it; its discount is in the order's price breakdown. */
+  protected readonly promoCode = computed(() => {
+    const state = this.state();
+    return state.kind === 'ready' ? (state.order.promoCode ?? null) : null;
+  });
+  /** A payment attempt is unresolved, so the server refuses to change the code. */
+  protected readonly promoLocked = signal(false);
+  protected readonly promoBusy = signal(false);
+  /**
+   * A price confirmed since the order was made, with a promo code: only the server can say the new total, and it does so
+   * (promo-discount-changed) before it authorises anything. Until then no total is shown, never one without the discount.
+   */
+  protected readonly totalToCome = computed(() => !!this.promoCode() && !!this.confirmedPrice());
   /** What the customer pays: the server's price, never computed here. */
   protected readonly price = computed(
     () => this.confirmedPrice() ?? this.item()?.agreedPrice ?? null,
@@ -296,7 +310,7 @@ export class BookingPage {
   protected readonly breakdown = computed(() => {
     const confirmed = this.confirmedPrice();
     if (confirmed) {
-      return { fare: null, serviceFee: this.confirmedFee(), total: confirmed };
+      return { fare: null, serviceFee: this.confirmedFee(), discount: null, total: confirmed };
     }
     return this.item()?.priceBreakdown ?? null;
   });
@@ -603,7 +617,7 @@ export class BookingPage {
       this.paymentMethod.markAsTouched();
       return;
     }
-    if (this.priceChange() || this.currencyUnavailable()) {
+    if (this.priceChange() || this.currencyUnavailable() || this.promoBusy()) {
       return; // the new price is accepted first; an unchargeable currency is never sent
     }
     if (!card) {
@@ -703,18 +717,41 @@ export class BookingPage {
       this.confirmedPrice.set(confirmed.totalPrice);
       this.confirmedFee.set(confirmed.serviceFee);
       this.priceChange.set(null);
-      const digits = this.currencyDigits();
-      if (digits !== undefined) {
-        this.elements?.update({
-          amount: minorUnits(confirmed.totalPrice.amount, digits),
-          currency: confirmed.totalPrice.currency.toLowerCase(),
-        });
-      }
+      this.showCardTotal();
       this.message.set({
         tone: 'info',
-        text: `New price accepted: ${formatMoney(confirmed.totalPrice)}. You can pay now.`,
+        text: this.promoCode()
+          ? `New price accepted: ${formatMoney(confirmed.totalPrice)} before your promo code.`
+          : `New price accepted: ${formatMoney(confirmed.totalPrice)}. You can pay now.`,
       });
     });
+  }
+
+  /** The order after a promo code was applied or removed: its new total, or still a confirmed price to settle at payment. */
+  protected promoChanged(order: OrderResponse): void {
+    this.state.set({ kind: 'ready', order });
+    this.showCardTotal();
+    const total = order.items[0]?.agreedPrice;
+    this.message.set(
+      total && !this.confirmedPrice()
+        ? {
+            tone: 'success',
+            text: `${order.promoCode ? 'Promo code applied' : 'Promo code removed'}. Your total is now ${formatMoney(total)}.`,
+          }
+        : null,
+    );
+  }
+
+  // The card component shows the amount to pay (display only: the server charges its own total).
+  private showCardTotal(): void {
+    const price = this.price();
+    const digits = this.currencyDigits();
+    if (price && digits !== undefined) {
+      this.elements?.update({
+        amount: minorUnits(price.amount, digits),
+        currency: price.currency.toLowerCase(),
+      });
+    }
   }
 
   // One payment attempt per key, kept in this browser until its outcome is final: a retry or a reload resumes it and
@@ -749,6 +786,7 @@ export class BookingPage {
   }
 
   private endAttempt(): void {
+    this.promoLocked.set(false);
     try {
       sessionStorage.removeItem(`booking:${this.orderId}:payment`);
     } catch {
@@ -774,6 +812,7 @@ export class BookingPage {
     if (result.order) {
       this.state.set({ kind: 'ready', order: result.order });
     }
+    this.promoLocked.set(true); // until this attempt is over (endAttempt)
     switch (result.outcome) {
       case 'Booked':
         this.endAttempt();
@@ -900,7 +939,10 @@ export class BookingPage {
         this.endAttempt();
         await this.reload();
         return problem.title ?? 'This booking cannot go ahead. You have not been charged.';
+      case 'promo-discount-changed':
+        return await this.newTotal();
       case 'payment-in-progress':
+        this.promoLocked.set(true);
         return 'A previous payment for this booking is still being processed. Check back in a few minutes; you will not be charged twice.';
       case 'order-not-payable':
         this.endAttempt();
@@ -936,7 +978,9 @@ export class BookingPage {
       });
       this.confirmedPrice.set(confirmed.totalPrice);
       this.confirmedFee.set(confirmed.serviceFee);
-      return `The price is now ${formatMoney(confirmed.totalPrice)}. Your card has not been charged; you can pay the new price.`;
+      return this.promoCode()
+        ? `The price is now ${formatMoney(confirmed.totalPrice)} before your promo code. Your card has not been charged.`
+        : `The price is now ${formatMoney(confirmed.totalPrice)}. Your card has not been charged; you can pay the new price.`;
     } catch (error) {
       const problem =
         error instanceof HttpErrorResponse
@@ -955,6 +999,23 @@ export class BookingPage {
       this.searchAgain.set(true);
       return `This ${this.product()} is no longer available at that price. Your card has not been charged. Please search again.`;
     }
+  }
+
+  // F-149: the total with the promo code is another one now. The order has it: shown, and paid only when the customer pays again.
+  private async newTotal(): Promise<string> {
+    const code = this.promoCode();
+    this.endAttempt();
+    await this.reload();
+    this.confirmedPrice.set(null);
+    this.confirmedFee.set(null);
+    this.showCardTotal();
+    const price = this.price();
+    const total = price ? ` Your total is now ${formatMoney(price)}.` : '';
+    return `${
+      this.promoCode()
+        ? 'The price with your promo code changed.'
+        : `Promo code ${code} no longer applies to this booking.`
+    }${total} Your card has not been charged.`;
   }
 
   private goTo(step: Step): void {

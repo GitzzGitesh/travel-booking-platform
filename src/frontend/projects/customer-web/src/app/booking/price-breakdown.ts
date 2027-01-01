@@ -18,7 +18,7 @@ const passengerNames: Record<PassengerType, readonly [string, string]> = {
 
 /**
  * What the customer pays, line by line, exactly as the server priced it (ADR 0038): per passenger type the fare and
- * the taxes each, or the fare as one line, then our service fee (hidden when there is none) and the total. Every
+ * the taxes each, or the fare as one line, then our service fee (hidden when there is none), a promo code's discount and the total. Every
  * amount is the server's: nothing is added, multiplied or rounded here, only formatted. The net supplier price and our
  * markup are never sent to customers, so they cannot appear.
  */
@@ -43,6 +43,12 @@ const passengerNames: Record<PassengerType, readonly [string, string]> = {
         <div class="line">
           <dt>Service fee</dt>
           <dd>{{ formatMoney(fee) }}</dd>
+        </div>
+      }
+      @if (discount(); as discount) {
+        <div class="line">
+          <dt>Discount{{ promoCode() ? ' (' + promoCode() + ')' : '' }}</dt>
+          <dd>−{{ formatMoney(discount) }}</dd>
         </div>
       }
       <div class="line total">
@@ -84,6 +90,9 @@ export class PriceBreakdown {
   readonly total = input.required<Amount>();
   /** Our service fee; no line when it is zero or absent. */
   readonly serviceFee = input<Amount | null | undefined>(null);
+  /** A promo code's discount (ADR 0054), as the server states it: an amount taken off; no line without one. */
+  readonly discount = input<Amount | null | undefined>(null);
+  readonly promoCode = input<string | null | undefined>(null);
   /** The fare per passenger type, as the offer states it (each amount is per passenger). */
   readonly passengers = input<readonly PassengerFareResponse[] | null | undefined>(null);
   /** The fare as one amount (an order's `priceBreakdown.fare`), when there is no per-passenger breakdown. */

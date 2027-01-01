@@ -31,6 +31,7 @@
     <ProjectReference Include="..\..\Access\Modules.Access.Contracts\Modules.Access.Contracts.csproj" />
     <ProjectReference Include="..\..\Customers\Modules.Customers.Contracts\Modules.Customers.Contracts.csproj" />
     <ProjectReference Include="..\..\Payments\Modules.Payments.Contracts\Modules.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\Pricing\Modules.Pricing.Contracts\Modules.Pricing.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

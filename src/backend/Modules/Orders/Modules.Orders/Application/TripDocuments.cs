@@ -166,6 +166,11 @@ internal static class TripDocumentModelBuilder
         facts.Add(new("Cabin", itinerary.Cabin is "PremiumEconomy" ? "Premium economy" : itinerary.Cabin));
         facts.Add(new("Fare", Amount(item.Price.Fare)));
         facts.Add(new("Service fee", Amount(item.Price.ServiceFee)));
+        if (item.PromoCode is { } promoCode)
+        {
+            facts.Add(new($"Discount ({promoCode})", $"-{Amount(item.Price.Discount)}"));
+        }
+
         facts.Add(new("Total", Amount(item.Price.Total)));
         return new TripPage(
             "E-ticket itinerary",

@@ -34,6 +34,77 @@ public sealed class ItemPriceTests
         Should.Throw<ArgumentException>(() => ItemPrice.Of(M(240m), M(1m), M(0m), null, 1));
     }
 
+    // ---------- A promo code's discount (ADR 0054) ----------
+
+    [Fact]
+    public void A_discount_comes_off_the_total_only_and_is_not_a_repricing()
+    {
+        var price = OrderTests.MarkedUp.WithDiscount(M(27m));
+
+        (price.Total, price.BeforeDiscount, price.Fare, price.Supplier).ShouldBe((M(243m), M(270m), M(258m), M(240m)));
+        price.SameAmountsAs(OrderTests.MarkedUp).ShouldBeTrue();
+        price.Describe().ShouldBe($"supplier 240 + markup 18 + service fee 12 - discount 27 = 243 XTS (rule {OrderTests.RuleId} v3)");
+        price.WithDiscount(M(0m)).ShouldBe(OrderTests.MarkedUp);
+    }
+
+    [Fact]
+    public void A_discount_never_reaches_the_price_is_never_negative_and_is_in_its_currency()
+    {
+        Should.Throw<ArgumentException>(() => OrderTests.MarkedUp.WithDiscount(M(270m)));
+        Should.Throw<ArgumentException>(() => OrderTests.MarkedUp.WithDiscount(M(-1m)));
+        Should.Throw<ArgumentException>(() => OrderTests.MarkedUp.WithDiscount(M(1m, new CurrencyCode("EUR"))));
+        ItemPrice.WithoutCharges(M(0m)).WithDiscount(M(0m)).Total.ShouldBe(M(0m));
+    }
+
+    [Theory]
+    [InlineData(240, 0, true, 243)] // everything back: exactly what was paid
+    [InlineData(120, 0, true, 127)] // half the fare: 120 + 9 + 12 = 141, less 27 x 141/270 = 14.10 (no minor units: 14)
+    [InlineData(240, 0, false, 232)] // the fee kept: 258, less 27 x 258/270 = 25.8 (26)
+    [InlineData(240, 300, true, 0)] // never negative
+    [InlineData(0, 0, false, 0)]
+    public void F151_a_refund_takes_the_discount_off_in_proportion(decimal supplierRefund, decimal cancellationFee, bool refundServiceFee, decimal expected)
+    {
+        var jpy = new CurrencyCode("JPY");
+        var price = ItemPrice.Of(M(240m, jpy), M(18m, jpy), M(12m, jpy)).WithDiscount(M(27m, jpy));
+
+        price.CustomerRefund(supplierRefund, M(cancellationFee, jpy), refundServiceFee).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void F151_the_discounts_of_several_items_add_up()
+    {
+        var sum = ItemPrice.Sum([OrderTests.MarkedUp.WithDiscount(M(27m)), OrderTests.MarkedUp]);
+
+        (sum.Discount, sum.Total).ShouldBe((M(27m), M(513m)));
+        sum.CustomerRefund(480m, M(0m), refundServiceFee: true).ShouldBe(513m);
+    }
+
+    [Fact]
+    public void F153_a_discount_changes_only_while_the_item_awaits_payment_and_is_on_the_timeline()
+    {
+        var order = OrderTests.NewOrder(price: OrderTests.MarkedUp);
+        var (item, redemption) = (order.Items[0], Guid.NewGuid());
+
+        order.ApplyDiscount(item.Id, "SUMMER10", redemption, M(27m), _system).IsSuccess.ShouldBeTrue();
+        var entries = order.Timeline.Count;
+        order.ApplyDiscount(item.Id, "SUMMER10", redemption, M(27m), _system).IsSuccess.ShouldBeTrue(); // the same again: a no-op
+        order.Timeline.Count.ShouldBe(entries);
+        order.Timeline[^1].Reason.ShouldStartWith("Promo code SUMMER10 applied. Priced: supplier 240");
+        (order.Total, item.PromoCode, item.PromoRedemptionId).ShouldBe((M(243m), "SUMMER10", (Guid?)redemption));
+
+        order.RemoveDiscount(item.Id, "removed by the customer", _system).IsSuccess.ShouldBeTrue();
+        order.RemoveDiscount(item.Id, "removed by the customer", _system).IsSuccess.ShouldBeTrue();
+        order.Timeline.Count.ShouldBe(entries + 1);
+        (order.Total, item.PromoCode, item.PromoRedemptionId).ShouldBe((M(270m), null, (Guid?)null));
+
+        order.ApplyDiscount(item.Id, "SUMMER10", redemption, M(27m), _system);
+        order.StartBooking("payment-1", _system).IsSuccess.ShouldBeTrue();
+        order.ApplyDiscount(item.Id, "WINTER20", redemption, M(54m), _system).Error.ShouldBeOfType<OrderTransitionError.Illegal>();
+        order.RemoveDiscount(item.Id, "too late", _system).Error.ShouldBeOfType<OrderTransitionError.Illegal>();
+        order.ApplyDiscount(Guid.NewGuid(), "WINTER20", redemption, M(54m), _system).Error.ShouldBeOfType<OrderTransitionError.ItemNotFound>();
+        order.Total.ShouldBe(M(243m));
+    }
+
     [Fact]
     public void An_item_keeps_its_price_parts_and_its_total_is_the_customer_total()
     {

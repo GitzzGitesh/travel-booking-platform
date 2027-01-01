@@ -3,9 +3,11 @@
 
 import { OrderAmountResponse } from '../models/order-amount-response';
 export interface AdminItemPriceResponse {
+  discount?: (null | OrderAmountResponse);
   markup: OrderAmountResponse;
   pricingRuleId: (string | null);
   pricingRuleVersion: (number | null);
+  promoCode?: (string | null);
   serviceFee: OrderAmountResponse;
   supplierPrice: OrderAmountResponse;
   total: OrderAmountResponse;

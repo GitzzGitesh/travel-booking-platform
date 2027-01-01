@@ -161,6 +161,7 @@ import { StatusBadge } from '../shared/status';
                 <th scope="col">Supplier net price</th>
                 <th scope="col">Markup</th>
                 <th scope="col">Service fee</th>
+                <th scope="col">Discount</th>
                 <th scope="col">Customer total</th>
                 <th scope="col">Pricing rule</th>
               </tr>
@@ -172,6 +173,17 @@ import { StatusBadge } from '../shared/status';
                   <td>{{ item.price!.supplierPrice | money }}</td>
                   <td>{{ item.price!.markup | money }}</td>
                   <td>{{ item.price!.serviceFee | money }}</td>
+                  <td>
+                    @if (item.price!.discount; as discount) {
+                      −{{ discount | money }}
+                      @if (item.price!.promoCode) {
+                        (<span class="mono">{{ item.price!.promoCode }}</span
+                        >)
+                      }
+                    } @else {
+                      None
+                    }
+                  </td>
                   <td>{{ item.price!.total | money }}</td>
                   <td class="mono">
                     @if (item.price!.pricingRuleId) {

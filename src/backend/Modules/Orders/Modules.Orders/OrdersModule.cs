@@ -29,6 +29,7 @@ public static class OrdersModule
         services.AddScoped<OrderItemSelections>();
         services.AddScoped<CreateOrderHandler>();
         services.AddScoped<AuthorizeCheckoutHandler>();
+        services.AddScoped<PromoCodeHandler>(); // ADR 0054
         services.AddScoped<BookingOrchestrator>();
         services.AddScoped<FlightTicketing>(); // ADR 0036
         services.AddScoped<FlightCancellations>(); // ADR 0037
@@ -117,6 +118,24 @@ public static class OrdersModule
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // ADR 0054: one promo code per order, until payment starts.
+        group.MapPut("/{orderId:guid}/promo-code", OrderEndpoints.ApplyPromoCode)
+            .WithName("ApplyPromoCode")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        group.MapDelete("/{orderId:guid}/promo-code", OrderEndpoints.RemovePromoCode)
+            .WithName("RemovePromoCode")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 

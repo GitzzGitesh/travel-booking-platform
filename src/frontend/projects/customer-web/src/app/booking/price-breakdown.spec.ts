@@ -29,6 +29,14 @@ describe('PriceBreakdown', () => {
     expect(text).toMatch(/Total\s*XTS\s*279\.00/);
   });
 
+  it('shows a promo code’s discount as an amount taken off, and no line without one', () => {
+    const inputs = { fareTotal: xts('117.00'), serviceFee: xts('5.00') };
+    expect(
+      render({ ...inputs, discount: xts('12.20'), promoCode: 'SUMMER10', total: xts('109.80') }),
+    ).toMatch(/Discount \(SUMMER10\)\s*−XTS\s*12\.20\s*Total\s*XTS\s*109\.80/);
+    expect(render({ ...inputs, total: xts('122.00') })).not.toContain('Discount');
+  });
+
   it('shows the fare as one line when there is no per-passenger breakdown', () => {
     const text = render({
       fareTotal: xts('117.00'),

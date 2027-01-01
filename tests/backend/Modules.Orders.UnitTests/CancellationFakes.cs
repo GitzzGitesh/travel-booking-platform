@@ -86,6 +86,11 @@ internal sealed class FakeStore : IOrderStore
 
     public int FailNextSaves { get; set; }
 
+    /// <summary>What another request stored: read instead of any order once a save was lost.</summary>
+    public Order? StoredMeanwhile { get; set; }
+
+    private bool _saveLost;
+
     /// <summary>Successful saves so far.</summary>
     public int Saves { get; private set; }
 
@@ -101,6 +106,7 @@ internal sealed class FakeStore : IOrderStore
         if (FailNextSaves > 0)
         {
             FailNextSaves--;
+            _saveLost = true;
             _pending.Clear();
             _pendingAudits.Clear();
             return Task.FromResult(false);
@@ -121,7 +127,7 @@ internal sealed class FakeStore : IOrderStore
         throw new NotSupportedException();
 
     public Task<Order?> FindOwnedAsync(Guid orderId, string customerId, CancellationToken cancellationToken) =>
-        Task.FromResult(Orders.SingleOrDefault(o => o.Id == orderId && o.CustomerId == customerId));
+        Task.FromResult(_saveLost && StoredMeanwhile is { } stored ? stored : Orders.SingleOrDefault(o => o.Id == orderId && o.CustomerId == customerId));
 
     public Task<Order?> FindByIdempotencyKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
 

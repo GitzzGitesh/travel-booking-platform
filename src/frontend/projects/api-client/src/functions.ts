@@ -61,6 +61,10 @@ export type { CreateFlightOrder$Params as CreateFlightOrder$Params } from './fn/
 export { createFlightOrder as createFlightOrder } from './fn/orders/create-flight-order';
 export type { CheckoutOrder$Params as CheckoutOrder$Params } from './fn/orders/checkout-order';
 export { checkoutOrder as checkoutOrder } from './fn/orders/checkout-order';
+export type { ApplyPromoCode$Params as ApplyPromoCode$Params } from './fn/orders/apply-promo-code';
+export { applyPromoCode as applyPromoCode } from './fn/orders/apply-promo-code';
+export type { RemovePromoCode$Params as RemovePromoCode$Params } from './fn/orders/remove-promo-code';
+export { removePromoCode as removePromoCode } from './fn/orders/remove-promo-code';
 export type { GetOrder$Params as GetOrder$Params } from './fn/orders/get-order';
 export { getOrder as getOrder } from './fn/orders/get-order';
 export type { GetCancellationQuote$Params as GetCancellationQuote$Params } from './fn/orders/get-cancellation-quote';

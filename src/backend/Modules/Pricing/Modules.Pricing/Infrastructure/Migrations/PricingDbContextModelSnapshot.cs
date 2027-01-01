@@ -317,6 +317,228 @@ namespace TravelBooking.Modules.Pricing.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_PricingRules_Terms", "[MarkupPercent] BETWEEN 0 AND 100 AND [MarkupFixed] >= 0 AND [ServiceFeePerBooking] >= 0 AND [ServiceFeePerPassenger] >= 0");
                         });
                 });
+
+            modelBuilder.Entity("TravelBooking.Modules.Pricing.Domain.PromoCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("Currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<decimal?>("MaxDiscount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<int>("MaxUses")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxUsesPerCustomer")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MinimumSpend")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("Product")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<DateTimeOffset>("ProposedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ProposedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ProposedByObjectId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(400)");
+
+                    b.Property<DateTimeOffset?>("RetiredAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RetiredBy")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<int>("UsesHeld")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("ValidUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("Value")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PromoCodes_LiveCode")
+                        .HasFilter("[Status] IN ('Proposed', 'Active')");
+
+                    b.HasIndex("ProposedBy", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "ProposedAt");
+
+                    b.ToTable("PromoCodes", "pricing", t =>
+                        {
+                            t.HasCheckConstraint("CK_PromoCodes_Product", "[Product] IN ('Any', 'Flight', 'Hotel')");
+
+                            t.HasCheckConstraint("CK_PromoCodes_Status", "[Status] IN ('Proposed', 'Active', 'Rejected', 'Withdrawn', 'Lapsed', 'Retired')");
+
+                            t.HasCheckConstraint("CK_PromoCodes_Terms", "(([Kind] = 'Percent' AND [Value] BETWEEN 0.01 AND 99.99 AND ([MaxDiscount] IS NULL OR [MaxDiscount] > 0)) OR ([Kind] = 'Fixed' AND [Value] > 0 AND [MaxDiscount] IS NULL)) AND ([MinimumSpend] IS NULL OR [MinimumSpend] > 0) AND [ValidFrom] < [ValidUntil]");
+
+                            t.HasCheckConstraint("CK_PromoCodes_Uses", "[UsesHeld] >= 0 AND [MaxUses] >= 1 AND [MaxUsesPerCustomer] BETWEEN 1 AND [MaxUses]");
+                        });
+                });
+
+            modelBuilder.Entity("TravelBooking.Modules.Pricing.Domain.PromoRedemption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("Currency")
+                        .IsFixedLength();
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("OrderRevision")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PromoCodeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReservedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PromoRedemptions_HeldOrder")
+                        .HasFilter("[Status] <> 'Released'");
+
+                    b.HasIndex("PromoCodeId", "CustomerId", "Status");
+
+                    b.ToTable("PromoRedemptions", "pricing", t =>
+                        {
+                            t.HasCheckConstraint("CK_PromoRedemptions_Discount", "[DiscountAmount] > 0");
+
+                            t.HasCheckConstraint("CK_PromoRedemptions_Status", "[Status] IN ('Reserved', 'Redeemed', 'Released')");
+                        });
+                });
+
+            modelBuilder.Entity("TravelBooking.Modules.Pricing.Domain.PromoRedemption", b =>
+                {
+                    b.HasOne("TravelBooking.Modules.Pricing.Domain.PromoCode", null)
+                        .WithMany()
+                        .HasForeignKey("PromoCodeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
 #pragma warning restore 612, 618
         }
     }

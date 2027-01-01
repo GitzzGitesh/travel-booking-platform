@@ -9,7 +9,7 @@ Step-by-step procedures for operational situations. A runbook is written **in th
 | `payment-hold-release.md` (written) | Phase 3 (background money safety) | Hold not released / release request given up |
 | `stripe-test-mode.md` (written) | ADR 0006 groundwork | Verifying the Stripe adapter in test mode, or running locally against Stripe |
 | `mock-payment-provider.md` (written) | Shared mock payment state (ADR 0032) | Setting up a Development or Staging database; mock payments unreadable |
-| `pricing-rules.md` (written) | Pricing module (ADR 0038) | Proposing, approving or retiring markup and service-fee rules; pricing unavailable (503 `try-again` on search) |
+| `pricing-rules.md` (written) | Pricing module (ADR 0038) | Proposing, approving or retiring markup and service-fee rules and promo codes (ADR 0054); pricing unavailable (503 `try-again` on search) |
 | `staff-access.md` (written) | Managed role grants (ADR 0022) | Granting or revoking staff roles (maker-checker); bootstrap and break-glass |
 | `customer-sign-in.md` (written) | Customer sign-in page and federated sign-out (ADR 0052) | `CustomerSessionRefused (sign-in-failed)`, `CustomerEndSessionUnavailable`; tenant setup and Staging smoke test |
 | `customer-web-seo.md` (written) | Route landing pages, `robots.txt`, `sitemap.xml` and canonical tags: setting `PUBLIC_ORIGIN` (CUS-25) | F-144, F-145; none |

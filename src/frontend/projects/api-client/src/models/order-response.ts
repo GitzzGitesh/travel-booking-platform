@@ -9,6 +9,7 @@ export interface OrderResponse {
   createdAt: string;
   items: Array<OrderItemResponse>;
   orderId: string;
+  promoCode?: (string | null);
   refunds?: (Array<RefundSummaryResponse> | null);
   status: string;
 }

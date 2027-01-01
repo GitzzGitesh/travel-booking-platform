@@ -21,6 +21,8 @@ public enum BookingOutcome
 /// release of the hold), so the customer is told exactly what happened to their money. It carries only non-personal facts:
 /// the supplier references of the booked items and the amount charged, from the server-side order (never recomputed).
 /// </summary>
+/// <param name="PromoRedemptionId">Pricing's record of the promo code whose discount is in <paramref name="Charged"/>
+/// (ADR 0054); null without one, and in events stored before.</param>
 [IntegrationEventName("orders.OrderBookingSettled")]
 public sealed record OrderBookingSettled(
     Guid EventId,
@@ -30,7 +32,8 @@ public sealed record OrderBookingSettled(
     IReadOnlyList<string> BookingReferences,
     Money? Charged,
     string? CorrelationId,
-    IReadOnlyList<BookedItem>? Items = null) : IIntegrationEvent;
+    IReadOnlyList<BookedItem>? Items = null,
+    Guid? PromoRedemptionId = null) : IIntegrationEvent;
 
 /// <summary>
 /// A confirmed item of a settled order (ADR 0030): its product ("Flight" or "Hotel"), the selection it booked (to read

@@ -55,6 +55,7 @@ import { Dashboard } from './dashboard';
             <a routerLink="/pricing">Pricing rules</a>: our markup and service fee, and changes
             waiting for a decision.
           </p>
+          <p><a routerLink="/promo-codes">Promo codes</a>: proposed, active and past codes.</p>
         }
         @if (!session.can('orders.read') && !session.can('pricing.read')) {
           <p>

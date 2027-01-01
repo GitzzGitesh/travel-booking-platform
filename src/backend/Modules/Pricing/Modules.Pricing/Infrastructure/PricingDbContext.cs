@@ -85,6 +85,58 @@ internal sealed class PricingDbContext(DbContextOptions<PricingDbContext> option
         change.HasIndex(c => new { c.RequestedBy, c.IdempotencyKey }).IsUnique();
         change.HasIndex(c => new { c.Status, c.RequestedAt });
 
+        // ADR 0054: promo codes, and one row per order that used one.
+        var promo = modelBuilder.Entity<PromoCode>();
+        promo.ToTable("PromoCodes", table =>
+        {
+            table.HasCheckConstraint("CK_PromoCodes_Status", In<PromoCodeStatus>("Status"));
+            table.HasCheckConstraint("CK_PromoCodes_Product", In<PromoProduct>("Product"));
+            table.HasCheckConstraint("CK_PromoCodes_Terms",
+                "(([Kind] = 'Percent' AND [Value] BETWEEN 0.01 AND 99.99 AND ([MaxDiscount] IS NULL OR [MaxDiscount] > 0)) OR ([Kind] = 'Fixed' AND [Value] > 0 AND [MaxDiscount] IS NULL)) "
+                + "AND ([MinimumSpend] IS NULL OR [MinimumSpend] > 0) AND [ValidFrom] < [ValidUntil]");
+            table.HasCheckConstraint("CK_PromoCodes_Uses", "[UsesHeld] >= 0 AND [MaxUses] >= 1 AND [MaxUsesPerCustomer] BETWEEN 1 AND [MaxUses]");
+        });
+        promo.HasKey(c => c.Id);
+        promo.Property(c => c.Id).ValueGeneratedNever();
+        promo.Property(c => c.Code).HasMaxLength(PromoCode.MaxCodeLength).IsUnicode(false);
+        promo.Property(c => c.Product).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        promo.Property(c => c.CurrencyCode).HasColumnName("Currency").HasMaxLength(3).IsFixedLength().IsUnicode(false);
+        promo.Property(c => c.Kind).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        promo.Property(c => c.Value).HasPrecision(19, 4);
+        promo.Property(c => c.MaxDiscount).HasPrecision(19, 4);
+        promo.Property(c => c.MinimumSpend).HasPrecision(19, 4);
+        promo.Property(c => c.Status).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        promo.Property(c => c.Reason).HasMaxLength(AuditReasons.MaxLength);
+        promo.Property(c => c.DecisionReason).HasMaxLength(AuditReasons.MaxLength);
+        promo.Property(c => c.ProposedBy).HasMaxLength(64).IsUnicode(false);
+        promo.Property(c => c.ProposedByObjectId).HasMaxLength(128).IsUnicode(false);
+        promo.Property(c => c.DecidedBy).HasMaxLength(64).IsUnicode(false);
+        promo.Property(c => c.RetiredBy).HasMaxLength(64).IsUnicode(false);
+        promo.Property(c => c.IdempotencyKey).HasMaxLength(PricingChange.MaxKeyLength).IsUnicode(false);
+        promo.Property(c => c.RequestFingerprint).HasMaxLength(400).IsUnicode(false);
+        promo.Property<byte[]>("RowVersion").IsRowVersion();
+        promo.Ignore(c => c.Terms);
+        promo.HasIndex(c => c.Code).IsUnique().HasFilter("[Status] IN ('Proposed', 'Active')").HasDatabaseName("IX_PromoCodes_LiveCode");
+        promo.HasIndex(c => new { c.ProposedBy, c.IdempotencyKey }).IsUnique(); // idempotency (non-negotiable 4)
+        promo.HasIndex(c => new { c.Status, c.ProposedAt });
+
+        var redemption = modelBuilder.Entity<PromoRedemption>();
+        redemption.ToTable("PromoRedemptions", table =>
+        {
+            table.HasCheckConstraint("CK_PromoRedemptions_Status", In<PromoRedemptionStatus>("Status"));
+            table.HasCheckConstraint("CK_PromoRedemptions_Discount", "[DiscountAmount] > 0");
+        });
+        redemption.HasKey(r => r.Id);
+        redemption.Property(r => r.Id).ValueGeneratedNever();
+        redemption.Property(r => r.CustomerId).HasMaxLength(128);
+        redemption.Property(r => r.DiscountAmount).HasPrecision(19, 4);
+        redemption.Property(r => r.CurrencyCode).HasColumnName("Currency").HasMaxLength(3).IsFixedLength().IsUnicode(false);
+        redemption.Property(r => r.Status).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
+        redemption.Property<byte[]>("RowVersion").IsRowVersion();
+        redemption.HasOne<PromoCode>().WithMany().HasForeignKey(r => r.PromoCodeId).OnDelete(DeleteBehavior.Restrict);
+        redemption.HasIndex(r => r.OrderId).IsUnique().HasFilter("[Status] <> 'Released'").HasDatabaseName("IX_PromoRedemptions_HeldOrder"); // one use per order
+        redemption.HasIndex(r => new { r.PromoCodeId, r.CustomerId, r.Status });
+
         modelBuilder.AddAuditLog(); // ADR 0038: proposals and decisions, saved with them
     }
 

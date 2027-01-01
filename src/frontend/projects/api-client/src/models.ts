@@ -6,6 +6,7 @@ export type { AcceptHotelPriceRequest } from './models/accept-hotel-price-reques
 export type { AirlineResponse } from './models/airline-response';
 export type { AirportLookupResponse } from './models/airport-lookup-response';
 export type { AirportResponse } from './models/airport-response';
+export type { ApplyPromoCodeRequest } from './models/apply-promo-code-request';
 export type { BaggageAllowanceResponse } from './models/baggage-allowance-response';
 export type { BoardBasis } from './models/board-basis';
 export type { CabinClass } from './models/cabin-class';

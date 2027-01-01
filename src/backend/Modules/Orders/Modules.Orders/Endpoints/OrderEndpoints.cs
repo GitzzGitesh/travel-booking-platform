@@ -40,6 +40,14 @@ public sealed class CheckoutRequest
     public string? PaymentMethodToken { get; init; }
 }
 
+/// <summary>The promo code to apply to the order (ADR 0054). Only the code: the server computes the discount.</summary>
+public sealed class ApplyPromoCodeRequest
+{
+    [Required]
+    [StringLength(40, MinimumLength = 1)]
+    public string? Code { get; init; }
+}
+
 /// <summary>
 /// The customer's orders (ADR 0005, 0008). Thin: the customer id comes from the validated token only, never from the
 /// request, and every order is looked up by its owner, so another customer's order is simply not found (no IDOR).
@@ -118,6 +126,27 @@ internal static class OrderEndpoints
             : TypedResults.Ok(response);
     }
 
+    public static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> ApplyPromoCode(
+        Guid orderId, ApplyPromoCodeRequest request, ClaimsPrincipal user, HttpContext http, PromoCodeHandler handler, CancellationToken cancellationToken) =>
+        PromoAnswer(await handler.ApplyAsync(orderId, user.CustomerId()!, request.Code!, CorrelationId(http), cancellationToken));
+
+    public static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> RemovePromoCode(
+        Guid orderId, ClaimsPrincipal user, HttpContext http, PromoCodeHandler handler, CancellationToken cancellationToken) =>
+        PromoAnswer(await handler.RemoveAsync(orderId, user.CustomerId()!, CorrelationId(http), cancellationToken));
+
+    private static Results<Ok<OrderResponse>, ProblemHttpResult> PromoAnswer(PromoCodeResult result) => result.Change switch
+    {
+        PromoCodeChange.Done => TypedResults.Ok(OrderResponse.From(result.Order!)),
+        PromoCodeChange.NotFound => Problem(StatusCodes.Status404NotFound, "order-not-found", "This order was not found."),
+        PromoCodeChange.NotAwaitingPayment => Problem(StatusCodes.Status409Conflict, "order-not-awaiting-payment", "This order's promo code cannot be changed now."),
+        PromoCodeChange.PaymentStarted => Problem(StatusCodes.Status409Conflict, "payment-started", "Payment has started, so the promo code cannot be changed."),
+        PromoCodeChange.Rejected => Problem(StatusCodes.Status422UnprocessableEntity, "promo-code-rejected", "This promo code cannot be used for this order.",
+            new Dictionary<string, object?> { ["reason"] = result.Rejection.ToString() }),
+        _ => Problem(StatusCodes.Status503ServiceUnavailable, "try-again", "We could not update your promo code right now. Please try again."),
+    };
+
+    private static string CorrelationId(HttpContext http) => System.Diagnostics.Activity.Current?.TraceId.ToString() ?? http.TraceIdentifier;
+
     public static async Task<Results<Ok<OrderResponse>, NotFound>> Get(
         Guid orderId, ClaimsPrincipal user, CustomerOrderDetailsQuery query, CancellationToken cancellationToken) =>
         await query.GetOwnedAsync(orderId, user.CustomerId()!, cancellationToken) is { } details
@@ -149,6 +178,8 @@ internal static class OrderEndpoints
             "This booking cannot go ahead. You have not been charged, and the hold on your payment is released."),
         CheckoutFailure.PriceChanged => Problem(StatusCodes.Status422UnprocessableEntity, "price-changed",
             "The price changed. Confirm the new price before paying."),
+        CheckoutFailure.PromoDiscountChanged => Problem(StatusCodes.Status422UnprocessableEntity, "promo-discount-changed",
+            "The total with your promo code changed. Check the new total before paying. You have not been charged."),
         CheckoutFailure.OfferExpired => Problem(StatusCodes.Status422UnprocessableEntity, "offer-expired", "This offer is no longer available. Please search again."),
         CheckoutFailure.SoldOut => Problem(StatusCodes.Status422UnprocessableEntity, "sold-out", "This flight is no longer available. Please search again."),
         CheckoutFailure.SupplierCannotBook => Problem(StatusCodes.Status422UnprocessableEntity, "not-bookable", "This flight cannot be booked online yet. Please search again."),
@@ -191,6 +222,9 @@ internal sealed record OrderResponse(
 {
     /// <summary>The order's refunds as the customer may see them (CUS-19), on the order's own page; null in lists.</summary>
     public IReadOnlyList<RefundSummaryResponse>? Refunds { get; init; }
+
+    /// <summary>The promo code applied to the order (ADR 0054), if any; its discount is in the item's price breakdown.</summary>
+    public string? PromoCode { get; init; }
 
     // The customer's vocabulary is unchanged by ticketing (ADR 0036): a flight is confirmed to them once ticketed, still
     // pending while its tickets are awaited, and failed when they were not issued (it is not charged).
@@ -244,7 +278,10 @@ internal sealed record OrderResponse(
             PriceBreakdown = OrderPriceBreakdownResponse.From(item.Price),
             TicketNumbers = item.BookedAfterReleaseAt is null ? item.IssuedTicketNumbers : [],
         }).ToList(),
-        cancellation is null ? null : CancellationRequestResponse.From(cancellation));
+        cancellation is null ? null : CancellationRequestResponse.From(cancellation))
+    {
+        PromoCode = order.Items.Select(i => i.PromoCode).FirstOrDefault(c => c is not null),
+    };
 }
 
 /// <param name="PriceChangeAccepted">The customer accepted a changed price for this item before ordering (F-01).</param>
@@ -328,11 +365,13 @@ internal sealed record CancellationQuoteItemResponse(
 
 /// <summary>
 /// An item's agreed price for the customer (ADR 0038): the fare (with our markup folded in, never shown on its own), our
-/// service fee, and the total they add up to. Never the supplier's net price.
+/// service fee, less a promo code's discount (ADR 0054; null without one), and the total they add up to. Never the
+/// supplier's net price.
 /// </summary>
-internal sealed record OrderPriceBreakdownResponse(OrderAmountResponse Fare, OrderAmountResponse ServiceFee, OrderAmountResponse Total)
+internal sealed record OrderPriceBreakdownResponse(OrderAmountResponse Fare, OrderAmountResponse ServiceFee, OrderAmountResponse Total, OrderAmountResponse? Discount = null)
 {
-    public static OrderPriceBreakdownResponse From(ItemPrice price) => new(Amount(price.Fare), Amount(price.ServiceFee), Amount(price.Total));
+    public static OrderPriceBreakdownResponse From(ItemPrice price) => new(
+        Amount(price.Fare), Amount(price.ServiceFee), Amount(price.Total), price.Discount.Amount > 0 ? Amount(price.Discount) : null);
 
     // At the stored scale (decimal(19,4)): the same text when first answered as when read back later (a replay), even for a
     // charge that was computed as a plain 0.

@@ -6,7 +6,7 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **94 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-145) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **103 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-154) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
@@ -20,7 +20,7 @@ Levels: U = domain/application unit · I = integration (real DB) · A = API · C
 | `F-7x` | Customer notices | F-70–F-72 (3) |
 | `F-8x` | Operations and recovery | F-80–F-81 (2) |
 | `F-9x` | Customer site and back office | F-90–F-92 (3) |
-| `F-125`–`F-154` | Customer account and site (reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-145 (21) |
+| `F-125`–`F-154` | Customer account and site (reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-154 (30) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
 
@@ -164,3 +164,12 @@ Reserved by [`../product/customer-site-plan.md`](../product/customer-site-plan.m
 | F-143 | The document, its file name or its headers leak data | No birth date, gender, document number or contact; no price on a voucher; no name or reference in the file name or properties; `no-store, private` | U, A | **Done** (C5; U: TripDocumentTests.F143_…, The_pdf_is_valid_…; A: TripDocumentEndpointTests.The_customer_downloads_their_own_pdf_which_no_cache_may_keep) |
 | F-144 | An unknown route page (`/flights/tunis-to-atlantis`) | The branded 404 page with a real 404, never a soft 200 | frontend U, E | **Done** (C6; Vitest: landing-routes.spec.ts; E: landing.spec.ts) |
 | F-145 | No public origin configured (every environment but production) | `robots.txt` disallows everything, `sitemap.xml` is 404, no page has a canonical address | frontend U, E | **Done** (C6; Vitest: seo.spec.ts; E: landing.spec.ts) |
+| F-146 | Parallel requests to apply a promo code on one order, or one order trying two codes | Exactly one use held; the code's count is +1 | U, I (concurrency) | **Done** (C7; U: PromoCodeReservationTests.F146_…, PromoCodeHandlerTests.F146_…; I: PromoCodeApiTests.F146_…) |
+| F-147 | Parallel orders against a total limit, or a limit of 1 per customer | The limit is never passed | U, I (concurrency) | **Done** (C7; U: PromoCodeReservationTests.F147_…; I: PromoCodeApiTests.F147_…) |
+| F-148 | An order with a code is abandoned or not booked, or the code is removed; duplicate or out-of-order events | The use is given back once; duplicates do nothing; a late removal never gives back a code applied again | U, I | **Done** (C7; U: PromoCodeReservationTests.F148_…; I: PromoCodeApiTests.F148_…) |
+| F-149 | At checkout the discount, or the total it applies to, is another one, or the code no longer applies | 422 `promo-discount-changed`, nothing authorised; the new total is shown and paid only when the customer pays again | U, frontend U | **Done** (C7; U: AuthorizeCheckoutHandlerTests.F149_…; Vitest: booking-page.spec.ts) |
+| F-150 | Pricing cannot be read, or one of the two saves (Pricing, Orders) fails | 503, no discount and no charge; a retry finds the same use; checkout puts both right; abandonment gives the use back | U | **Done** (C7; U: PromoCodeReservationTests.F150_…, PromoCodeHandlerTests.F150_…, AuthorizeCheckoutHandlerTests.F150_…) |
+| F-151 | Refund of a discounted booking | The ADR 0038 refund less the discount's share; floor 0; never more than was paid | U | **Done** (C7; U: ItemPriceTests.F151_…) |
+| F-152 | Promo codes: self-approval, approval after 7 days, parallel decisions, someone else's withdrawal | Refused; one decision wins (the other 409); a security event on self-approval | U, A | **Done** (C7; U: PromoCodeTests.F152_…, PromoCodeReservationTests.F152_…; A: PromoCodeApiTests.F152_…) |
+| F-153 | A code applied or removed once a payment may hold funds, or after the booking started | 409, nothing changes | U, A | **Done** (C7; U: PromoCodeHandlerTests.F153_…, ItemPriceTests.F153_…; A: PromoCodeApiTests.F153_…) |
+| F-154 | A promo code on another customer's order | 404; nothing is held | U, A | **Done** (C7; U: PromoCodeHandlerTests.F154_…; A: PromoCodeApiTests.F154_…) |

@@ -3,6 +3,7 @@
 
 import { OrderAmountResponse } from '../models/order-amount-response';
 export interface OrderPriceBreakdownResponse {
+  discount?: (null | OrderAmountResponse);
   fare: OrderAmountResponse;
   serviceFee: OrderAmountResponse;
   total: OrderAmountResponse;

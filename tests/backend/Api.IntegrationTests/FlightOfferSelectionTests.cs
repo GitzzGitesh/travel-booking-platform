@@ -18,6 +18,7 @@ using TravelBooking.Modules.Orders;
 using TravelBooking.Modules.Orders.Infrastructure;
 using TravelBooking.Modules.Payments;
 using TravelBooking.Modules.Payments.Infrastructure;
+using TravelBooking.Modules.Pricing;
 
 namespace TravelBooking.Api.IntegrationTests;
 
@@ -106,6 +107,7 @@ public sealed class SqlApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
             // The Worker's jobs, run explicitly by the tests: the scheduler itself is never started here.
             services.AddOrdersBackgroundJobs();
             services.AddPaymentsBackgroundJobs();
+            services.AddPricingBackgroundJobs();
             services.AddCustomersBackgroundJobs();
 
             // The Worker's notices (ADR 0024), with the recording sender: the Api host itself never sends email.

@@ -500,16 +500,28 @@
                   </fieldset>
                 }
                 @if (!priceChange()) {
-                  @if (breakdown(); as breakdown) {
+                  @if (!totalToCome() && breakdown(); as breakdown) {
                     <app-price-breakdown
                       class="price-breakdown"
                       label="What you pay"
                       [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
                       [fareTotal]="breakdown.fare"
                       [serviceFee]="breakdown.serviceFee"
+                      [discount]="breakdown.discount"
+                      [promoCode]="promoCode()"
                       [total]="breakdown.total"
                     />
                   }
+                }
+                @if (!priceChange() && !searchAgain() && !currencyUnavailable()) {
+                  <app-promo-code
+                    [orderId]="orderId"
+                    [code]="promoCode()"
+                    [disabled]="busy()"
+                    [(locked)]="promoLocked"
+                    [(working)]="promoBusy"
+                    (changed)="promoChanged($event)"
+                  />
                 }
                 @if (priceChange(); as change) {
                   <div class="alert alert-warning" role="alert">
@@ -548,12 +560,20 @@
                   </p>
                   <button type="submit" class="btn btn-primary" disabled>Pay</button>
                 } @else if (price(); as price) {
+                  @if (totalToCome()) {
+                    <p class="note">
+                      Your promo code applies to the new price. If your total changes, we show it
+                      before anything is charged.
+                    </p>
+                  }
                   <button
                     type="submit"
                     class="btn btn-primary"
-                    [disabled]="busy() || searchAgain()"
+                    [disabled]="busy() || promoBusy() || searchAgain()"
                   >
-                    {{ busy() ? 'Paying…' : 'Pay ' + formatMoney(price) }}
+                    {{
+                      busy() ? 'Paying…' : totalToCome() ? 'Continue' : 'Pay ' + formatMoney(price)
+                    }}
                   </button>
                 }
                 <p class="note">

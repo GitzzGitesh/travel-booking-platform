@@ -289,6 +289,145 @@ describe('BookingPage', () => {
     await again;
   });
 
+  /** The order with a promo code: the server's discount and total (ADR 0054). */
+  const discounted = (discount: string, total: string) => {
+    const base = order('AwaitingPayment');
+    return {
+      ...base,
+      promoCode: 'SUMMER10',
+      items: [
+        {
+          ...base.items[0],
+          agreedPrice: { amount: total, currency: 'XTS' },
+          priceBreakdown: {
+            ...base.items[0].priceBreakdown,
+            discount: { amount: discount, currency: 'XTS' },
+            total: { amount: total, currency: 'XTS' },
+          },
+        },
+      ],
+    };
+  };
+
+  async function withPromo() {
+    const at = await atPayment();
+    const element = at.fixture.nativeElement as HTMLElement;
+    const text = () => element.textContent?.replace(/\s+/g, ' ') ?? '';
+    const field = element.querySelector('app-promo-code input') as HTMLInputElement;
+    field.value = 'SUMMER10';
+    field.dispatchEvent(new Event('input'));
+    (element.querySelector('app-promo-code button') as HTMLButtonElement).click();
+    await settle();
+    at.fixture.detectChanges();
+    await at.page.pay(); // held back while the total is being worked out
+    http.expectNone(checkoutUrl);
+    http.expectOne(`/api/v1/orders/${orderId}/promo-code`).flush(discounted('12.20', '109.80'));
+    await settle();
+    at.fixture.detectChanges();
+    return { ...at, text };
+  }
+
+  it('applies a promo code and shows the server’s discount and total, on the Pay button too', async () => {
+    const { text } = await withPromo();
+
+    expect(text()).toMatch(/Discount \(SUMMER10\)\s*−XTS\s*12\.20/);
+    expect(text()).toMatch(/Total\s*XTS\s*109\.80/);
+    expect(text()).toMatch(/Pay XTS\s*109\.80/);
+    expect(text()).toMatch(/Promo code applied\. Your total is now XTS\s*109\.80/);
+  });
+
+  it('F-149: shows the new total when the discount changed at payment, and pays it with a new key', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const paying = page.pay();
+    await settle();
+    const first = http.expectOne(checkoutUrl);
+    first.flush({ type: 'promo-discount-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(discounted('13.00', '117.00'));
+    await paying;
+    fixture.detectChanges();
+    expect(text()).toMatch(/Your total is now XTS\s*117\.00\. Your card has not been charged\./);
+    expect(text()).toMatch(/Pay XTS\s*117\.00/);
+
+    const again = page.pay();
+    await settle();
+    const second = http.expectOne(checkoutUrl);
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    second.flush(answer('Booked', 'Confirmed'));
+    await again;
+  });
+
+  it('F-149: says when the code no longer applies, with the full total', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const paying = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ type: 'promo-discount-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(order('AwaitingPayment'));
+    await paying;
+    fixture.detectChanges();
+    expect(text()).toContain('Promo code SUMMER10 no longer applies to this booking.');
+    expect(text()).toMatch(/Pay XTS\s*122\.00/);
+  });
+
+  it('F-149: with a code, never shows an accepted new price as the total to pay', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const paying = page.pay();
+    await settle();
+    http.expectOne(checkoutUrl).flush({ type: 'price-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne('/api/v1/flights/selected-offers/s1/revalidations').flush({
+      selectedOfferId: 's1',
+      totalPrice: { amount: '130.00', currency: 'XTS' },
+      serviceFee: { amount: '5.00', currency: 'XTS' },
+    });
+    await paying;
+    fixture.detectChanges();
+    expect(text()).toMatch(/XTS\s*130\.00 before your promo code/);
+    expect(text()).not.toContain('Pay XTS');
+    expect(text()).toContain('If your total changes, we show it before anything is charged.');
+
+    const next = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ type: 'promo-discount-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(discounted('13.00', '117.00'));
+    await next;
+    fixture.detectChanges();
+    expect(text()).toMatch(/Pay XTS\s*117\.00/);
+  });
+
+  it('locks the promo code while a payment is unresolved, and unlocks it after a decline', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const challenged = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ ...answer('ActionRequired'), order: discounted('12.20', '109.80') });
+    await challenged;
+    fixture.detectChanges();
+    expect(text()).toContain('Payment has started, so the promo code cannot be changed.');
+
+    const declined = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ ...answer('Declined'), order: discounted('12.20', '109.80') });
+    await declined;
+    fixture.detectChanges();
+    expect(text()).toContain('Promo code SUMMER10 applied');
+  });
+
   it('shows the server price breakdown at payment, with the service fee line', async () => {
     const { fixture } = await atPayment();
     const breakdown = (fixture.nativeElement as HTMLElement).querySelector('app-price-breakdown');

@@ -2,8 +2,10 @@ using System.Text;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.Modules.Customers.Contracts;
 using TravelBooking.Modules.Flights.Contracts;
+using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Orders.Domain;
 using TravelBooking.Modules.Payments.Contracts;
+using TravelBooking.Modules.Pricing.Contracts;
 
 namespace TravelBooking.Modules.Orders.Application;
 
@@ -112,6 +114,9 @@ internal abstract record CheckoutFailure
     /// <summary>F-01: the supplier's price changed. The customer accepts the new quote on the selection, then retries.</summary>
     internal sealed record PriceChanged(Guid ItemId) : CheckoutFailure;
 
+    /// <summary>F-149: the total with a promo code is another one now (or the code is gone). The order has it: the customer sees it, then pays.</summary>
+    internal sealed record PromoDiscountChanged : CheckoutFailure;
+
     /// <summary>F-02: the offer expired, or would expire before the booking could start. Search again.</summary>
     internal sealed record OfferExpired(Guid ItemId) : CheckoutFailure;
 
@@ -163,7 +168,7 @@ internal abstract record CheckoutFailure
 /// </summary>
 internal sealed class AuthorizeCheckoutHandler(
     IOrderStore store, OrderItemSelections selections, IOrderPayments payments, IOrderTravellers travellers, BookingOrchestrator booking, FlightTicketing ticketing,
-    TimeProvider timeProvider)
+    IPromoCodes promoCodes, TimeProvider timeProvider)
 {
     /// <summary>
     /// How long an offer must still be valid to start a payment: the authorization and the booking both need time, and
@@ -215,16 +220,25 @@ internal sealed class AuthorizeCheckoutHandler(
             return await Complete(order, resumed, command, cancellationToken);
         }
 
+        var revision = order.Revision; // as read, before any change below
+        var promos = order.Items.Where(i => i.PromoCode is not null).Select(i => (i.Id, Code: i.PromoCode!, i.AgreedPrice)).ToList();
         if (await Revalidate(order, Context(command), cancellationToken) is { } unavailable)
         {
             return Failure(unavailable);
         }
+
+        var totalChanged = await RefreshDiscountsAsync(order, revision, promos, Context(command), cancellationToken);
 
         // No payment before the travellers (and, when the supplier requires them, their documents) are complete (Q9).
         var incomplete = await TravellersIncompleteAsync(order, cancellationToken);
         if (!await store.TrySaveAsync(cancellationToken))
         {
             return Failure(new CheckoutFailure.TryAgain());
+        }
+
+        if (totalChanged)
+        {
+            return Failure(new CheckoutFailure.PromoDiscountChanged()); // the new total is saved and shown first; nothing is charged
         }
 
         if (incomplete is not null)
@@ -300,6 +314,35 @@ internal sealed class AuthorizeCheckoutHandler(
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Has Pricing compute each promo code's discount again for the price now (ADR 0054), every time: it also puts right a
+    /// use and an order left apart by a failure between their two saves. True when what such an
+    /// item costs is no longer what the order showed: a new discount, or the same discount on a new, accepted price. When Pricing cannot be read this throws (503) and nothing is charged.
+    /// </summary>
+    private async Task<bool> RefreshDiscountsAsync(
+        Order order, int revision, IReadOnlyList<(Guid ItemId, string Code, Money Total)> promos, TransitionContext context, CancellationToken cancellationToken)
+    {
+        var changed = false;
+        foreach (var (itemId, code, seen) in promos)
+        {
+            var item = order.Items.Single(i => i.Id == itemId);
+            var reserved = await promoCodes.ReserveAsync(PromoCodeHandler.Request(order, item, revision, code), cancellationToken);
+            if (reserved.IsSuccess)
+            {
+                order.ApplyDiscount(itemId, reserved.Value.Code, reserved.Value.RedemptionId, reserved.Value.Discount, context);
+            }
+            else
+            {
+                order.RemoveDiscount(itemId, "it no longer applies to this price", context);
+                store.Publish(new OrderPromoCodeRemoved(Guid.NewGuid(), context.At, order.Id, order.Revision, context.CorrelationId), context.CorrelationId);
+            }
+
+            changed |= item.AgreedPrice != seen;
+        }
+
+        return changed;
     }
 
     /// <summary>Books on an authorized payment of exactly the order's total; any other outcome leaves the order awaiting payment.</summary>

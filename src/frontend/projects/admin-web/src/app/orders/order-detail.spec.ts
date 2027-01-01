@@ -63,12 +63,14 @@ describe('OrderDetail', () => {
   // ADR 0038: staff see each item's net supplier price, markup, service fee and the rule that priced it.
   it('shows the price make-up per item, with the pricing rule', async () => {
     const { element } = await render(['orders.read'], 'Confirmed', [], {
-      agreedPrice: { amount: '126.000', currency: 'TND' },
+      agreedPrice: { amount: '116.000', currency: 'TND' },
       price: {
         supplierPrice: { amount: '110.000', currency: 'TND' },
         markup: { amount: '11.000', currency: 'TND' },
         serviceFee: { amount: '5.000', currency: 'TND' },
-        total: { amount: '126.000', currency: 'TND' },
+        discount: { amount: '10.000', currency: 'TND' },
+        promoCode: 'SUMMER10',
+        total: { amount: '116.000', currency: 'TND' },
         pricingRuleId: '7a1c0000-0000-4000-8000-0000000000b1',
         pricingRuleVersion: 2,
       },
@@ -76,7 +78,7 @@ describe('OrderDetail', () => {
     const table = element.querySelector('table[aria-label="Price make-up per item"]');
     expect(table).not.toBeNull();
     const cells = Array.from(table!.querySelectorAll('tbody td')).map((cell) =>
-      cell.textContent!.trim(),
+      cell.textContent!.trim().replace(/[\n ]+/g, ' '),
     );
     const money = new MoneyPipe();
     expect(cells).toEqual([
@@ -84,7 +86,8 @@ describe('OrderDetail', () => {
       money.transform({ amount: '110.000', currency: 'TND' }),
       money.transform({ amount: '11.000', currency: 'TND' }),
       money.transform({ amount: '5.000', currency: 'TND' }),
-      money.transform({ amount: '126.000', currency: 'TND' }),
+      `−${money.transform({ amount: '10.000', currency: 'TND' })} (SUMMER10)`,
+      money.transform({ amount: '116.000', currency: 'TND' }),
       '7a1c0000-0000-4000-8000-0000000000b1 v2',
     ]);
   });

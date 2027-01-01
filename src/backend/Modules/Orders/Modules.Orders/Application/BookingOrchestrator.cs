@@ -425,13 +425,19 @@ internal static class OrderSettlement
                     [.. order.Items.Where(i => i.IsChargeable && i.SupplierLocator is not null)
                         .Select(i => new BookedItem(i.Product.ToString(), i.SelectedOfferId, i.SupplierLocator!, i.CancellationTerms?.Refundable,
                             i.CancellationTerms?.FreeUntil, i.CancellationTerms?.PenaltyAmount, i.AgreedPrice.Currency.Value,
-                            i.Product is OrderProduct.Flight ? i.IssuedTicketNumbers : null))]), context.CorrelationId);
+                            i.Product is OrderProduct.Flight ? i.IssuedTicketNumbers : null))],
+                    order.Items.FirstOrDefault(i => i is { IsChargeable: true, PromoRedemptionId: not null })?.PromoRedemptionId), context.CorrelationId);
                 break;
             case PaymentSettlement.Release release when order.Items.Any(i => i.Status is OrderItemStatus.Cancelled && i.BookedAfterReleaseAt is null):
                 // A booking staff cancelled before it was charged (ADR 0037): the customer hears of the cancellation
                 // (OrderCancellationRecorded), never that nothing was booked. A late booking cancelled at the supplier
                 // (ADR 0040) was never booked as far as the customer knows: they hear that nothing was booked.
                 PaymentHolds.Publish(store, order.Id, release.PaymentId, "the booking was cancelled before it was charged", context);
+                if (order.Items.Any(i => i.PromoCode is not null))
+                {
+                    store.Publish(new OrderPromoCodeRemoved(Guid.NewGuid(), context.At, order.Id, order.Revision, context.CorrelationId), context.CorrelationId);
+                }
+
                 break;
             case PaymentSettlement.Release release:
                 PaymentHolds.Publish(store, order.Id, release.PaymentId, "nothing was booked", context);

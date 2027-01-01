@@ -94,6 +94,14 @@ public sealed class ModuleBoundaryTests
             .Because("Payments relies on its caller for the order-ownership check")
             .Check(_architecture);
 
+    // Pricing trusts the customer id and the total it is given (ADR 0054; ADR 0015, condition 5).
+    [Fact]
+    public void Only_orders_reserves_promo_codes() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Pricing)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Pricing.Contracts.IPromoCodes"))
+            .Because("Pricing relies on its caller for the order-ownership check and the server-side total")
+            .Check(_architecture);
+
     // Flights books for the customer id it is given, and only Orders books after authorizing the payment for the customer's
     // own order (ADR 0021; ADR 0015, condition 5).
     [Fact]
@@ -177,12 +185,20 @@ public sealed class ModuleBoundaryTests
             .Check(_architecture);
 
     // Customer prices (ADR 0038) are asked for by Flights and Hotels only, where offers are priced; the hosts merely register
-    // the module. Orders keeps the price breakdown it is handed and never reprices.
+    // the module. Orders keeps the price breakdown it is handed and never reprices: of these contracts it uses promo codes
+    // only (ADR 0054; Only_orders_reserves_promo_codes).
     [Fact]
-    public void Only_flights_and_hotels_use_the_pricing_contracts()
+    public void Only_flights_and_hotels_price_offers() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Flights|Hotels|Pricing)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Pricing.Contracts.ICustomerPricing"))
+            .Because("an order keeps the price breakdown it was given")
+            .Check(_architecture);
+
+    [Fact]
+    public void Only_flights_hotels_and_orders_use_the_pricing_contracts()
     {
         var violations = _moduleAssemblies
-            .Where(module => module.GetName().Name is not ("Modules.Flights" or "Modules.Hotels" or "Modules.Pricing" or "Modules.Pricing.Contracts"))
+            .Where(module => module.GetName().Name is not ("Modules.Flights" or "Modules.Hotels" or "Modules.Orders" or "Modules.Pricing" or "Modules.Pricing.Contracts"))
             .Where(module => module.GetReferencedAssemblies().Any(reference => reference.Name == "Modules.Pricing.Contracts"))
             .Select(module => module.GetName().Name)
             .ToList();
