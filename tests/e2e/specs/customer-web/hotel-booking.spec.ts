@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  journeyTimeout,
   requireDatabase,
   routeApiToBackend,
   signInCustomerForDevelopment,
@@ -52,7 +53,7 @@ test.describe('hotel search', () => {
 // confirms its price and terms, names the guest and pays with a test method; the hotel confirms.
 test.describe('hotel booking', () => {
   test.beforeEach(async ({ page }) => {
-    test.slow();
+    test.setTimeout(journeyTimeout);
     requireDatabase();
     await routeApiToBackend(page);
   });

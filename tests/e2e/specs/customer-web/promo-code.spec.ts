@@ -4,6 +4,7 @@ import {
   daysFromToday,
   e2eAdministratorAccount,
   e2eFinanceAccount,
+  journeyTimeout,
   requireDatabase,
   routeApiToBackend,
   signInCustomerForDevelopment,
@@ -43,7 +44,7 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
   page,
   browser,
 }) => {
-  test.slow();
+  test.setTimeout(journeyTimeout);
   requireDatabase();
   const code = `E2E-${randomUUID().slice(0, 8).toUpperCase()}`;
 
@@ -132,7 +133,7 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
 test('a code that is not usable gets one answer, and the customer can still pay', async ({
   page,
 }) => {
-  test.slow();
+  test.setTimeout(journeyTimeout);
   requireDatabase();
   await routeApiToBackend(page);
   await page.goto('/');

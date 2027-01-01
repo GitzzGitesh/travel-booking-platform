@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
+  journeyTimeout,
   requireDatabase,
   routeApiToBackend,
   signInCustomerForDevelopment,
@@ -18,7 +19,7 @@ import {
 test.describe('customer booking', () => {
   test.beforeEach(async ({ page }) => {
     // Whole journeys: a search, a booking and accessibility scans, with each module's first database use.
-    test.slow();
+    test.setTimeout(journeyTimeout);
     requireDatabase();
     await routeApiToBackend(page);
   });

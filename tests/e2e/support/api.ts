@@ -87,3 +87,9 @@ export function requireDatabase(): void {
   }
   test.skip(!configured, 'Set E2E_FLIGHTS_DB to run database-backed journeys (see CLAUDE.md).');
 }
+
+/**
+ * The time a whole booking journey may take: about 20 accessibility scans at three widths, a minute on its own and twice
+ * that beside the other workers. Each step keeps its own, much shorter, limit.
+ */
+export const journeyTimeout = 180_000;
