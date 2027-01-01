@@ -1,10 +1,11 @@
 import type { DestroyRef } from '@angular/core';
 import type { gsap as GsapCore } from 'gsap';
 import type { ScrollTrigger as ScrollTriggerPlugin } from 'gsap/ScrollTrigger';
+import type Lenis from 'lenis';
 
 /**
- * The only module that loads the motion library (ADR 0041): GSAP with ScrollTrigger arrives through dynamic import() in
- * the browser, after hydration: call these only inside afterNextRender. They are lazy chunks, never in the initial bundle or the server
+ * The only module that loads the motion libraries (ADR 0041, 0055): GSAP with ScrollTrigger, and Lenis, arrive through
+ * dynamic import() in the browser, after hydration: call these only inside afterNextRender. They are lazy chunks, never in the initial bundle or the server
  * render. Every motion is decorative: a failed GSAP import resolves to null, marks <html data-motion="off"> and the
  * page stays as the server rendered it.
  */
@@ -48,6 +49,14 @@ export function loadGsap(): Promise<Motion | null> {
       return null;
     },
   ));
+}
+
+/** Lenis (smooth wheel scrolling, ADR 0055), loaded the same way; null if it cannot load: scrolling stays native. */
+export function loadLenis(): Promise<typeof Lenis | null> {
+  return import('lenis').then(
+    (module) => module.default,
+    () => null,
+  );
 }
 
 export function motionProfile(): MotionProfile {

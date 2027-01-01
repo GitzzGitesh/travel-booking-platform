@@ -1,7 +1,7 @@
 // Fails if one Angular app imports another. Apps share code only through libraries (ADR 0009).
 // An app is a project with src/main.ts; libraries such as api-client are shared and allowed, except the staff API
-// client, which only admin-web may import (ADR 0023). The motion library (gsap) stays lazy and customer-web
-// only (ADR 0041): customer-web/src/app/ui/motion.ts alone loads it, with import(); other customer-web files may use
+// client, which only admin-web may import (ADR 0023). The motion libraries (gsap, lenis) stay lazy and customer-web
+// only (ADR 0041, 0055): customer-web/src/app/ui/motion.ts alone loads it, with import(); other customer-web files may use
 // `import type` only, and no other app may mention it at all.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -23,7 +23,7 @@ const sourceFiles = (dir) =>
 
 const motionLoader = join('customer-web', 'src', 'app', 'ui', 'motion.ts');
 const motionImport =
-  /(import\s+type\b[^;]*?from\s*|export\s+type\b[^;]*?from\s*|import\s*\(\s*|from\s*|import\s+)['"]((?:gsap)(?:\/[^'"]*)?)['"]/g;
+  /(import\s+type\b[^;]*?from\s*|export\s+type\b[^;]*?from\s*|import\s*\(\s*|from\s*|import\s+)['"]((?:gsap|lenis)(?:\/[^'"]*)?)['"]/g;
 
 const violations = [];
 for (const app of apps) {

@@ -1,0 +1,106 @@
+<div class="cover">
+  <div class="sky"></div>
+  <div class="shade"></div>
+
+  <div class="window">
+    <!-- The cabin wall, with the opening cut out of it. -->
+    <svg class="wall" viewBox="-100 -100 1200 1200" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="ci-wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f3f1ed" />
+          <stop offset="0.5" stop-color="#e3e0da" />
+          <stop offset="1" stop-color="#c4c0b8" />
+        </linearGradient>
+      </defs>
+      <path
+        fill="url(#ci-wall)"
+        fill-rule="evenodd"
+        d="M-120-120h1240v1240H-120zM500 262a150 150 0 0 0-150 150v176a150 150 0 0 0 300 0V412a150 150 0 0 0-150-150z"
+      />
+      <path d="M150-120v1240M850-120v1240" stroke="#a9a49b" stroke-width="1.5" fill="none" />
+      <path d="M152-120v1240M852-120v1240" stroke="#fff" stroke-width="1.5" fill="none" />
+    </svg>
+
+    <!-- The frame round it: a moulded bezel, the inner rim, the glass's own shadow and the edge of the blind. -->
+    <svg class="frame" viewBox="-100 -100 1200 1200" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="ci-bezel" x1="0" y1="0" x2="0.3" y2="1">
+          <stop offset="0" stop-color="#ffffff" />
+          <stop offset="0.55" stop-color="#e9e6e0" />
+          <stop offset="1" stop-color="#bfbab1" />
+        </linearGradient>
+        <linearGradient id="ci-rim" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#8f8a82" />
+          <stop offset="1" stop-color="#f7f5f2" />
+        </linearGradient>
+        <filter id="ci-soft" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="11" />
+        </filter>
+        <clipPath id="ci-glass">
+          <rect x="350" y="262" width="300" height="476" rx="150" />
+        </clipPath>
+      </defs>
+      <rect
+        x="322"
+        y="234"
+        width="356"
+        height="532"
+        rx="178"
+        fill="none"
+        stroke="url(#ci-bezel)"
+        stroke-width="50"
+      />
+      <rect
+        x="297"
+        y="209"
+        width="406"
+        height="582"
+        rx="203"
+        fill="none"
+        stroke="#9d978d"
+        stroke-opacity="0.55"
+        stroke-width="2"
+      />
+      <rect
+        x="348"
+        y="260"
+        width="304"
+        height="480"
+        rx="152"
+        fill="none"
+        stroke="url(#ci-rim)"
+        stroke-width="7"
+      />
+      <g clip-path="url(#ci-glass)">
+        <rect x="350" y="240" width="300" height="54" fill="#eeebe6" />
+        <rect x="350" y="290" width="300" height="4" fill="#bdb8af" />
+        <rect
+          x="344"
+          y="256"
+          width="312"
+          height="488"
+          rx="156"
+          fill="none"
+          stroke="#0b1a2b"
+          stroke-opacity="0.6"
+          stroke-width="26"
+          filter="url(#ci-soft)"
+        />
+      </g>
+    </svg>
+  </div>
+
+  <p class="quote second">Made for the moments <em>between</em> here and there.</p>
+
+  <p class="quote first">
+    @for (word of first; track $index) {
+      <span [class.accent]="word.accent">{{ word.text }}</span>{{ ' ' }}
+    }
+  </p>
+
+  <img class="top" src="/brand/ahlan-trips-logo.png" alt="" width="957" height="313" />
+
+  <span class="puff one"></span>
+  <span class="puff two"></span>
+  <span class="puff three"></span>
+</div>

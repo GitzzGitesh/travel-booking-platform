@@ -8,6 +8,7 @@ use, no permission needed; credit given here as a courtesy).
 | `hero/flights-1280.webp`, `hero/flights-2000.webp` | [Island resort and seaplane, Maldives](https://unsplash.com/photos/qtbV_8P_Ksk) (cropped to its middle band)                 | Shifaaz Shamoon       |
 | `hero/hotels-1280.webp`, `hero/hotels-2000.webp`   | [Plane over palm trees at sunset](https://unsplash.com/photos/Nukqi6L_5DU)                                                   | Eduardo Velazco Guart |
 | `hotels/room-2.webp`                               | [Suite with a tufted headboard](https://unsplash.com/photos/white-bed-linen-with-white-pillows-nclN_J0UtJ8)                  | Adam Winger           |
+| `hero/intro-sky-1280.webp`, `hero/intro-sky-2000.webp` | [Above the clouds, 2014-10-08](https://commons.wikimedia.org/wiki/File:Gary_Rockett_2014-10-08_(Unsplash).jpg), CC0, slightly brightened | Gary Rockett |
 | `offers/aircraft-wing.webp`                        | [Aircraft wing above the clouds](https://unsplash.com/photos/white-airplane-wing-across-clouds-during-daytime-PJlkDMPtFEE)   | Lee Robinson          |
 | `offers/beach-hotel.webp`                          | [Beachside resort on a sunny day](https://unsplash.com/photos/beautiful-beachside-resort-on-a-sunny-day-4VBZJ2JV54U)         | Adventure Albania     |
 | `offers/tunis-medina.webp`                         | [Tunis medina street](https://unsplash.com/photos/3qTCHot3JFA)                                                               | Alex Vasey            |

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from '../../support/test';
 import { requireDatabase, routeApiToBackend } from '../../support/api';
 import { fillSearch, results } from '../../support/flight-search';
 import { collectPageErrors, expectNoAccessibilityViolations } from '../../support/page-checks';
