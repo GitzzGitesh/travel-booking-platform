@@ -180,8 +180,10 @@ describe('AirportCombobox', () => {
     expect(input().getAttribute('aria-expanded')).toBe('true');
     expect(listbox().hidden).toBe(false);
     expect(liveText()).toBe('1 airport found');
-    expect(options()[0].getAttribute('aria-label')).toBe(
-      'Tunis-Carthage International Airport, Tunis, Tunisia (TUN)',
+    // Named by what is seen: the airport, its place and its code.
+    expect(options()[0].hasAttribute('aria-label')).toBe(false);
+    expect(options()[0].textContent?.replace(/\s+/g, ' ').trim()).toMatch(
+      /^Tunis-Carthage International Airport ?Tunis, Tunisia ?TUN$/,
     );
 
     key('ArrowDown');

@@ -242,7 +242,7 @@ test.describe('customer flight search', () => {
       await expect(from).toHaveAttribute('aria-expanded', 'true');
       await expect(
         list.getByRole('option', {
-          name: 'Tunis-Carthage International Airport, Tunis, Tunisia (TUN)',
+          name: 'Tunis-Carthage International Airport Tunis, Tunisia TUN',
         }),
       ).toBeVisible();
       await expectNoAccessibilityViolations(page);

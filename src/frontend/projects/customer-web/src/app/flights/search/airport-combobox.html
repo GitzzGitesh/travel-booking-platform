@@ -51,6 +51,7 @@
   }
 </div>
 
+<!-- Named by its visible text, so what is read out and what is seen are the same (WCAG 2.5.3). -->
 <ng-template #option let-item>
   <div
     class="option"
@@ -58,7 +59,6 @@
     [id]="optionId(item.index)"
     [class.active]="item.index === active()"
     [attr.aria-selected]="item.index === active()"
-    [attr.aria-label]="airportLabel(item.airport)"
     (click)="choose(item.index)"
   >
     <span class="option-text">
