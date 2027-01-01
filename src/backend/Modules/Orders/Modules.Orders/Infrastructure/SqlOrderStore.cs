@@ -264,6 +264,21 @@ internal sealed class SqlCancellationRequestStore(OrdersDbContext db) : ICancell
             .OrderBy(r => r.RequestedAt).Take(limit).ToListAsync(cancellationToken);
 }
 
+internal sealed class SqlTripDocumentResendStore(OrdersDbContext db) : ITripDocumentResendStore
+{
+    public void Add(TripDocumentResendRequest request) => db.Set<TripDocumentResendRequest>().Add(request);
+
+    public Task<TripDocumentResendRequest?> FindByKeyAsync(string customerId, string idempotencyKey, CancellationToken cancellationToken) =>
+        db.Set<TripDocumentResendRequest>().AsNoTracking().SingleOrDefaultAsync(r => r.CustomerId == customerId && r.IdempotencyKey == idempotencyKey, cancellationToken);
+
+    // One query, so both numbers are of the same moment.
+    public async Task<(int Recent, int LastSequence)> CountAsync(Guid orderId, DateTimeOffset since, CancellationToken cancellationToken) =>
+        await db.Set<TripDocumentResendRequest>().AsNoTracking().Where(r => r.OrderId == orderId)
+            .GroupBy(_ => 1)
+            .Select(g => new { Recent = g.Count(r => r.RequestedAt > since), Last = g.Max(r => r.Sequence) })
+            .SingleOrDefaultAsync(cancellationToken) is { } counted ? (counted.Recent, counted.Last) : (0, 0);
+}
+
 internal sealed class SqlOrderHistory(OrdersDbContext db) : IOrderHistory
 {
     public async Task<IReadOnlyList<Order>> FindForCustomerAsync(

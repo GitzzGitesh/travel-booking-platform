@@ -45,7 +45,7 @@ public sealed class ModuleBoundaryTests
         var violations = _moduleAssemblies
             .SelectMany(module => module.GetReferencedAssemblies()
                 .Select(reference => reference.Name!)
-                .Where(name => !IsAllowedModuleReference(name))
+                .Where(name => !IsAllowedModuleReference(name) && !(module.GetName().Name == "Modules.Orders" && IsPdfLibrary(name))) // ADR 0053
                 .Select(name => $"{module.GetName().Name} -> {name}"))
             .ToList();
 
@@ -94,6 +94,14 @@ public sealed class ModuleBoundaryTests
             .Because("Payments relies on its caller for the order-ownership check")
             .Check(_architecture);
 
+    // Pricing trusts the customer id and the total it is given (ADR 0054; ADR 0015, condition 5).
+    [Fact]
+    public void Only_orders_reserves_promo_codes() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Pricing)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Pricing.Contracts.IPromoCodes"))
+            .Because("Pricing relies on its caller for the order-ownership check and the server-side total")
+            .Check(_architecture);
+
     // Flights books for the customer id it is given, and only Orders books after authorizing the payment for the customer's
     // own order (ADR 0021; ADR 0015, condition 5).
     [Fact]
@@ -118,6 +126,38 @@ public sealed class ModuleBoundaryTests
             .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Customers.Contracts.IOrderTravellers"))
             .Because("travellers' personal data leaves the Customers module only for the supplier booking")
             .Check(_architecture);
+
+    // ADR 0053: the travellers' names leave Customers for the order's own travel documents only, and the rendered documents
+    // (which carry them) leave Orders only to be attached to the customer's email.
+    [Fact]
+    public void Only_orders_reads_traveller_names() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Customers)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Customers.Contracts.IOrderTravellerNames"))
+            .Because("travellers' names leave the Customers module only for the order's travel documents")
+            .Check(_architecture);
+
+    [Fact]
+    public void Only_notifications_uses_rendered_trip_documents() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Notifications)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Orders.Contracts.ITripDocuments"))
+            .Because("it checks no ownership: the customer's own download goes through Orders' endpoint")
+            .Check(_architecture);
+
+    // ADR 0053: one place knows the PDF library, so it can be replaced.
+    [Fact]
+    public void Only_the_orders_document_renderer_uses_the_pdf_library()
+    {
+        bool UsesPdf(System.Reflection.Assembly assembly) =>
+            assembly.GetReferencedAssemblies().Any(r => IsPdfLibrary(r.Name!));
+
+        _moduleAssemblies.Concat(_integrationAssemblies).Append(_buildingBlocks).Append(Assembly.Load("Api")).Append(Assembly.Load("Worker"))
+            .Where(UsesPdf).Select(a => a.GetName().Name).ShouldBe(["Modules.Orders"]);
+
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.Orders\.Infrastructure\.Documents$")
+            .Should().NotDependOnAny(Types(true).That().ResideInNamespaceMatching(@"^(PdfSharp|MigraDoc)(\..+)?$"))
+            .Because("the PDF library stays behind ITripDocumentRenderer (ADR 0053)")
+            .Check(_architecture);
+    }
 
     // BO-1: staff search by traveller surname (our order ids only) is the Orders operations search's, which enforces
     // customers.read.
@@ -145,12 +185,20 @@ public sealed class ModuleBoundaryTests
             .Check(_architecture);
 
     // Customer prices (ADR 0038) are asked for by Flights and Hotels only, where offers are priced; the hosts merely register
-    // the module. Orders keeps the price breakdown it is handed and never reprices.
+    // the module. Orders keeps the price breakdown it is handed and never reprices: of these contracts it uses promo codes
+    // only (ADR 0054; Only_orders_reserves_promo_codes).
     [Fact]
-    public void Only_flights_and_hotels_use_the_pricing_contracts()
+    public void Only_flights_and_hotels_price_offers() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Flights|Hotels|Pricing)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Pricing.Contracts.ICustomerPricing"))
+            .Because("an order keeps the price breakdown it was given")
+            .Check(_architecture);
+
+    [Fact]
+    public void Only_flights_hotels_and_orders_use_the_pricing_contracts()
     {
         var violations = _moduleAssemblies
-            .Where(module => module.GetName().Name is not ("Modules.Flights" or "Modules.Hotels" or "Modules.Pricing" or "Modules.Pricing.Contracts"))
+            .Where(module => module.GetName().Name is not ("Modules.Flights" or "Modules.Hotels" or "Modules.Orders" or "Modules.Pricing" or "Modules.Pricing.Contracts"))
             .Where(module => module.GetReferencedAssemblies().Any(reference => reference.Name == "Modules.Pricing.Contracts"))
             .Select(module => module.GetName().Name)
             .ToList();
@@ -329,6 +377,9 @@ public sealed class ModuleBoundaryTests
 
     private static GivenTypesConjunction ModuleInternalTypes() =>
         Types().That().ResideInAssembly(_moduleInternalAssemblies[0], _moduleInternalAssemblies[1..]);
+
+    private static bool IsPdfLibrary(string name) =>
+        name.StartsWith("PdfSharp", StringComparison.Ordinal) || name.StartsWith("MigraDoc", StringComparison.Ordinal);
 
     private static bool IsAllowedModuleReference(string name) =>
         IsFrameworkOrBuildingBlocks(name)

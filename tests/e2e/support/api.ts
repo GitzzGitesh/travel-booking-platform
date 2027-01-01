@@ -25,6 +25,9 @@ export const e2eOperationsAccount = '0e2e0000-0000-4000-8000-000000000001';
 /** The synthetic administrator account the E2E Api grants the Administrator role (playwright.config.ts). */
 export const e2eAdministratorAccount = '0e2e0000-0000-4000-8000-000000000002';
 
+/** The synthetic Finance account, the second person of a pricing decision (playwright.config.ts). */
+export const e2eFinanceAccount = '0e2e0000-0000-4000-8000-000000000003';
+
 /**
  * Signs this page's browser in to admin-web with the Api's Development-only stand-in (ADR 0023), from the page itself,
  * so the HttpOnly session cookie lands exactly as a real sign-in's would.
@@ -84,3 +87,9 @@ export function requireDatabase(): void {
   }
   test.skip(!configured, 'Set E2E_FLIGHTS_DB to run database-backed journeys (see CLAUDE.md).');
 }
+
+/**
+ * The time a whole booking journey may take: about 20 accessibility scans at three widths, a minute on its own and twice
+ * that beside the other workers. Each step keeps its own, much shorter, limit.
+ */
+export const journeyTimeout = 180_000;

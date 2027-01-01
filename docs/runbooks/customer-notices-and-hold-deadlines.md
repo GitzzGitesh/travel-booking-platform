@@ -38,6 +38,19 @@ Open the order in admin-web to see the flights and ticket numbers.
 
 **Resolve:** send the customer their flights (flight numbers, airports, local departure and arrival times) and the booking reference by hand through support. The customer can also print the itinerary themselves from their booking page (**Print itinerary**). Fix the Worker's Flights configuration if that was the cause.
 
+## Alert: `TripDocumentUnavailable`
+
+**Customer impact:** a confirmation (or a resent one) was sent without its PDF, and says to download it from the booking page (F-138, ADR 0053). The booking, the tickets and the money are unaffected.
+
+**What to do:** the log has the order id and a reason.
+- `unavailable`: the travellers are anonymised or incomplete, or the itinerary or stay could not be read. Check for `ItineraryUnreadable` or `VoucherStayUnreadable` on the same order.
+- `too-large`: the PDF is over 5 MB. Not expected (they are about 20 KB): report it as a defect.
+- An exception type: the renderer failed. If it repeats for every order, the release is at fault (for example, a missing embedded font).
+
+The customer can download it, or press "Email it to me again" (3 times per order in 24 hours), once the cause is fixed.
+
+**Startup:** outside Development, the Api and the Worker refuse to start until `Orders:TripDocuments:Issuer:LegalName`, `Address` and `Email` are configured (not secret; Q30).
+
 ## Warning: `NotificationProviderMissing`
 No email provider is configured in this environment, so notices are waiting as `Pending`. Nothing is lost: they are sent once a provider is configured (ADR 0024). Production must not run like this. Until the email provider's account and sending domain exist, which is an external dependency, only Development and Staging have the recording stand-in.
 

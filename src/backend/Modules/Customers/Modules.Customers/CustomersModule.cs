@@ -26,7 +26,8 @@ namespace TravelBooking.Modules.Customers;
 /// The Customers module (architecture overview: customer profiles, saved travellers, consents). Today it owns customer
 /// authentication (ADR 0008): it validates customer bearer tokens (Entra External ID) and maps the account (the token's
 /// issuer and user object id, <c>oid</c>) to our internal customer id, added in its own identity
-/// (<see cref="CustomerIdentity"/>). No profile or traveller data is stored until retention (Q9) is decided.
+/// (<see cref="CustomerIdentity"/>). It keeps the travellers each order needs (Q9, ADR 0020) and the customer's own
+/// account: profile, marketing consent and saved travellers (ADR 0051).
 /// </summary>
 public static class CustomersModule
 {
@@ -57,6 +58,7 @@ public static class CustomersModule
         services.AddScoped<SaveTravelDocumentHandler>();
         services.AddScoped<IOrderTravellers, OrderTravellersReadinessQuery>();
         services.AddScoped<IOrderContacts, OrderContactsQuery>();
+        services.AddScoped<IOrderTravellerNames, OrderTravellerNamesQuery>(); // ADR 0053
         services.AddScoped<ITravellerOrderLookup, SqlTravellerOrderLookup>(); // BO-1: staff search by surname (ids only)
         services.AddScoped<TravelDocumentReader>();
         services.AddScoped<LegalHoldHandler>();
@@ -69,6 +71,16 @@ public static class CustomersModule
             .Bind(configuration.GetSection(PersonalDataRetentionOptions.SectionName))
             .Validate(o => o.PersonalDataMonthsAfterTravel > 0 && o.DocumentDaysAfterTravel > 0 && o.LegalHoldReleaseGraceDays >= 0, "Customers:Retention periods must be positive (the legal-hold release grace may be 0).")
             .ValidateOnStart();
+        // The customer's own account (ADR 0051): profile, marketing consent, saved travellers.
+        services.AddScoped<ICustomerAccountStore, SqlCustomerAccountStore>();
+        services.AddScoped<CustomerProfileQuery>();
+        services.AddScoped<SaveProfileHandler>();
+        services.AddScoped<EraseProfileHandler>();
+        services.AddScoped<MarketingConsentQuery>();
+        services.AddScoped<SetMarketingConsentHandler>();
+        services.AddScoped<SavedTravellersQuery>();
+        services.AddScoped<SaveSavedTravellerHandler>();
+        services.AddScoped<DeleteSavedTravellerHandler>();
         services.AddValidation(); // the request types in this module's Endpoints namespace (ADR 0003)
         return services;
     }
@@ -237,10 +249,65 @@ public static class CustomersModule
             .WithName("GetCurrentCustomer")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .RequireAuthorization(CustomerIdentity.Policy);
+
+        MapAccountEndpoints(endpoints);
         return endpoints;
     }
 
-    // The customer-web session (ADR 0028). Sign-in is anonymous by nature; everything else needs a signed-in customer.
+    // The customer's own account (ADR 0051), always "me": no customer id in the route. Writes are limited per customer
+    // (Q10) and, with the session, need the CSRF header (ADR 0028).
+    private static void MapAccountEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        var me = endpoints.MapGroup("/customers/me").WithTags("Account")
+            .RequireAuthorization(CustomerIdentity.Policy)
+            .RequireCustomerWriteLimit();
+
+        me.MapGet("/profile", CustomerAccountEndpoints.GetProfile)
+            .WithName("GetCustomerProfile")
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+        me.MapPut("/profile", CustomerAccountEndpoints.SaveProfile)
+            .WithName("SaveCustomerProfile")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        me.MapDelete("/profile", CustomerAccountEndpoints.EraseProfile)
+            .WithName("EraseCustomerProfile")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        me.MapGet("/marketing-consent", CustomerAccountEndpoints.GetMarketingConsent)
+            .WithName("GetMarketingConsent")
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+        me.MapPut("/marketing-consent", CustomerAccountEndpoints.SetMarketingConsent)
+            .WithName("SetMarketingConsent")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        me.MapGet("/travellers", CustomerAccountEndpoints.ListTravellers)
+            .WithName("ListSavedTravellers")
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+        me.MapPut("/travellers/{travellerId:guid}", CustomerAccountEndpoints.SaveTraveller)
+            .WithName("SaveSavedTraveller")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+        me.MapDelete("/travellers/{travellerId:guid}", CustomerAccountEndpoints.DeleteTraveller)
+            .WithName("DeleteSavedTraveller")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+    }
+
+    // The customer-web session (ADR 0028, ADR 0052). Sign-in, its options and end-session are anonymous by nature;
+    // everything else needs a signed-in customer.
     private static void MapSessionEndpoints(IEndpointRouteBuilder endpoints)
     {
         var session = endpoints.MapGroup("/session").WithTags("Customer session");
@@ -254,7 +321,19 @@ public static class CustomersModule
             .WithName("SignInCustomer")
             .AllowAnonymous()
             .Produces(StatusCodes.Status302Found)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
+        // The sign-in page's options (ADR 0052): anonymous like sign-in, and rate limited with the /api/v1 group.
+        session.MapGet("/sign-in-options", CustomerSessionEndpoints.SignInOptions)
+            .WithName("GetCustomerSignInOptions")
+            .AllowAnonymous();
+
+        // Federated sign-out (ADR 0052): a top-level navigation, so anonymous; it ends the local session first.
+        session.MapGet("/end-session", CustomerSessionEndpoints.EndSession)
+            .WithName("EndCustomerSession")
+            .AllowAnonymous()
+            .Produces(StatusCodes.Status302Found);
 
         session.MapPost("/sign-out", (Delegate)CustomerSessionEndpoints.SignOut)
             .WithName("SignOutCustomer")

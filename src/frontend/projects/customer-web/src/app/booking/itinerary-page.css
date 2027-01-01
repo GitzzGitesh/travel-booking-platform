@@ -63,6 +63,12 @@ h1 {
   letter-spacing: 0.02em;
 }
 
+/* Long references and ticket numbers wrap rather than widen a narrow screen (CUS-28). */
+.tickets,
+.reference {
+  overflow-wrap: anywhere;
+}
+
 .reference {
   font-size: var(--text-2xl);
   font-weight: 700;

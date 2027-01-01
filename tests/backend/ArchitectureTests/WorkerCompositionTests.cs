@@ -48,6 +48,26 @@ public sealed class WorkerCompositionTests
         scope.ServiceProvider.GetService<TravelBooking.Modules.Flights.Contracts.IFlightItineraries>().ShouldNotBeNull();
     }
 
+    // ADR 0053: the Worker attaches the travel documents to the confirmation email.
+    [Fact]
+    public void The_worker_composes_trip_documents_for_notifications()
+    {
+        using var host = Worker(Environments.Development);
+        using var scope = host.Services.CreateScope();
+
+        scope.ServiceProvider.GetService<TravelBooking.Modules.Orders.Contracts.ITripDocuments>().ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Startup_fails_outside_development_without_the_document_issuer()
+    {
+        using var host = Worker(Environments.Production);
+
+        var exception = Should.Throw<Exception>(() => host.Services.GetRequiredService<IStartupValidator>().Validate());
+
+        exception.ToString().ShouldContain("Orders:TripDocuments:Issuer needs LegalName, Address and Email outside Development.");
+    }
+
     // ADR 0032: in Production the Worker composes neither the mock payment provider nor its state, and never falls back to
     // it: with no production-ready provider configured, it has no payment provider at all, and refuses to start (F-69).
     [Fact]

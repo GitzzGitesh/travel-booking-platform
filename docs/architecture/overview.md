@@ -49,7 +49,7 @@ flowchart LR
 | **Flights** | Flight search, offers, flight booking lifecycle, `IFlightProvider` port |
 | **Hotels** | Hotel search, rates, hotel booking lifecycle, `IHotelProvider` port |
 | **Payments** | Payment intents, authorizations, captures, voids, refunds, disputes, webhooks inbox, `IPaymentProvider` port |
-| **Pricing** | Markup and service-fee rules with maker-checker (built, ADR 0038; schema `pricing`). Flights and Hotels query it (`ICustomerPricing`) at search, selection and revalidation, and it fails closed. Promotions later (Q17) |
+| **Pricing** | Markup and service-fee rules with maker-checker (built, ADR 0038; schema `pricing`). Flights and Hotels query it (`ICustomerPricing`) at search, selection and revalidation, and it fails closed. Promo codes with maker-checker, limits and one use per order (ADR 0054): Orders reserves them (`IPromoCodes`) |
 | **Customers** | Customer profiles, saved travellers (PII), consents |
 | **Access** | Staff users, roles, permissions (identity lives in the IdP) |
 | **Notifications** | Emails and templates, document delivery (tickets/vouchers) |

@@ -3,6 +3,7 @@ import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@
 import { DOCUMENT } from '@angular/common';
 import { provideClientHydration } from '@angular/platform-browser';
 import {
+  TitleStrategy,
   type ActivatedRouteSnapshot,
   type ViewTransitionInfo,
   provideRouter,
@@ -11,6 +12,7 @@ import {
 } from '@angular/router';
 import { routes } from './app.routes';
 import { customerApiInterceptor } from './customer-session';
+import { SeoTitleStrategy } from './seo/seo-title-strategy';
 import { SharedPhoto } from './ui/shared-photo';
 
 /** The two search pages, between which the product switch's pill slides (styles.css, product-pill). */
@@ -81,6 +83,7 @@ export const appConfig: ApplicationConfig = {
         onViewTransitionCreated: onlyProductSwitch,
       }),
     ),
+    { provide: TitleStrategy, useExisting: SeoTitleStrategy },
     provideClientHydration(),
     // The generated client calls the API on the same origin (/api/...): the dev server proxies it
     // (proxy.conf.json); deployed environments route /api to the Api host (hosting story).

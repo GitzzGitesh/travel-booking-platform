@@ -22,7 +22,7 @@ import {
   RouterOutlet,
 } from '@angular/router';
 import { filter, first, map } from 'rxjs';
-import { CustomerSession } from './customer-session';
+import { CustomerSession, safeReturnUrl, signInPage } from './customer-session';
 import { SiteFooter } from './site-footer/site-footer';
 import { closeOnBackdropClick, openSheet } from './ui/dialog';
 import { IntroFlight } from './ui/intro-flight';
@@ -41,6 +41,7 @@ const introLatest = 2500;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:click)': 'documentClick($event)' },
   imports: [IntroFlight, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
   selector: 'app-root',
   styleUrl: './app.css',
@@ -62,19 +63,51 @@ export class App {
   private readonly router = inject(Router);
   protected readonly closeOnBackdropClick = closeOnBackdropClick;
 
+  /** The signed-in "Account" disclosure (ADR 0052): My trips, Account and Sign out. */
+  protected readonly accountOpen = signal(false);
+  private readonly accountButton = viewChild<ElementRef<HTMLButtonElement>>('accountButton');
+  private readonly accountMenu = viewChild<ElementRef<HTMLElement>>('accountMenu');
+
   private readonly menu = viewChild.required<ElementRef<HTMLDialogElement>>('menu');
   private readonly menuButton = viewChild.required<ElementRef<HTMLButtonElement>>('menuButton');
   private readonly brand = viewChild.required<ElementRef<HTMLAnchorElement>>('brand');
 
-  private readonly path = toSignal(
+  private readonly url = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects.split(/[?#]/)[0]),
+      map((event) => event.urlAfterRedirects),
     ),
     // The real address from the start: before the first navigation ends the router still says '/', which would turn
     // the header see-through on any page while the app hydrates.
-    { initialValue: inject(Location).path().split(/[?#]/)[0] || '/' },
+    { initialValue: inject(Location).path() || '/' },
   );
+
+  private readonly path = computed(() => this.url().split(/[?#]/)[0] || '/');
+
+  /** "Sign in" opens the sign-in page, which returns here afterwards (never to itself: no loop). */
+  protected readonly signInPage = signInPage;
+  protected readonly signInParams = computed(() => {
+    const returnUrl = safeReturnUrl(this.url());
+    return returnUrl === '/' ? {} : { returnUrl };
+  });
+
+  /**
+   * The site notice (ADR 0052): after a federated sign-out (`/?signed-out=1`), or when the session ended mid-page
+   * (F-130: the page stays, and signing in again returns to it).
+   */
+  private readonly noticeDismissed = signal(false);
+  protected readonly notice = computed<'expired' | 'signed-out' | null>(() => {
+    if (this.noticeDismissed()) {
+      return null;
+    }
+    const state = this.session.state();
+    if (state.kind === 'signed-out' && state.reason === 'expired') {
+      return 'expired';
+    }
+    return /[?&]signed-out=1(?:&|#|$)/.test(this.url()) && state.kind !== 'signed-in'
+      ? 'signed-out'
+      : null;
+  });
 
   /** The first visit's logo intro (ui/intro-flight.ts): browser-only, so never in the server-side render. */
   protected readonly introOn = signal(false);
@@ -157,12 +190,46 @@ export class App {
     }
   }
 
-  /** The server runs the sign-in (ADR 0028) and brings the customer back to this page. */
-  protected signIn(): void {
-    void this.session.signIn(this.router.url);
+  protected dismissNotice(): void {
+    this.noticeDismissed.set(true);
+  }
+
+  protected toggleAccount(): void {
+    if (this.accountOpen()) {
+      this.closeAccount(false);
+    } else {
+      this.accountOpen.set(true);
+    }
+  }
+
+  /** Closes the account menu; Escape returns focus to its button (a disclosure, not a modal). */
+  protected closeAccount(returnFocus: boolean): void {
+    if (!this.accountOpen()) {
+      return;
+    }
+    this.accountOpen.set(false);
+    if (returnFocus) {
+      this.accountButton()?.nativeElement.focus();
+    }
+  }
+
+  /** Focus left the account menu and its button (Tab past the last item): it closes. */
+  protected accountFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next && !this.accountMenu()?.nativeElement.contains(next)) {
+      this.closeAccount(false);
+    }
+  }
+
+  /** A click anywhere outside the account menu closes it. */
+  protected documentClick(event: MouseEvent): void {
+    if (this.accountOpen() && !this.accountMenu()?.nativeElement.contains(event.target as Node)) {
+      this.closeAccount(false);
+    }
   }
 
   protected async signOut(): Promise<void> {
+    this.accountOpen.set(false);
     this.signingOut.set(true);
     try {
       await this.session.signOut();

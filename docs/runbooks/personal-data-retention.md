@@ -4,7 +4,7 @@
 **Severity:** P2 for a stopped purge (retention promises at risk) or unavailable documents (customers cannot complete checkout); P3 for `PaymentAttemptLimitRepeated`.  **Owner:** platform operations, with privacy/legal for legal holds and fraud operations for the review list
 **Customer impact:** a stopped purge has none that is visible. Unavailable documents block checkout for bookings whose supplier requires documents. A customer at the attempt limit sees a generic "payment could not be completed" message, and their order stays AwaitingPayment until it expires.
 
-Background: ADR 0020, Q9 and Q10 in `docs/requirements/open-questions.md`, `docs/architecture/security.md`.
+Background: ADR 0020, ADR 0051 (account data), Q9, Q10 and Q26 in `docs/requirements/open-questions.md`, `docs/architecture/security.md`.
 
 ## Configuration: the document key
 - `Customers:DocumentEncryption:ActiveKeyId`: the id of the key used for new documents, e.g. `kek-2026-09`.
@@ -48,9 +48,15 @@ The review list for repeated payment-limit refusals (Q10) is `GET /api/admin/v1/
 ### `PaymentAttemptLimitRepeated`
 A customer reached the payment-attempt limit repeatedly: possible card testing. Look at their attempts (`payments.PaymentAttempts` by `CustomerId`) and at Stripe Radar for the same payments. There is no automatic block in the MVP (Q10). Decide with fraud operations, and record the outcome in the ticket.
 
+### Account data: profile, saved travellers, marketing consent (ADR 0051)
+- **Independent of order copies.** `customers.Profiles` and `customers.SavedTravellers` belong to the customer, not to an order. A traveller given for an order is copied into that order's `TravellerSets`/`Travellers` and follows the order's retention above; deleting a saved traveller (or the profile) never changes a booking, and the purge never touches account data.
+- **Retention (default until Q26):** kept until the customer deletes it on `/account` (hard deletes, each audited in `customers.AuditEntries` as `customer.profile.erased` or `customer.saved-traveller.deleted`, with field names only). There is no automatic purge of account data yet.
+- **Erasure or closure request through Help:** ask the customer to sign in and delete their details and each saved traveller on `/account` (**Remove my details**, **Delete** on each traveller). Each delete is audited in the same transaction. Do **not** delete these rows by hand in the database: a manual delete leaves no audit entry and has no authorization or maker-checker. If the customer cannot sign in, record the request in the ticket and escalate to the privacy owner; the audited staff erasure tool is backlog item CMP-03 (data-subject requests). Keep `customers.MarketingConsents` (evidence of consent and withdrawal) unless counsel says otherwise (Q26, Q27). Order copies follow the order's retention, and a legal hold still applies to them.
+- **Marketing:** the latest `customers.MarketingConsents` row per customer and channel is the current state. Nothing sends marketing email yet; a future sender must also require a contact email.
+
 ## Do NOT
 - Do not decrypt or export documents for investigation. Every read is audited, and none is needed to diagnose.
-- Do not update or delete `RetentionEvents`, `DocumentAccessLog` or `AttemptLimitTrips` rows. They are append-only evidence.
+- Do not update or delete `RetentionEvents`, `DocumentAccessLog`, `AttemptLimitTrips`, `MarketingConsents` or `AuditEntries` rows. They are append-only evidence.
 - Do not change retention dates or `LegalHold` in the database by hand.
 - Do not raise the attempt limits for one customer. The limits are global configuration.
 

@@ -5,8 +5,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
+using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Pricing.Application;
 using TravelBooking.Modules.Pricing.Contracts;
 using TravelBooking.Modules.Pricing.Endpoints;
@@ -49,7 +51,19 @@ public static class PricingModule
         services.AddScoped<IPricingStore, SqlPricingStore>();
         services.AddScoped<ICustomerPricing, CustomerPricing>();
         services.AddScoped<PricingChangeHandler>();
+        services.AddScoped<IPromoCodeStore, SqlPromoCodeStore>(); // ADR 0054
+        services.AddScoped<IPromoCodes, PromoCodeReservations>();
+        services.AddScoped<PromoCodeHandler>();
         services.AddValidation(); // the request types in this module's Endpoints namespace (ADR 0003)
+        return services;
+    }
+
+    /// <summary>What Orders' events do to held promo code uses (ADR 0054): the Worker only, where the outboxes are dispatched.</summary>
+    public static IServiceCollection AddPricingBackgroundJobs(this IServiceCollection services)
+    {
+        services.AddIntegrationEventHandler<OrderBookingSettled, PromoRedemptionSettlement>();
+        services.AddIntegrationEventHandler<OrderAbandoned, PromoRedemptionSettlement>();
+        services.AddIntegrationEventHandler<OrderPromoCodeRemoved, PromoRedemptionSettlement>();
         return services;
     }
 
@@ -98,6 +112,34 @@ public static class PricingModule
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        // ADR 0054: promo codes, with the same permissions and maker-checker as the rules.
+        group.MapGet("/promo-codes", AdminPromoCodeEndpoints.List)
+            .WithName("ListPromoCodes")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.PricingRead))
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+        group.MapGet("/promo-codes/{promoCodeId:guid}", AdminPromoCodeEndpoints.Get)
+            .WithName("GetPromoCode")
+            .RequireAuthorization(StaffIdentity.PolicyFor(StaffPermissions.PricingRead))
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        PromoCodeWrite(group.MapPost("/promo-codes", AdminPromoCodeEndpoints.Propose).WithName("ProposePromoCode"), StaffPermissions.PricingPropose);
+        PromoCodeWrite(group.MapPost("/promo-codes/{promoCodeId:guid}/decisions", AdminPromoCodeEndpoints.Decide).WithName("DecidePromoCode"), StaffPermissions.PricingApprove)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        PromoCodeWrite(group.MapPost("/promo-codes/{promoCodeId:guid}/withdrawal", AdminPromoCodeEndpoints.Withdraw).WithName("WithdrawPromoCode"), StaffPermissions.PricingPropose)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+        PromoCodeWrite(group.MapPost("/promo-codes/{promoCodeId:guid}/retirement", AdminPromoCodeEndpoints.Retire).WithName("RetirePromoCode"), StaffPermissions.PricingPropose)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         return endpoints;
+
+        static RouteHandlerBuilder PromoCodeWrite(RouteHandlerBuilder endpoint, string permission) => endpoint
+            .RequireAuthorization(StaffIdentity.PolicyFor(permission))
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
     }
 }

@@ -385,7 +385,7 @@ internal sealed record AdminOrderItem(
         item.TicketingDeadline,
         item.SupplierRefusedCancellation,
         item.SupplierCancellationKind,
-        AdminItemPriceResponse.From(item.Price),
+        AdminItemPriceResponse.From(item.Price, item.PromoCode),
         item.BookedAfterReleaseAt);
 }
 
@@ -394,10 +394,12 @@ internal sealed record AdminOrderItem(
 /// supplier's price, our markup and service fee, the customer's total, and the pricing rule that set the charges.
 /// </summary>
 internal sealed record AdminItemPriceResponse(
-    OrderAmountResponse SupplierPrice, OrderAmountResponse Markup, OrderAmountResponse ServiceFee, OrderAmountResponse Total, Guid? PricingRuleId, int? PricingRuleVersion)
+    OrderAmountResponse SupplierPrice, OrderAmountResponse Markup, OrderAmountResponse ServiceFee, OrderAmountResponse Total, Guid? PricingRuleId, int? PricingRuleVersion,
+    OrderAmountResponse? Discount = null, string? PromoCode = null)
 {
-    public static AdminItemPriceResponse From(ItemPrice price) => new(
-        Amount(price.Supplier), Amount(price.Markup), Amount(price.ServiceFee), Amount(price.Total), price.RuleId, price.RuleVersion);
+    public static AdminItemPriceResponse From(ItemPrice price, string? promoCode) => new(
+        Amount(price.Supplier), Amount(price.Markup), Amount(price.ServiceFee), Amount(price.Total), price.RuleId, price.RuleVersion,
+        price.Discount.Amount > 0 ? Amount(price.Discount) : null, promoCode);
 
     // At the stored scale (decimal(19,4)): the same text when first answered as when read back later (a replay), even for a
     // charge that was computed as a plain 0.

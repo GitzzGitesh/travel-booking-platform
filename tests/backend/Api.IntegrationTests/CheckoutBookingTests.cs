@@ -61,6 +61,19 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         (segment.GetProperty("originTimeZone").GetString(), segment.GetProperty("destinationTimeZone").GetString())
             .ShouldBe(("Europe/London", "America/New_York")); // local times keep their airports' zones
         flight.GetProperty("adults").GetInt32().ShouldBe(1);
+
+        // CUS-04, F-135: the airline's name from Flights' reference data; the mock's synthetic ZZ is not in it, so only its code.
+        (segment.GetProperty("marketingCarrier").GetString(), segment.GetProperty("marketingCarrierName").ValueKind).ShouldBe(("ZZ", JsonValueKind.Null));
+        using (var named = api.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+            services.AddSingleton<TravelBooking.Modules.Flights.Application.IAirlineDirectory>(new OneAirline("ZZ", "Zulu Air")))))
+        {
+            using var namedClient = named.CreateClient();
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/orders/{order}");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var namedOrder = await namedClient.SendAsync(request, TestContext.Current.CancellationToken);
+            (await Read(namedOrder)).GetProperty("items")[0].GetProperty("flight").GetProperty("legs")[0].GetProperty("segments")[0]
+                .GetProperty("marketingCarrierName").GetString().ShouldBe("Zulu Air");
+        }
         body.GetProperty("order").GetProperty("status").GetString().ShouldBe("Confirmed");
 
         var payment = await PaymentOf(order);
@@ -1498,6 +1511,11 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
 
     private Task<HttpResponseMessage> Checkout(string token, Guid orderId, string? key, string paymentMethodToken = MockPaymentMethods.Approved) =>
         Send(HttpMethod.Post, $"/api/v1/orders/{orderId}/checkout", token, new { paymentMethodToken }, key);
+
+    private sealed class OneAirline(string code, string name) : TravelBooking.Modules.Flights.Application.IAirlineDirectory
+    {
+        public TravelBooking.Modules.Flights.Application.Airline? Find(string carrierCode) => carrierCode == code ? new(code, name) : null;
+    }
 
     private async Task<HttpResponseMessage> Send(HttpMethod method, string url, string token, object? body = null, string? key = null)
     {

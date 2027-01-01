@@ -65,6 +65,7 @@ public static class WorkerComposition
 
         builder.Services.AddOrdersBackgroundJobs();
         builder.Services.AddPaymentsBackgroundJobs();
+        builder.Services.AddPricingBackgroundJobs(); // ADR 0054: promo code uses are settled by Orders' events
         builder.Services.AddCustomersBackgroundJobs();
         builder.Services.AddNotificationsBackgroundJobs();
         builder.Services.AddBackgroundJobRunner();

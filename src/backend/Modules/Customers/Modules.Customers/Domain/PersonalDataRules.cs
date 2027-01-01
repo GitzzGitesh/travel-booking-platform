@@ -1,0 +1,40 @@
+using System.Globalization;
+using System.Net.Mail;
+
+namespace TravelBooking.Modules.Customers.Domain;
+
+/// <summary>
+/// The rules every piece of customer personal data follows (order travellers and contacts, the account profile, saved
+/// travellers): one place, so a value accepted on the account is accepted at booking too.
+/// </summary>
+internal static class PersonalDataRules
+{
+    public const int MaxNameLength = 60;
+    public const int MaxEmailLength = 254;
+    public const int MaxPhoneLength = 16;
+
+    /// <summary>
+    /// A legal name as airline systems take it: Latin letters, with spaces, hyphens and apostrophes, no leading or
+    /// trailing space.
+    /// </summary>
+    public static bool IsLatinName(string? name) =>
+        name is { Length: > 0 and <= MaxNameLength } && name.Trim() == name
+        && name.All(c => char.IsAsciiLetter(c) || c is ' ' or '-' or '\'') && name.Any(char.IsAsciiLetter);
+
+    /// <summary>
+    /// A display name (the account's greeting only, never sent to a supplier): any script, but no control or format
+    /// characters (which could disguise the text), no leading or trailing space, at most 60 characters.
+    /// </summary>
+    public static bool IsDisplayName(string? name) =>
+        name is { Length: > 0 and <= MaxNameLength } && name.Trim() == name
+        && name.All(c => !char.IsControl(c) && char.GetUnicodeCategory(c) is not UnicodeCategory.Format)
+        && name.Any(char.IsLetter);
+
+    public static bool IsValidEmail(string? email) =>
+        email is { Length: > 0 and <= MaxEmailLength } && !email.Any(char.IsWhiteSpace)
+        && MailAddress.TryCreate(email, out var parsed) && parsed.Address == email;
+
+    /// <summary>E.164: a plus sign and 7 to 15 digits.</summary>
+    public static bool IsValidPhone(string? phone) =>
+        phone is { Length: >= 8 and <= MaxPhoneLength } && phone[0] == '+' && phone[1] is >= '1' and <= '9' && phone[1..].All(char.IsAsciiDigit);
+}

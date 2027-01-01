@@ -10,12 +10,14 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface SignInCustomer$Params {
   returnUrl?: string;
+  mode?: string;
 }
 
 export function signInCustomer(http: HttpClient, rootUrl: string, params?: SignInCustomer$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, signInCustomer.PATH, 'get');
   if (params) {
     rb.query('returnUrl', params.returnUrl, {});
+    rb.query('mode', params.mode, {});
   }
 
   return http.request(

@@ -60,6 +60,10 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
         // Customer sign-in (ADR 0028), likewise.
         "/api/v1/session/sign-in",
         "/api/v1/session/development-sign-in",
+
+        // The sign-in page's options and federated sign-out (ADR 0052): no customer data; end-session only ends a session.
+        "/api/v1/session/sign-in-options",
+        "/api/v1/session/end-session",
     ];
 
     private static readonly string[] _anonymousAdminRoutes = ["/api/admin/v1/session/sign-in", "/api/admin/v1/session/development-sign-in"];
@@ -97,6 +101,32 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
             && e.Metadata.GetOrderedMetadata<IAuthorizeData>().All(a => a.Policy != null && a.Policy.StartsWith("staff:")));
         endpoints.Except(admin)
             .ShouldAllBe(e => !e.Metadata.GetOrderedMetadata<IAuthorizeData>().Any(a => a.Policy != null && a.Policy.StartsWith("staff:")));
+    }
+
+    // The customer's own account (ADR 0051): the customer policy only, never anonymous, never a staff policy. The HTTP
+    // matrix (401 anonymous or staff, 200 for the customer, 404 for another customer's traveller) is CustomerAccountTests.
+    [Theory]
+    [InlineData("GET", "/api/v1/customers/me/profile")]
+    [InlineData("PUT", "/api/v1/customers/me/profile")]
+    [InlineData("DELETE", "/api/v1/customers/me/profile")]
+    [InlineData("GET", "/api/v1/customers/me/marketing-consent")]
+    [InlineData("PUT", "/api/v1/customers/me/marketing-consent")]
+    [InlineData("GET", "/api/v1/customers/me/travellers")]
+    [InlineData("PUT", "/api/v1/customers/me/travellers/{travellerId:guid}")]
+    [InlineData("DELETE", "/api/v1/customers/me/travellers/{travellerId:guid}")]
+    [InlineData("GET", "/api/v1/orders/{orderId:guid}/trip-document")] // ADR 0053; the HTTP matrix is TripDocumentEndpointTests
+    [InlineData("POST", "/api/v1/orders/{orderId:guid}/trip-document-resends")]
+    public void Account_endpoints_require_the_customer_policy(string method, string route)
+    {
+        using var host = factory.WithWebHostBuilder(b => b.UseEnvironment("Development"));
+
+        var endpoint = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Single(e => e.RoutePattern.RawText == route
+                && e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()!.HttpMethods.Contains(method));
+
+        endpoint.Metadata.GetMetadata<IAllowAnonymous>().ShouldBeNull();
+        endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy)
+            .ShouldBe([TravelBooking.BuildingBlocks.Http.CustomerIdentity.Policy]);
     }
 
     // The Development stand-ins can never act outside Development (ADR 0023, ADR 0028): a well-formed session protected with

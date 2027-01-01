@@ -8,6 +8,14 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
     <!-- Migrations tooling only (dotnet ef); never flows to consumers. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <!-- Travel documents (ADR 0053): used by Infrastructure/Documents only. -->
+    <PackageReference Include="PDFsharp-MigraDoc" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Figtree (SIL OFL 1.1), embedded in the PDFs; its licence is embedded with it. -->
+    <EmbeddedResource Include="Infrastructure\Documents\Fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Infrastructure\Documents\Fonts\OFL.txt" LogicalName="Figtree-OFL.txt" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +31,7 @@
     <ProjectReference Include="..\..\Access\Modules.Access.Contracts\Modules.Access.Contracts.csproj" />
     <ProjectReference Include="..\..\Customers\Modules.Customers.Contracts\Modules.Customers.Contracts.csproj" />
     <ProjectReference Include="..\..\Payments\Modules.Payments.Contracts\Modules.Payments.Contracts.csproj" />
+    <ProjectReference Include="..\..\Pricing\Modules.Pricing.Contracts\Modules.Pricing.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

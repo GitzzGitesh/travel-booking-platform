@@ -1,6 +1,6 @@
 # 0028. customer-web customer sessions: a backend-for-frontend in the Api host
 
-- **Status:** Accepted (2026-10-03) under the delegated decision authority of 2026-10-02
+- **Status:** Accepted (2026-10-03) under the delegated decision authority of 2026-10-02. §5 (session endpoints), §6 (the failure return path) and the consequence "sign-out removes the browser's cookie only" are superseded by [0052](0052-customer-sign-in-page-sign-up-and-federated-sign-out.md) (2026-12-31); the rest is unchanged.
 - **Date:** 2026-10-03
 - **Deciders:** Engineering lead (delegated)
 - **Related:** [0008](0008-identity-and-permissions.md) (decides its "frontend token handling" for `customer-web`), [0009](0009-frontend-applications-and-rendering.md), [0023](0023-admin-web-staff-session-bff.md) (the same pattern for staff), `docs/architecture/security.md`

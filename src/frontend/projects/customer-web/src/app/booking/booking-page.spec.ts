@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { CustomerSession } from '../customer-session';
-import { BookingPage, ageForType } from './booking-page';
+import { BookingPage, ageForType, nationalNumber } from './booking-page';
 import { STRIPE_JS, minorUnits, type StripeJs } from './stripe';
 
 const orderId = '3f0c6b9e-1d2a-4c55-9f86-000000000001';
@@ -59,6 +59,19 @@ describe('BookingPage', () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
+  /** The account's profile and saved travellers, read for the travellers step (CUS-21, CUS-22): none here. */
+  function noAccount() {
+    http.expectOne('/api/v1/customers/me/profile').flush({
+      displayName: null,
+      contactEmail: null,
+      contactPhone: null,
+      updatedAt: null,
+    });
+    http
+      .expectOne('/api/v1/customers/me/travellers')
+      .flush({ consentWording: { version: 'v', text: 't' }, maxTravellers: 9, travellers: [] });
+  }
+
   async function atPayment(entryBody: object = entry, stripe?: StripeJs) {
     TestBed.configureTestingModule({
       providers: [
@@ -79,6 +92,8 @@ describe('BookingPage', () => {
     http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
     await settle();
     http.expectOne(`/api/v1/orders/${orderId}`).flush(order('AwaitingPayment'));
+    await settle();
+    noAccount();
     await settle();
     fixture.detectChanges();
     const page = fixture.componentInstance as unknown as {
@@ -274,6 +289,145 @@ describe('BookingPage', () => {
     await again;
   });
 
+  /** The order with a promo code: the server's discount and total (ADR 0054). */
+  const discounted = (discount: string, total: string) => {
+    const base = order('AwaitingPayment');
+    return {
+      ...base,
+      promoCode: 'SUMMER10',
+      items: [
+        {
+          ...base.items[0],
+          agreedPrice: { amount: total, currency: 'XTS' },
+          priceBreakdown: {
+            ...base.items[0].priceBreakdown,
+            discount: { amount: discount, currency: 'XTS' },
+            total: { amount: total, currency: 'XTS' },
+          },
+        },
+      ],
+    };
+  };
+
+  async function withPromo() {
+    const at = await atPayment();
+    const element = at.fixture.nativeElement as HTMLElement;
+    const text = () => element.textContent?.replace(/\s+/g, ' ') ?? '';
+    const field = element.querySelector('app-promo-code input') as HTMLInputElement;
+    field.value = 'SUMMER10';
+    field.dispatchEvent(new Event('input'));
+    (element.querySelector('app-promo-code button') as HTMLButtonElement).click();
+    await settle();
+    at.fixture.detectChanges();
+    await at.page.pay(); // held back while the total is being worked out
+    http.expectNone(checkoutUrl);
+    http.expectOne(`/api/v1/orders/${orderId}/promo-code`).flush(discounted('12.20', '109.80'));
+    await settle();
+    at.fixture.detectChanges();
+    return { ...at, text };
+  }
+
+  it('applies a promo code and shows the server’s discount and total, on the Pay button too', async () => {
+    const { text } = await withPromo();
+
+    expect(text()).toMatch(/Discount \(SUMMER10\)\s*−XTS\s*12\.20/);
+    expect(text()).toMatch(/Total\s*XTS\s*109\.80/);
+    expect(text()).toMatch(/Pay XTS\s*109\.80/);
+    expect(text()).toMatch(/Promo code applied\. Your total is now XTS\s*109\.80/);
+  });
+
+  it('F-149: shows the new total when the discount changed at payment, and pays it with a new key', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const paying = page.pay();
+    await settle();
+    const first = http.expectOne(checkoutUrl);
+    first.flush({ type: 'promo-discount-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(discounted('13.00', '117.00'));
+    await paying;
+    fixture.detectChanges();
+    expect(text()).toMatch(/Your total is now XTS\s*117\.00\. Your card has not been charged\./);
+    expect(text()).toMatch(/Pay XTS\s*117\.00/);
+
+    const again = page.pay();
+    await settle();
+    const second = http.expectOne(checkoutUrl);
+    expect(second.request.headers.get('Idempotency-Key')).not.toBe(
+      first.request.headers.get('Idempotency-Key'),
+    );
+    second.flush(answer('Booked', 'Confirmed'));
+    await again;
+  });
+
+  it('F-149: says when the code no longer applies, with the full total', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const paying = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ type: 'promo-discount-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(order('AwaitingPayment'));
+    await paying;
+    fixture.detectChanges();
+    expect(text()).toContain('Promo code SUMMER10 no longer applies to this booking.');
+    expect(text()).toMatch(/Pay XTS\s*122\.00/);
+  });
+
+  it('F-149: with a code, never shows an accepted new price as the total to pay', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const paying = page.pay();
+    await settle();
+    http.expectOne(checkoutUrl).flush({ type: 'price-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne('/api/v1/flights/selected-offers/s1/revalidations').flush({
+      selectedOfferId: 's1',
+      totalPrice: { amount: '130.00', currency: 'XTS' },
+      serviceFee: { amount: '5.00', currency: 'XTS' },
+    });
+    await paying;
+    fixture.detectChanges();
+    expect(text()).toMatch(/XTS\s*130\.00 before your promo code/);
+    expect(text()).not.toContain('Pay XTS');
+    expect(text()).toContain('If your total changes, we show it before anything is charged.');
+
+    const next = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ type: 'promo-discount-changed' }, { status: 422, statusText: 'x' });
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}`).flush(discounted('13.00', '117.00'));
+    await next;
+    fixture.detectChanges();
+    expect(text()).toMatch(/Pay XTS\s*117\.00/);
+  });
+
+  it('locks the promo code while a payment is unresolved, and unlocks it after a decline', async () => {
+    const { page, fixture, text } = await withPromo();
+
+    const challenged = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ ...answer('ActionRequired'), order: discounted('12.20', '109.80') });
+    await challenged;
+    fixture.detectChanges();
+    expect(text()).toContain('Payment has started, so the promo code cannot be changed.');
+
+    const declined = page.pay();
+    await settle();
+    http
+      .expectOne(checkoutUrl)
+      .flush({ ...answer('Declined'), order: discounted('12.20', '109.80') });
+    await declined;
+    fixture.detectChanges();
+    expect(text()).toContain('Promo code SUMMER10 applied');
+  });
+
   it('shows the server price breakdown at payment, with the service fee line', async () => {
     const { fixture } = await atPayment();
     const breakdown = (fixture.nativeElement as HTMLElement).querySelector('app-price-breakdown');
@@ -359,6 +513,7 @@ describe('BookingPage', () => {
     await settle();
     http.expectOne(`/api/v1/orders/${orderId}`).flush(order('AwaitingPayment'));
     await settle();
+    noAccount();
     http.expectOne('/api/v1/payments/entry').flush(entry);
     await settle();
 
@@ -750,6 +905,8 @@ describe('BookingPage', () => {
       ],
     });
     await settle();
+    noAccount();
+    await settle();
     fixture.detectChanges();
     const page = fixture.componentInstance as unknown as {
       travellers: { at(i: number): { patchValue(v: object): void } };
@@ -838,6 +995,8 @@ describe('BookingPage', () => {
       ],
     });
     await settle();
+    noAccount();
+    await settle();
     fixture.detectChanges();
     const child = (
       fixture.componentInstance as unknown as {
@@ -895,6 +1054,9 @@ describe('BookingPage', () => {
     http
       .expectOne('/api/v1/session/sign-out')
       .flush(null, { status: 204, statusText: 'No Content' });
+    // ADR 0052: then whether to continue at the tenant (not without one: the page stays).
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/v1/session/sign-in-options').flush({ available: false });
     await signedOut;
     await settle();
     fixture.detectChanges();
@@ -927,6 +1089,7 @@ describe('BookingPage', () => {
     const confirmed = order('Confirmed');
     const segment = (no: string, from: string, to: string, dep: string, arr: string) => ({
       marketingCarrier: 'ZZ',
+      marketingCarrierName: no === 'ZZ202' ? 'Zulu Air' : null, // ZZ203: an airline outside our data (F-135)
       flightNumber: no,
       origin: from,
       destination: to,
@@ -978,9 +1141,14 @@ describe('BookingPage', () => {
       .querySelector('.summary')!
       .textContent!.replace(/\s+/g, ' ');
     expect(summary).toContain('Flights (each airport’s local time)');
-    expect(summary).toMatch(/LHR → JFK · ZZ202 · .*, 07:05 – 09:20/);
+    expect(summary).toMatch(/LHR → JFK · Zulu Air ZZ202 · .*, 07:05 – 09:20/);
     expect(summary).toMatch(/JFK → LHR · ZZ203 · .*, 18:00 – 06:10/);
     expect(summary).toMatch(/Travellers\s*Ada Testperson, George Testperson/);
+    // CUS-15: what happens next, for a confirmed flight.
+    const next = (fixture.nativeElement as HTMLElement).querySelector('.next-steps')!;
+    expect(next.querySelector('h2')!.textContent).toBe('What happens next');
+    expect(next.textContent).toContain('Check in with the airline');
+    expect(next.querySelector('a')!.getAttribute('href')).toBe('/help');
   });
 
   // CUS-16, CUS-18, CUS-19: a confirmed booking's tickets, refunds and the indicative cancellation quote.
@@ -1181,4 +1349,350 @@ describe('BookingPage', () => {
     await settle();
     http.expectNone(`/api/v1/orders/${orderId}/checkout`);
   });
+});
+
+// CUS-09, CUS-21, CUS-22: the travellers step's phone and country fields, the names hint, the profile prefill and the
+// saved-traveller picker (F-136).
+describe('BookingPage travellers step', () => {
+  let http: HttpTestingController;
+  const profileUrl = '/api/v1/customers/me/profile';
+  const savedUrl = '/api/v1/customers/me/travellers';
+  const saved = (travellers: object[]) => ({
+    consentWording: { version: 'saved-travellers-draft1', text: 'Consent' },
+    maxTravellers: 9,
+    travellers,
+  });
+  const ada = {
+    travellerId: 't-ada',
+    givenNames: 'Ada',
+    surname: 'Testperson',
+    dateOfBirth: '1990-05-17',
+    gender: 'Female',
+    consentWordingVersion: 'saved-travellers-draft1',
+    consentedAt: '2026-09-01T10:00:00+00:00',
+  };
+  const bob = {
+    ...ada,
+    travellerId: 't-bob',
+    givenNames: 'Bob',
+    dateOfBirth: '1985-01-02',
+    gender: 'Male',
+  };
+  const allegra = {
+    ...ada,
+    travellerId: 't-allegra',
+    givenNames: 'Allegra',
+    dateOfBirth: '2018-03-03',
+  };
+
+  type Page = {
+    travellers: {
+      at(i: number): {
+        getRawValue(): Record<string, string | null>;
+        patchValue(v: object): void;
+      };
+    };
+    contact: {
+      controls: {
+        email: FormControl<string>;
+        phone: FormControl<string | null>;
+      };
+      setValue(v: object): void;
+    };
+    saveTravellers(): Promise<void>;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    document.cookie = 'tb-customer-hint=1; Path=/';
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+    document.cookie = 'tb-customer-hint=; Path=/; Max-Age=0';
+    sessionStorage.clear();
+  });
+
+  async function settle() {
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  type Answer = object | number;
+
+  function answer(url: string, body: Answer) {
+    const request = http.expectOne(url);
+    if (typeof body === 'number') {
+      request.flush(null, { status: body, statusText: 'Error' });
+    } else {
+      request.flush(body);
+    }
+  }
+
+  /** The travellers step of a payable order, with what the account reads answer (a status code for a failure). */
+  async function travellersStep(
+    options: {
+      profile?: Answer;
+      travellers?: Answer;
+      adults?: number;
+      children?: number;
+      documents?: boolean;
+      beforeAccount?: (page: Page) => void;
+    } = {},
+  ) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ orderId }) } },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(BookingPage);
+    fixture.detectChanges();
+    await settle();
+    http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
+    await settle();
+    const awaiting = order('AwaitingPayment');
+    http.expectOne(`/api/v1/orders/${orderId}`).flush({
+      ...awaiting,
+      items: [
+        {
+          ...awaiting.items[0],
+          product: 'Flight',
+          travellers: {
+            adults: options.adults ?? 1,
+            children: options.children ?? 0,
+            infants: 0,
+            documentsRequired: options.documents ?? false,
+            ageOn: '2026-10-26',
+          },
+        },
+      ],
+    });
+    await settle();
+    const page = fixture.componentInstance as unknown as Page;
+    options.beforeAccount?.(page);
+    answer(profileUrl, options.profile ?? 500);
+    answer(savedUrl, options.travellers ?? saved([]));
+    await settle();
+    fixture.detectChanges();
+    return { fixture, page, element: fixture.nativeElement as HTMLElement };
+  }
+
+  function select(element: HTMLElement, selector: string): HTMLSelectElement {
+    return element.querySelector<HTMLSelectElement>(selector)!;
+  }
+
+  it('preselects +216 and sends the phone as E.164 from the national number', async () => {
+    const { fixture, page, element } = await travellersStep();
+
+    const code = select(element, '.phone select');
+    expect(code.value).toBe('TN');
+    const number = element.querySelector<HTMLInputElement>('#contact-phone')!;
+    number.value = '20 123 456';
+    number.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(page.contact.controls.phone.value).toBe('+21620123456');
+    expect(page.contact.controls.phone.valid).toBe(true);
+  });
+
+  it('splits a stored E.164 number into its country and national number', async () => {
+    const { fixture, page, element } = await travellersStep();
+
+    page.contact.controls.phone.setValue('+447700900123');
+    fixture.detectChanges();
+
+    expect(select(element, '.phone select').value).toBe('GB');
+    expect(element.querySelector<HTMLInputElement>('#contact-phone')!.value).toBe('7700900123');
+  });
+
+  it('does not save with an invalid phone number', async () => {
+    const { fixture, page, element } = await travellersStep();
+    page.travellers.at(0).patchValue({
+      givenNames: 'Ada',
+      surname: 'Testperson',
+      dateOfBirth: '1990-05-17',
+      gender: 'Female',
+    });
+    page.contact.controls.email.setValue('ada@example.com');
+    const number = element.querySelector<HTMLInputElement>('#contact-phone')!;
+    number.value = '12';
+    number.dispatchEvent(new Event('input'));
+
+    await page.saveTravellers();
+    await settle();
+    fixture.detectChanges();
+
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`);
+    expect(number.getAttribute('aria-invalid')).toBe('true');
+    expect(element.querySelector('#contact-phone-error')!.textContent).toContain(
+      'without the country code',
+    );
+  });
+
+  it('checks the national part of the number is 4 to 14 digits', () => {
+    const check = (value: string | null) => nationalNumber(new FormControl(value));
+
+    expect(check('+21620123456')).toBeNull();
+    expect(check('+3581812')).toEqual({ nationalNumber: true }); // Åland (+358 18): two digits only
+    expect(check(null)).toBeNull(); // required reports it
+    expect(check('not a number')).toBeNull(); // the E.164 rule reports it
+  });
+
+  it('offers every country for nationality and issuing country, with nothing preselected', async () => {
+    const { element } = await travellersStep({ documents: true });
+
+    for (const name of ['nationality', 'issuingCountry']) {
+      const field = select(element, `select[formcontrolname="${name}"]`);
+      expect(field.value).toBe('');
+      const options = [...field.options].map((o) => o.value);
+      expect(options[0]).toBe('');
+      expect(options[1]).toBe('TN');
+      expect(options.length).toBeGreaterThan(200);
+    }
+  });
+
+  it('links the Latin-letters hint to both name fields', async () => {
+    const { element } = await travellersStep();
+
+    const hint = element.querySelector('#names-hint-0')!;
+    expect(hint.textContent).toContain('Latin letters');
+    for (const name of ['givenNames', 'surname']) {
+      expect(
+        element.querySelector(`input[formcontrolname="${name}"]`)!.getAttribute('aria-describedby'),
+      ).toBe('names-hint-0');
+    }
+  });
+
+  it('prefills the contact from the profile without overwriting what was typed', async () => {
+    const { fixture, page, element } = await travellersStep({
+      profile: {
+        displayName: null,
+        contactEmail: 'profile@example.com',
+        contactPhone: '+21620123456',
+        updatedAt: null,
+      },
+      beforeAccount: (p) => p.contact.controls.email.setValue('typed@example.com'),
+    });
+    fixture.detectChanges();
+
+    expect(page.contact.controls.email.value).toBe('typed@example.com');
+    expect(page.contact.controls.phone.value).toBe('+21620123456');
+    expect(element.querySelector<HTMLInputElement>('#contact-phone')!.value).toBe('20123456');
+  });
+
+  it('lists only saved travellers who fit each row, fills no documents and submits nothing', async () => {
+    const { fixture, page, element } = await travellersStep({
+      adults: 2,
+      children: 1,
+      documents: true,
+      travellers: saved([ada, bob, allegra]),
+    });
+
+    const names = (row: number) =>
+      [...select(element, `#saved-traveller-${row}`).options]
+        .slice(1)
+        .map((o) => o.textContent!.trim());
+    expect(names(0)).toEqual(['Ada Testperson', 'Bob Testperson']);
+    expect(names(2)).toEqual(['Allegra Testperson']); // the child's row offers the child only
+
+    const picker = select(element, '#saved-traveller-0');
+    picker.value = 't-ada';
+    picker.dispatchEvent(new Event('change'));
+    await settle();
+    fixture.detectChanges();
+
+    expect(page.travellers.at(0).getRawValue()).toMatchObject({
+      givenNames: 'Ada',
+      surname: 'Testperson',
+      dateOfBirth: '1990-05-17',
+      gender: 'Female',
+      documentNumber: '',
+      nationality: '',
+      issuingCountry: '',
+      expiryDate: '',
+    });
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`); // the picker never submits
+
+    // Used in row 1 already: disabled in row 2.
+    const other = [...select(element, '#saved-traveller-1').options];
+    expect(other.find((o) => o.value === 't-ada')!.disabled).toBe(true);
+    expect(other.find((o) => o.value === 't-ada')!.textContent).toContain('(already chosen)');
+    expect(other.find((o) => o.value === 't-bob')!.disabled).toBe(false);
+  });
+
+  it('empties a picked row when "Choose" is chosen again, so the same person is never in two rows', async () => {
+    const { fixture, page, element } = await travellersStep({
+      adults: 2,
+      documents: true,
+      travellers: saved([ada, bob]),
+    });
+    const choose = async (row: number, value: string) => {
+      const picker = select(element, `#saved-traveller-${row}`);
+      picker.value = value;
+      picker.dispatchEvent(new Event('change'));
+      await settle();
+      fixture.detectChanges();
+    };
+
+    await choose(0, 't-ada');
+    await choose(0, '');
+
+    expect(page.travellers.at(0).getRawValue()).toMatchObject({
+      givenNames: '',
+      surname: '',
+      dateOfBirth: '',
+      gender: null,
+    });
+    const other = [...select(element, '#saved-traveller-1').options];
+    expect(other.find((o) => o.value === 't-ada')!.disabled).toBe(false);
+  });
+
+  it('hides the picker on a row whose every option is chosen in another row', async () => {
+    const { fixture, element } = await travellersStep({
+      adults: 2,
+      documents: true,
+      travellers: saved([ada]),
+    });
+    const picker = select(element, '#saved-traveller-0');
+    picker.value = 't-ada';
+    picker.dispatchEvent(new Event('change'));
+    await settle();
+    fixture.detectChanges();
+
+    expect(element.querySelector('#saved-traveller-0')).not.toBeNull(); // the row that has the pick keeps it
+    expect(element.querySelector('#saved-traveller-1')).toBeNull();
+  });
+
+  for (const [label, travellers] of [
+    ['fails', 500],
+    ['is refused (401)', 401],
+    ['is empty', saved([])],
+  ] as const) {
+    it(`hides the picker when the saved-traveller list ${label}, and the form still completes`, async () => {
+      const { page, element } = await travellersStep({ profile: 401, travellers });
+
+      expect(element.querySelector('.picker')).toBeNull();
+      expect(page.contact.controls.email.value).toBe('');
+      page.travellers.at(0).patchValue({
+        givenNames: 'Ada',
+        surname: 'Testperson',
+        dateOfBirth: '1990-05-17',
+        gender: 'Female',
+      });
+      page.contact.setValue({ email: 'ada@example.com', phone: '+21620123456' });
+      const saving = page.saveTravellers();
+      await settle();
+      http.expectOne(`/api/v1/orders/${orderId}/travellers`).flush({ contact: {}, travellers: [] });
+      await settle();
+      http.expectOne('/api/v1/payments/entry').flush(entry);
+      await saving;
+    });
+  }
 });

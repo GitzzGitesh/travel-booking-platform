@@ -28,9 +28,11 @@ import {
   acceptSelectedFlightOfferPrice,
   checkoutOrder,
   getCancellationQuote,
+  getCustomerProfile,
   getOrder,
   getOrderTravellers,
   getPaymentEntry,
+  listSavedTravellers,
   requestCancellation,
   withdrawCancellationRequest,
   saveOrderTravellers,
@@ -46,23 +48,48 @@ import {
   type PaymentEntryResponse,
   type ProblemDetails,
   type RefundSummaryResponse,
+  type SavedTravellerResponse,
   type TravelDocumentKind,
   type TravellerGenderType,
   type TravellerType,
 } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
-import { formatMoney, instantDate, localDate, localTime } from '../flights/flight-format';
+import {
+  bookedFlight,
+  formatMoney,
+  instantDate,
+  localDate,
+  localTime,
+} from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
+import { countries, splitPhone } from '../shared/countries';
+import { PhoneField } from '../shared/phone-field';
 import { cancellationTermsText } from './cancellation-terms';
+import { nextSteps } from './next-steps';
 import { orderStatusLabel } from './order-status';
 import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
+import { PromoCode } from './promo-code';
+import { TripDocument } from './trip-document';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
 
 /** Mirrors the API's rules (OrderTravellerSet, TravelDocument); the server remains the authority. */
 const latinName = /^[A-Za-z][A-Za-z '-]{0,59}$/;
 const phone = /^\+[1-9][0-9]{6,14}$/;
 const country = /^[A-Za-z]{2}$/;
+
+/**
+ * CUS-09: the national part of an E.164 number (after its country code) has 4 to 14 digits. The E.164 rule above, the
+ * server's, still applies: this only catches a number too short or too long for its country code before it is sent.
+ */
+export function nationalNumber(control: AbstractControl<string | null>): ValidationErrors | null {
+  const value = control.value;
+  if (!value || !phone.test(value)) {
+    return null; // empty or not E.164: required and the E.164 pattern report it
+  }
+  const national = splitPhone(value)?.national ?? '';
+  return national.length >= 4 && national.length <= 14 ? null : { nationalNumber: true };
+}
 
 /** How often, and how long, a booking or payment still being settled is checked again. */
 const pollEvery = 3000;
@@ -101,7 +128,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown],
+  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown, PhoneField, PromoCode, TripDocument],
   selector: 'app-booking-page',
   styleUrl: './booking-page.css',
   templateUrl: './booking-page.html',
@@ -116,6 +143,7 @@ export class BookingPage {
   protected readonly instantDate = instantDate;
   protected readonly statusLabel = orderStatusLabel;
   protected readonly chargesServiceFee = chargesServiceFee;
+  protected readonly countries = countries;
 
   protected readonly orderId = inject(ActivatedRoute).snapshot.paramMap.get('orderId') ?? '';
   protected readonly state = signal<PageState>({ kind: 'loading' });
@@ -169,6 +197,19 @@ export class BookingPage {
     const state = this.state();
     return state.kind === 'ready' && state.order.items.some((i) => i.status === 'Confirmed');
   });
+  /** "What happens next" (CUS-15): copy only, chosen by the server's order status and the product. */
+  protected readonly nextSteps = computed(() => {
+    const state = this.state();
+    const item = this.item();
+    return state.kind === 'ready' && item ? nextSteps(state.order.status, item.product) : null;
+  });
+  /**
+   * The customer's saved travellers (CUS-22), for the picker in the travellers step: held in memory only, never stored in
+   * the browser. Empty when they cannot be read (failed, none, or signed out): then there is no picker.
+   */
+  protected readonly savedProfiles = signal<readonly SavedTravellerResponse[]>([]);
+  /** Which saved traveller each traveller row was filled from (by row), so one is not used twice. */
+  protected readonly picks = signal<readonly (string | null)[]>([]);
   /** The order's refunds as the server states them for the customer (CUS-19, F-68): status, amount once approved, dates. */
   protected readonly refunds = computed(() => {
     const state = this.state();
@@ -189,7 +230,7 @@ export class BookingPage {
     (this.item()?.flight?.legs ?? []).map((leg) => {
       const first = leg.segments[0];
       const last = leg.segments[leg.segments.length - 1];
-      const flights = leg.segments.map((s) => s.flightNumber).join(' · ');
+      const flights = leg.segments.map(bookedFlight).join(' · ');
       const date = localDate(first.departureLocal);
       const departs = localTime(first.departureLocal);
       const arrives = localTime(last.arrivalLocal);
@@ -231,6 +272,19 @@ export class BookingPage {
   private readonly confirmedPrice = signal<MoneyResponse | null>(null);
   /** The service fee in that confirmed price (ADR 0038). */
   private readonly confirmedFee = signal<MoneyResponse | null>(null);
+  /** The promo code on the order (ADR 0054), as the server states it; its discount is in the order's price breakdown. */
+  protected readonly promoCode = computed(() => {
+    const state = this.state();
+    return state.kind === 'ready' ? (state.order.promoCode ?? null) : null;
+  });
+  /** A payment attempt is unresolved, so the server refuses to change the code. */
+  protected readonly promoLocked = signal(false);
+  protected readonly promoBusy = signal(false);
+  /**
+   * A price confirmed since the order was made, with a promo code: only the server can say the new total, and it does so
+   * (promo-discount-changed) before it authorises anything. Until then no total is shown, never one without the discount.
+   */
+  protected readonly totalToCome = computed(() => !!this.promoCode() && !!this.confirmedPrice());
   /** What the customer pays: the server's price, never computed here. */
   protected readonly price = computed(
     () => this.confirmedPrice() ?? this.item()?.agreedPrice ?? null,
@@ -256,7 +310,7 @@ export class BookingPage {
   protected readonly breakdown = computed(() => {
     const confirmed = this.confirmedPrice();
     if (confirmed) {
-      return { fare: null, serviceFee: this.confirmedFee(), total: confirmed };
+      return { fare: null, serviceFee: this.confirmedFee(), discount: null, total: confirmed };
     }
     return this.item()?.priceBreakdown ?? null;
   });
@@ -277,6 +331,8 @@ export class BookingPage {
     }
     this.travellers.clear();
     this.contact.reset();
+    this.savedProfiles.set([]);
+    this.picks.set([]);
     this.bookedTravellers.set([]);
     this.message.set(null);
     this.entry.set(null);
@@ -288,9 +344,9 @@ export class BookingPage {
       nonNullable: true,
       validators: [Validators.required, Validators.email, Validators.maxLength(254)],
     }),
-    phone: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.pattern(phone)],
+    // One E.164 string from the country code and the national number (shared/phone-field.ts, CUS-09).
+    phone: new FormControl<string | null>(null, {
+      validators: [Validators.required, Validators.pattern(phone), nationalNumber],
     }),
   });
 
@@ -300,7 +356,7 @@ export class BookingPage {
   }
 
   protected signIn(): void {
-    void this.session.signIn(this.router.url);
+    this.session.openSignIn(this.router.url);
   }
 
   protected travellerLabel(type: TravellerType, index: number): string {
@@ -316,6 +372,56 @@ export class BookingPage {
     return ageOn
       ? `This traveller must be ${range} years old on ${new Intl.DateTimeFormat(displayLocale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ageOn + 'T00:00:00Z'))}.`
       : '';
+  }
+
+  /**
+   * The saved travellers this row may be filled from: only those whose date of birth fits the row's type on the date the
+   * server counts ages on (an adult's row never offers a child).
+   */
+  protected pickerOptions(type: TravellerType): readonly SavedTravellerResponse[] {
+    const state = this.state();
+    const fits = ageForType(type, state.kind === 'ready' ? ageOnDate(state.order) : null);
+    return this.savedProfiles().filter(
+      (t) => fits(new FormControl(t.dateOfBirth, { nonNullable: true })) === null,
+    );
+  }
+
+  /** A saved traveller already used in another row. */
+  protected pickedElsewhere(row: number, travellerId: string): boolean {
+    return this.picks().some((id, i) => i !== row && id === travellerId);
+  }
+
+  /** Every saved traveller this row could take is used in another row: the picker has nothing to offer. */
+  protected allPickedElsewhere(row: number, options: readonly SavedTravellerResponse[]): boolean {
+    return options.every((t) => this.pickedElsewhere(row, t.travellerId));
+  }
+
+  /**
+   * Fills one row from a saved traveller: names, date of birth and gender only, never a document (none is saved). It
+   * submits nothing: the customer still checks the row and continues, and the server validates as for typed details.
+   */
+  protected pick(row: number, travellerId: string): void {
+    const saved = this.savedProfiles().find((t) => t.travellerId === travellerId);
+    const picks = [...this.picks()];
+    const hadPick = picks[row] != null;
+    picks[row] = saved ? travellerId : null;
+    this.picks.set(picks);
+    const traveller = this.travellers.at(row);
+    if (!saved) {
+      // "Choose" after a pick: empty what the pick copied, so the same person cannot end up in two rows (the saved
+      // traveller is offered to the other rows again).
+      if (hadPick) {
+        traveller.patchValue({ givenNames: '', surname: '', dateOfBirth: '', gender: null });
+      }
+      return;
+    }
+    traveller.patchValue({
+      givenNames: saved.givenNames,
+      surname: saved.surname,
+      dateOfBirth: saved.dateOfBirth,
+      gender: saved.gender,
+    });
+    traveller.markAsDirty();
   }
 
   protected invalid(control: FormControl<unknown>): boolean {
@@ -511,7 +617,7 @@ export class BookingPage {
       this.paymentMethod.markAsTouched();
       return;
     }
-    if (this.priceChange() || this.currencyUnavailable()) {
+    if (this.priceChange() || this.currencyUnavailable() || this.promoBusy()) {
       return; // the new price is accepted first; an unchargeable currency is never sent
     }
     if (!card) {
@@ -611,18 +717,41 @@ export class BookingPage {
       this.confirmedPrice.set(confirmed.totalPrice);
       this.confirmedFee.set(confirmed.serviceFee);
       this.priceChange.set(null);
-      const digits = this.currencyDigits();
-      if (digits !== undefined) {
-        this.elements?.update({
-          amount: minorUnits(confirmed.totalPrice.amount, digits),
-          currency: confirmed.totalPrice.currency.toLowerCase(),
-        });
-      }
+      this.showCardTotal();
       this.message.set({
         tone: 'info',
-        text: `New price accepted: ${formatMoney(confirmed.totalPrice)}. You can pay now.`,
+        text: this.promoCode()
+          ? `New price accepted: ${formatMoney(confirmed.totalPrice)} before your promo code.`
+          : `New price accepted: ${formatMoney(confirmed.totalPrice)}. You can pay now.`,
       });
     });
+  }
+
+  /** The order after a promo code was applied or removed: its new total, or still a confirmed price to settle at payment. */
+  protected promoChanged(order: OrderResponse): void {
+    this.state.set({ kind: 'ready', order });
+    this.showCardTotal();
+    const total = order.items[0]?.agreedPrice;
+    this.message.set(
+      total && !this.confirmedPrice()
+        ? {
+            tone: 'success',
+            text: `${order.promoCode ? 'Promo code applied' : 'Promo code removed'}. Your total is now ${formatMoney(total)}.`,
+          }
+        : null,
+    );
+  }
+
+  // The card component shows the amount to pay (display only: the server charges its own total).
+  private showCardTotal(): void {
+    const price = this.price();
+    const digits = this.currencyDigits();
+    if (price && digits !== undefined) {
+      this.elements?.update({
+        amount: minorUnits(price.amount, digits),
+        currency: price.currency.toLowerCase(),
+      });
+    }
   }
 
   // One payment attempt per key, kept in this browser until its outcome is final: a retry or a reload resumes it and
@@ -657,6 +786,7 @@ export class BookingPage {
   }
 
   private endAttempt(): void {
+    this.promoLocked.set(false);
     try {
       sessionStorage.removeItem(`booking:${this.orderId}:payment`);
     } catch {
@@ -682,6 +812,7 @@ export class BookingPage {
     if (result.order) {
       this.state.set({ kind: 'ready', order: result.order });
     }
+    this.promoLocked.set(true); // until this attempt is over (endAttempt)
     switch (result.outcome) {
       case 'Booked':
         this.endAttempt();
@@ -808,7 +939,10 @@ export class BookingPage {
         this.endAttempt();
         await this.reload();
         return problem.title ?? 'This booking cannot go ahead. You have not been charged.';
+      case 'promo-discount-changed':
+        return await this.newTotal();
       case 'payment-in-progress':
+        this.promoLocked.set(true);
         return 'A previous payment for this booking is still being processed. Check back in a few minutes; you will not be charged twice.';
       case 'order-not-payable':
         this.endAttempt();
@@ -844,7 +978,9 @@ export class BookingPage {
       });
       this.confirmedPrice.set(confirmed.totalPrice);
       this.confirmedFee.set(confirmed.serviceFee);
-      return `The price is now ${formatMoney(confirmed.totalPrice)}. Your card has not been charged; you can pay the new price.`;
+      return this.promoCode()
+        ? `The price is now ${formatMoney(confirmed.totalPrice)} before your promo code. Your card has not been charged.`
+        : `The price is now ${formatMoney(confirmed.totalPrice)}. Your card has not been charged; you can pay the new price.`;
     } catch (error) {
       const problem =
         error instanceof HttpErrorResponse
@@ -863,6 +999,23 @@ export class BookingPage {
       this.searchAgain.set(true);
       return `This ${this.product()} is no longer available at that price. Your card has not been charged. Please search again.`;
     }
+  }
+
+  // F-149: the total with the promo code is another one now. The order has it: shown, and paid only when the customer pays again.
+  private async newTotal(): Promise<string> {
+    const code = this.promoCode();
+    this.endAttempt();
+    await this.reload();
+    this.confirmedPrice.set(null);
+    this.confirmedFee.set(null);
+    this.showCardTotal();
+    const price = this.price();
+    const total = price ? ` Your total is now ${formatMoney(price)}.` : '';
+    return `${
+      this.promoCode()
+        ? 'The price with your promo code changed.'
+        : `Promo code ${code} no longer applies to this booking.`
+    }${total} Your card has not been charged.`;
   }
 
   private goTo(step: Step): void {
@@ -905,6 +1058,9 @@ export class BookingPage {
         this.buildTravellers(order, await this.savedTravellers());
       }
       this.state.set({ kind: 'ready', order });
+      if (order.status === 'AwaitingPayment') {
+        void this.readAccount();
+      }
       if (order.status === 'Confirmed' || order.status === 'PartiallyConfirmed') {
         void this.readBookedTravellers();
       }
@@ -973,6 +1129,34 @@ export class BookingPage {
     }
   }
 
+  /**
+   * The account's helpers for the travellers step, read once (CUS-21, CUS-22): the profile's contact details fill the
+   * contact fields only where they are still empty, and the saved travellers feed the picker. Either one failing, empty
+   * or refused (401) is simply skipped: the form completes as without an account (F-136).
+   */
+  private async readAccount(): Promise<void> {
+    const [profile, saved] = await Promise.allSettled([
+      this.api.invoke(getCustomerProfile),
+      this.api.invoke(listSavedTravellers),
+    ]);
+    if (this.session.state().kind === 'signed-out' || !this.payable()) {
+      return; // signed out or paid meanwhile: nothing comes back into the page
+    }
+    if (profile.status === 'fulfilled') {
+      const email = this.contact.controls.email;
+      const phoneControl = this.contact.controls.phone;
+      if (!email.value && profile.value.contactEmail) {
+        email.setValue(profile.value.contactEmail);
+      }
+      if (!phoneControl.value && profile.value.contactPhone) {
+        phoneControl.setValue(profile.value.contactPhone);
+      }
+    }
+    if (saved.status === 'fulfilled') {
+      this.savedProfiles.set(saved.value.travellers ?? []);
+    }
+  }
+
   // Asked only when this browser saved them before (a per-viewer convenience): a new booking has none, and asking
   // would be a failed request on every new booking.
   private async savedTravellers(): Promise<OrderTravellersResponse | null> {
@@ -1023,6 +1207,7 @@ export class BookingPage {
       ...Array<TravellerType>(needed.infants).fill('Infant'),
     ];
     this.travellers.clear();
+    this.picks.set(types.map(() => null));
     types.forEach((type, position) => {
       const known = saved?.travellers.find((t) => t.position === position && t.type === type);
       const required = documents ? [Validators.required] : [];
@@ -1071,7 +1256,7 @@ export class BookingPage {
     if (saved?.contact) {
       this.contact.patchValue({
         email: saved.contact.email ?? '',
-        phone: saved.contact.phone ?? '',
+        phone: saved.contact.phone ?? null,
       });
     }
   }

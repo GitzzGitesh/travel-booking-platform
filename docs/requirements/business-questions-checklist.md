@@ -92,6 +92,21 @@ The full context is in [`../product/back-office-plan.md`](../product/back-office
 | BQ-28 | How long are a leaver's staff name and email kept? (BO-1) | Removed by hand under the staff-access runbook once the leaver ticket closes; automatic with BO-5 | Lawyer |
 | BQ-29 | May Operations search orders by traveller surname, and must those lookups be audited? (BO-1) | Yes, through `customers.read`; lookups are not audited, like other order reads | Lawyer |
 
+## 4c. Customer site (from the customer-site plan, 2026-12-31)
+
+The full context is in [`../product/customer-site-plan.md`](../product/customer-site-plan.md) section 2.2. Each question gets the next free Q number in [`open-questions.md`](open-questions.md) when its chunk is built.
+
+| # | Question | Default in the code until answered | Who answers |
+|---|---|---|---|
+| CQ-1 (Q26) | Account data retention: kept until deletion, or an inactivity purge? Is a self-service account closure needed? (C1) | Kept until the customer deletes it; closure through Help | Counsel |
+| CQ-2 (Q27) | Marketing and saved-traveller consent wording. Must a contact email be verified before any marketing send? Are minors allowed as saved travellers on the booker's consent? (C1) | Draft wordings (`*-2026-12-draft1`); no verification (no sender exists); minors allowed on the booker's statement | Counsel |
+| CQ-3 (Q28) | External ID user flow: email one-time code or password, social providers. May a display name be collected? (C1, C2) | Display name optional, on our account page only; scope `openid` only; one user flow, sign-up opened with `prompt=create` (ADR 0052); setup in runbook `customer-sign-in.md` | Client |
+| CQ-4 (Q29) | Check-in advice wording on "What happens next". Should next steps show a support phone or WhatsApp line? Should nationality default to Tunisia? (C3) | Generic airline check-in advice (usually online 24 to 48 hours before departure; the airline's rules apply) and a link to `/help`; no phone or WhatsApp line; nationality not preselected | Product owner |
+| CQ-5 (Q30) | The travel documents (PDF): the issuer's legal name, address, licence number, IATA code, phone and email; the legal footer; is an IATA Resolution 722 receipt needed; should the hotel voucher show a price? (C5) | No values invented: the Api and Worker **do not start outside Development** until `Orders:TripDocuments:Issuer` has a legal name, address and email; no legal footer; an itinerary, not a 722 receipt; no price on the voucher | Product owner, Counsel |
+| CQ-6 (Q31) | How often may a customer have their documents emailed again? (C5) | 3 times per order in 24 hours | Product owner |
+| CQ-7 (Q32) | The booking site's public domain, for search engines (depends on Q2). (C6) | None: until `PUBLIC_ORIGIN` is set, `robots.txt` keeps every crawler out | Product owner |
+| CQ-8 (Q33) | Promo codes: who proposes and who approves; is a budget limit in money needed besides the limit on uses; may a code combine with another offer; is the discount shown on the travel documents? (C7) | Commercial proposes, Finance approves (ADR 0054); uses are limited, money is not; one code per order, once per customer unless stated; shown on the itinerary PDF | Product owner |
+
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 
 These are working and recorded in their ADRs. The business can keep them or change them:
@@ -104,4 +119,5 @@ These are working and recorded in their ADRs. The business can keep them or chan
 - The itinerary and e-ticket email are English HTML, labelled "Itinerary", with no PDF (Q23).
 - A booking found after the payment hold was released is cancelled at the supplier and never charged (Q24, ADR 0040).
 - The legal pages are draft shells with no legal wording, kept out of search engines; no terms checkbox and no cookie banner until counsel answers (Q25).
+- Customer account data is kept until the customer deletes it; marketing email is off until an explicit opt-in against a versioned draft wording; up to 9 saved travellers, never with documents (Q26, Q27, ADR 0051).
 - Replaying an undelivered system message needs the `outbox.replay` permission and a ticket reference, with no second approver (ADR 0040).

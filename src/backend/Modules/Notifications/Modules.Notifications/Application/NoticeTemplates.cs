@@ -20,8 +20,13 @@ internal sealed record FlightNotice(string? Cabin, IReadOnlyList<FlightSegmentNo
 
 /// <param name="FlightNumber">As the supplier gives it, carrier code included (as on the booking page).</param>
 /// <param name="OriginZone">The origin airport's IANA zone, when known; the departure is shown as local time otherwise.</param>
+/// <param name="CarrierName">
+/// The marketing airline's name (version 3), shown before the flight number; null for an airline outside Flights'
+/// reference data and in a version 2 notice, which then show the flight number alone.
+/// </param>
 internal sealed record FlightSegmentNotice(
-    string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal, string? OriginZone, string? DestinationZone);
+    string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal, string? OriginZone, string? DestinationZone,
+    string? CarrierName = null);
 
 internal sealed record BookingNoticeValues(
     Guid OrderId, IReadOnlyList<string> BookingReferences, string? ChargedAmount, string? ChargedCurrency, IReadOnlyList<StayNotice>? Stays = null,
@@ -51,21 +56,30 @@ internal static class NoticeTemplates
     public const string RefundDelayed = "refund-delayed";
     public const string CancellationRequested = "cancellation-requested";
     public const string CancellationDeclined = "cancellation-declined";
+    public const string TripDocumentsResent = "trip-documents-resent";
 
     /// <summary>
     /// Bumped when a template's meaning changes; stored on each notification. 2: confirmations list the flights and their
-    /// ticket numbers (CUS-16); a version 1 notice has none, and renders as before.
+    /// ticket numbers (CUS-16); a version 1 notice has none, and renders as before. 3: each flight carries its airline's
+    /// name (CUS-04); a version 2 notice has none, and shows the flight number alone. 4: confirmations carry the travel
+    /// documents, or say where to download them (ADR 0053); the values are unchanged, so older notices get them too.
     /// </summary>
-    public const int Version = 2;
+    public const int Version = 4;
 
     public const string DefaultCulture = "en";
 
     private static readonly Dictionary<string, NoticeTexts> _texts = new(StringComparer.Ordinal) { ["en"] = NoticeTexts.English };
 
     public static bool IsKnown(string kind) => kind is BookingConfirmed or BookingPartiallyConfirmed or BookingNotBooked or RefundCompleted or BookingCancelled or RefundDelayed
-        or CancellationRequested or CancellationDeclined;
+        or CancellationRequested or CancellationDeclined or TripDocumentsResent;
 
-    public static RenderedNotice Render(string kind, string culture, BookingNoticeValues values)
+    /// <summary>The notices sent with the order's travel documents (ADR 0053).</summary>
+    public static bool CarriesDocuments(string kind) => kind is BookingConfirmed or BookingPartiallyConfirmed or TripDocumentsResent;
+
+    /// <param name="documentsAttached">
+    /// For a notice that carries the travel documents: whether they are attached, or the customer is told to download them.
+    /// </param>
+    public static RenderedNotice Render(string kind, string culture, BookingNoticeValues values, bool documentsAttached = false)
     {
         var texts = _texts.GetValueOrDefault(culture) ?? _texts[DefaultCulture];
         var (subject, intro) = kind switch
@@ -78,6 +92,7 @@ internal static class NoticeTemplates
             RefundDelayed => (texts.RefundDelayedSubject, texts.RefundDelayedIntro),
             CancellationRequested => (texts.CancellationRequestedSubject, texts.CancellationRequestedIntro),
             CancellationDeclined => (texts.CancellationDeclinedSubject, texts.CancellationDeclinedIntro),
+            TripDocumentsResent => (texts.DocumentsResentSubject, texts.DocumentsResentIntro),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown notice."),
         };
 
@@ -107,7 +122,7 @@ internal static class NoticeTemplates
         {
             RefundCompleted => texts.RefundedLabel,
             RefundDelayed => texts.RefundAmountLabel,
-            BookingCancelled or CancellationRequested or CancellationDeclined => null,
+            BookingCancelled or CancellationRequested or CancellationDeclined or TripDocumentsResent => null,
             _ => texts.ChargedLabel,
         };
         if (amountLabel is not null)
@@ -117,6 +132,7 @@ internal static class NoticeTemplates
                 : (amountLabel, texts.NothingCharged));
         }
 
+        var documents = CarriesDocuments(kind) ? documentsAttached ? texts.DocumentsAttached : texts.DocumentsToDownload : null;
         var html = new StringBuilder();
         html.Append("<!DOCTYPE html><html lang=\"").Append(Encode(texts.Language)).Append("\"><head><meta charset=\"utf-8\"><title>")
             .Append(Encode(subject)).Append("</title></head><body><p>").Append(Encode(intro)).Append("</p><table role=\"presentation\">");
@@ -126,12 +142,23 @@ internal static class NoticeTemplates
                 .Append("</th><td>").Append(Encode(value)).Append("</td></tr>");
         }
 
-        html.Append("</table><p>").Append(Encode(texts.Footer)).Append("</p></body></html>");
+        html.Append("</table>");
+        if (documents is not null)
+        {
+            html.Append("<p>").Append(Encode(documents)).Append("</p>");
+        }
+
+        html.Append("<p>").Append(Encode(texts.Footer)).Append("</p></body></html>");
 
         var text = new StringBuilder().AppendLine(intro).AppendLine();
         foreach (var (label, value) in lines)
         {
             text.Append(label).Append(": ").AppendLine(value);
+        }
+
+        if (documents is not null)
+        {
+            text.AppendLine().AppendLine(documents);
         }
 
         text.AppendLine().Append(texts.Footer);
@@ -148,7 +175,8 @@ internal static class NoticeTemplates
             var arrival = segment.ArrivalLocal.Date == segment.DepartureLocal.Date
                 ? segment.ArrivalLocal.ToString(texts.TimeFormat, culture)
                 : segment.ArrivalLocal.ToString(texts.FlightTimeFormat, culture);
-            yield return (texts.FlightLabel, string.Format(culture, texts.FlightFormat, segment.FlightNumber, segment.Origin, segment.Destination,
+            var flightNumber = string.IsNullOrWhiteSpace(segment.CarrierName) ? segment.FlightNumber : $"{segment.CarrierName} {segment.FlightNumber}";
+            yield return (texts.FlightLabel, string.Format(culture, texts.FlightFormat, flightNumber, segment.Origin, segment.Destination,
                 segment.DepartureLocal.ToString(texts.FlightTimeFormat, culture), segment.OriginZone ?? texts.LocalTime, arrival, segment.DestinationZone ?? texts.LocalTime));
         }
 
@@ -236,7 +264,11 @@ internal sealed record NoticeTexts(
     string TimeFormat = "HH:mm",
     string LocalTime = "local time",
     string CabinLabel = "Cabin",
-    string TicketsLabel = "E-ticket numbers")
+    string TicketsLabel = "E-ticket numbers",
+    string DocumentsResentSubject = "Your travel documents",
+    string DocumentsResentIntro = "Here are the travel documents you asked for.",
+    string DocumentsAttached = "Your travel documents are attached as a PDF. You can also download them from your booking page, under My trips.",
+    string DocumentsToDownload = "You can download your travel documents from your booking page, under My trips.")
 {
     public string Cabin(string cabin) => cabin switch
     {

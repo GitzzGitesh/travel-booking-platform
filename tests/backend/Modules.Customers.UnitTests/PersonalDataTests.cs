@@ -48,7 +48,7 @@ public sealed class PersonalDataTests
     [InlineData("ada@example.com", "+0770090012", false)]
     [InlineData("ada@example.com", "+1234567890123456", false)] // more than 15 digits
     public void The_contact_is_an_email_and_an_E164_phone(string email, string phone, bool valid) =>
-        (OrderTravellerSet.IsValidEmail(email) && OrderTravellerSet.IsValidPhone(phone)).ShouldBe(valid);
+        (PersonalDataRules.IsValidEmail(email) && PersonalDataRules.IsValidPhone(phone)).ShouldBe(valid);
 
     [Fact]
     public async Task Travellers_are_saved_for_exactly_the_orders_passengers_with_retention_from_the_last_travel_date()

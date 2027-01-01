@@ -103,7 +103,7 @@ describe('HotelSearchPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: CustomerSession, useValue: { signedIn, signIn: vi.fn() } },
+        { provide: CustomerSession, useValue: { signedIn, openSignIn: vi.fn() } },
         provideRouter([]),
       ],
     }).compileComponents();

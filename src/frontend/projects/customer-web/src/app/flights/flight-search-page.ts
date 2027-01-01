@@ -41,6 +41,8 @@ import {
 } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
 import { HomeSections } from '../home/home-sections';
+import { LandingIntro } from '../home/landing-intro';
+import { landingHeading, landingRouteFor, type LandingRoute } from '../home/landing-routes';
 import { suggestedRoutes } from '../home/popular-routes';
 import { SearchHero } from '../ui/search-hero';
 import { Pop, ShakeTurn } from '../ui/pop';
@@ -153,6 +155,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     TravellerPicker,
     SearchHero,
     HomeSections,
+    LandingIntro,
     PriceBreakdown,
     Pop,
     AirportCombobox,
@@ -242,7 +245,24 @@ export class FlightSearchPage {
   protected readonly shake = new ShakeTurn();
   protected readonly suggestedRoutes = suggestedRoutes;
 
+  /** The suggested route this page is for (`/flights/tunis-to-paris`, CUS-25); none on the home page. */
+  protected readonly landing = signal<LandingRoute | undefined>(undefined);
+  protected readonly heading = computed(() => {
+    const route = this.landing();
+    return route ? landingHeading(route) : 'Search flights';
+  });
+
   constructor() {
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed())
+      .subscribe((params) => {
+        const route = landingRouteFor(params.get('route'));
+        this.landing.set(route);
+        if (route) {
+          this.prefillRoute({ origin: route.from.code, destination: route.to.code });
+        }
+      });
+
     // A route chosen elsewhere (popular destinations, the footer) arrives as ?from=&to= and fills in the search.
     inject(ActivatedRoute)
       .queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
@@ -489,9 +509,9 @@ export class FlightSearchPage {
     this.resultsHeading()?.nativeElement.focus();
   }
 
-  /** Starts the sign-in on the server; the customer comes back to the search and selects again (ADR 0028). */
+  /** Opens the sign-in page (ADR 0052); the customer comes back to the search and selects again. */
   protected signIn(): void {
-    void this.session.signIn(this.router.url);
+    this.session.openSignIn(this.router.url);
   }
 
   /**

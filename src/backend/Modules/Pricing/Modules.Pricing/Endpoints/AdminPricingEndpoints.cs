@@ -187,11 +187,11 @@ internal static class AdminPricingEndpoints
         return outcome is PricingOutcome.Done ? TypedResults.Ok(PricingChangeResponse.From(change!)) : Failure(outcome);
     }
 
-    private static PricingActor? Actor(ClaimsPrincipal user) =>
+    internal static PricingActor? Actor(ClaimsPrincipal user) =>
         user.StaffId() is { } staffId && user.AccountObjectId() is { Length: > 0 } objectId ? new PricingActor(staffId, objectId) : null;
 
     // Null stays null; anything else must be an invariant decimal (the pattern already allows ASCII digits only).
-    private static bool TryParse(string? value, out decimal? parsed)
+    internal static bool TryParse(string? value, out decimal? parsed)
     {
         parsed = null;
         if (value is null)
@@ -208,9 +208,9 @@ internal static class AdminPricingEndpoints
         return true;
     }
 
-    private static string Cursor(DateTimeOffset at, Guid id) => $"{at.UtcTicks.ToString(CultureInfo.InvariantCulture)}_{id:N}";
+    internal static string Cursor(DateTimeOffset at, Guid id) => $"{at.UtcTicks.ToString(CultureInfo.InvariantCulture)}_{id:N}";
 
-    private static bool TryCursor(string? cursor, out (DateTimeOffset, Guid)? position)
+    internal static bool TryCursor(string? cursor, out (DateTimeOffset, Guid)? position)
     {
         position = null;
         if (cursor is null)

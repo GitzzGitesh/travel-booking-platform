@@ -82,3 +82,15 @@ export function fareSummary(fare: FlightFareResponse): string[] {
 export function airlineName(code: string, names: ReadonlyMap<string, string>): string {
   return names.get(code) ?? code;
 }
+
+/**
+ * A booked flight as the customer reads it (CUS-04): "Tunisair TU712", the airline's name from our reference data
+ * before the flight number, or the flight number alone for an airline outside it (never a blank, F-135).
+ */
+export function bookedFlight(segment: {
+  flightNumber: string;
+  marketingCarrierName?: string | null;
+}): string {
+  const name = segment.marketingCarrierName?.trim();
+  return name ? `${name} ${segment.flightNumber}` : segment.flightNumber;
+}

@@ -72,6 +72,17 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         cancellation.HasIndex(r => r.OrderId).IsUnique().HasFilter("[Status] = 'Open'").HasDatabaseName("IX_CancellationRequests_OrderId_Open");
         cancellation.HasIndex(r => new { r.Status, r.RequestedAt });
 
+        // CUS-16: requests to email the travel documents again. One per customer and key (non-negotiable 4), and one per
+        // order and sequence number, so parallel requests cannot pass the daily limit.
+        var resend = modelBuilder.Entity<TripDocumentResendRequest>();
+        resend.ToTable("TripDocumentResendRequests");
+        resend.HasKey(r => r.Id);
+        resend.Property(r => r.Id).ValueGeneratedNever();
+        resend.Property(r => r.CustomerId).HasMaxLength(Order.MaxCustomerIdLength);
+        resend.Property(r => r.IdempotencyKey).HasMaxLength(Application.CreateOrderHandler.MaxIdempotencyKeyLength).IsUnicode(false);
+        resend.HasIndex(r => new { r.CustomerId, r.IdempotencyKey }).IsUnique();
+        resend.HasIndex(r => new { r.OrderId, r.Sequence }).IsUnique();
+
         var order = modelBuilder.Entity<Order>();
         order.ToTable("Orders");
         order.HasKey(o => o.Id);
@@ -103,10 +114,15 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
             table.HasCheckConstraint(
                 "CK_FlightOrderItems_Product",
                 $"[Product] IN ({string.Join(", ", Enum.GetNames<OrderProduct>().Select(name => $"'{name}'"))})");
-            // ADR 0038: the customer's total is exactly the supplier's price plus our markup and fee, never negative charges.
+            // ADR 0038: the customer's total is exactly the supplier's price plus our markup and fee, less a discount, never negative charges.
             table.HasCheckConstraint(
                 "CK_FlightOrderItems_PriceBreakdown",
-                "[AgreedAmount] = [SupplierPriceAmount] + [MarkupAmount] + [ServiceFeeAmount] AND [MarkupAmount] >= 0 AND [ServiceFeeAmount] >= 0");
+                "[AgreedAmount] = [SupplierPriceAmount] + [MarkupAmount] + [ServiceFeeAmount] - [DiscountAmount] AND [MarkupAmount] >= 0 AND [ServiceFeeAmount] >= 0");
+            // ADR 0054: a discount has its promo code and redemption, and never makes an order free.
+            table.HasCheckConstraint(
+                "CK_FlightOrderItems_Discount",
+                "([DiscountAmount] = 0 AND [PromoCode] IS NULL AND [PromoRedemptionId] IS NULL) "
+                + "OR ([DiscountAmount] > 0 AND [AgreedAmount] > 0 AND [PromoCode] IS NOT NULL AND [PromoRedemptionId] IS NOT NULL)");
         });
         item.HasKey(i => i.Id);
         item.Property(i => i.Id).ValueGeneratedNever();
@@ -122,6 +138,9 @@ internal sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options)
         item.Property<decimal>("SupplierPriceAmount").HasPrecision(19, 4);
         item.Property<decimal>("MarkupAmount").HasPrecision(19, 4);
         item.Property<decimal>("ServiceFeeAmount").HasPrecision(19, 4);
+        item.Property<decimal>("DiscountAmount").HasPrecision(19, 4);
+        item.Property(i => i.PromoCode).HasMaxLength(20).IsUnicode(false);
+        item.Ignore(i => i.Discount);
         item.Ignore(i => i.SupplierPrice);
         item.Ignore(i => i.Markup);
         item.Ignore(i => i.ServiceFee);

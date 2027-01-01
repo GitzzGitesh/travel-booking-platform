@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Customers.Application;
+using TravelBooking.Modules.Customers.Endpoints;
 
 namespace TravelBooking.Modules.Customers;
 
@@ -57,6 +58,15 @@ internal static partial class CustomerSessions
     public const string SignInScheme = "CustomerSignIn";
 
     public const string CallbackPath = "/api/v1/session/callback";
+
+    /// <summary>Where the tenant returns after federated sign-out (ADR 0052); the handler then goes to <see cref="SignedOutPage"/>.</summary>
+    public const string SignedOutCallbackPath = "/api/v1/session/signed-out";
+
+    /// <summary>customer-web's sign-in page (ADR 0052), served at the origin's root like every customer-web page.</summary>
+    public const string SignInPage = "/sign-in";
+
+    /// <summary>customer-web after sign-out: the home page with the "you are signed out" notice.</summary>
+    public const string SignedOutPage = "/?signed-out=1";
 
     /// <summary>
     /// A hint for customer-web, readable by script: "a session may exist, ask for it". It carries no credential and
@@ -131,6 +141,8 @@ internal static partial class CustomerSessions
                 options.ClientSecret = settings.ClientSecret;
                 options.SignInScheme = CustomerIdentity.SessionScheme;
                 options.CallbackPath = CallbackPath;
+                options.SignedOutCallbackPath = SignedOutCallbackPath;
+                options.SignedOutRedirectUri = SignedOutPage;
                 options.ResponseType = OpenIdConnectResponseType.Code;
                 options.ResponseMode = OpenIdConnectResponseMode.Query;
                 options.UsePkce = true;
@@ -148,14 +160,8 @@ internal static partial class CustomerSessions
                 options.Events = new OpenIdConnectEvents
                 {
                     OnTokenValidated = SignedInAsync,
-                    // customer-web is served at the origin's root (ADR 0028).
-                    OnRemoteFailure = context =>
-                    {
-                        Refused(context.HttpContext, "sign-in-failed");
-                        context.Response.Redirect("/?sign-in=failed");
-                        context.HandleResponse();
-                        return Task.CompletedTask;
-                    },
+                    OnAccessDenied = CancelledAsync,
+                    OnRemoteFailure = FailedAsync,
                 };
             });
         }
@@ -201,6 +207,29 @@ internal static partial class CustomerSessions
         Refused(context.HttpContext, $"sign-in-{reason}"); // the reason code only, never the token or account
         context.Fail($"The customer sign-in was refused ({reason}).");
     }
+
+    // The customer cancelled at the tenant (access_denied, ADR 0052): back to the sign-in page, with no session. Not a
+    // security event: nothing was refused.
+    internal static Task CancelledAsync(AccessDeniedContext context)
+    {
+        context.Response.Redirect(SignInPageUrl("cancelled", context.Properties?.RedirectUri));
+        context.HandleResponse();
+        return Task.CompletedTask;
+    }
+
+    // Any other remote failure (an error from the tenant, a bad state or correlation, a refused account): the sign-in page
+    // with "failed", and a security event with the reason code only.
+    internal static Task FailedAsync(RemoteFailureContext context)
+    {
+        Refused(context.HttpContext, "sign-in-failed");
+        context.Response.Redirect(SignInPageUrl("failed", context.Properties?.RedirectUri));
+        context.HandleResponse();
+        return Task.CompletedTask;
+    }
+
+    // customer-web's sign-in page with the error and the return path, validated again: a local path or "/".
+    internal static string SignInPageUrl(string error, string? returnUrl) =>
+        $"{SignInPage}?error={error}&returnUrl={Uri.EscapeDataString(CustomerSessionEndpoints.IsLocal(returnUrl) ? returnUrl! : "/")}";
 
     // Every request: a well-formed, unexpired session, the CSRF header on unsafe requests, and the account mapped again.
     private static async Task ValidateSessionAsync(CookieValidatePrincipalContext context)
@@ -267,6 +296,16 @@ internal static partial class CustomerSessions
     [LoggerMessage(Level = LogLevel.Warning, EventName = "CustomerSessionRefused",
         Message = "Security: a customer session was refused ({Reason}) on {Path} (trace {TraceId})")]
     private static partial void LogRefused(ILogger logger, string reason, string path, string traceId);
+
+    // The tenant's end-session step could not start (no end_session_endpoint, or the metadata unreachable). The local
+    // session is already gone; only the exception type and the trace are logged.
+    internal static void EndSessionUnavailable(HttpContext http, Exception exception) =>
+        LogEndSessionUnavailable(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CustomerSessions).FullName!),
+            exception.GetType().Name, http.TraceIdentifier);
+
+    [LoggerMessage(Level = LogLevel.Warning, EventName = "CustomerEndSessionUnavailable",
+        Message = "The tenant's sign-out could not start ({ExceptionType}); the local session was ended (trace {TraceId})")]
+    private static partial void LogEndSessionUnavailable(ILogger logger, string exceptionType, string traceId);
 
     private static Task Status<TOptions>(RedirectContext<TOptions> context, int status)
         where TOptions : AuthenticationSchemeOptions

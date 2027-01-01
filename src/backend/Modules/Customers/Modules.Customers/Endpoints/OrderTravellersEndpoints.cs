@@ -125,7 +125,7 @@ internal static class OrderTravellersEndpoints
         _ => (PassengerKind)(-1),
     };
 
-    private static TravellerGender Gender(TravellerGenderType gender) => gender switch
+    internal static TravellerGender Gender(TravellerGenderType gender) => gender switch
     {
         TravellerGenderType.Female => TravellerGender.Female,
         TravellerGenderType.Male => TravellerGender.Male,

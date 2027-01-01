@@ -1,6 +1,6 @@
 # 0038. Pricing module: markup and service-fee rules with maker-checker
 
-- **Status:** Accepted (2026-12-23). Claude makes architecture defaults and records them here (product owner's standing decision, 2026-12-22). The product owner reviews it with batch 2's PR.
+- **Status:** Accepted (2026-12-23). Claude makes architecture defaults and records them here (product owner's standing decision, 2026-12-22). The product owner reviews it with batch 2's PR. Amended by [0054](0054-promo-codes.md): §2 (Orders uses `IPromoCodes`) and §7 (the discount in the price and the refund).
 - **Date:** 2026-12-23
 - **Deciders:** Product owner; engineering lead
 - **Related:**

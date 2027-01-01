@@ -48,6 +48,11 @@ internal static class TestProductionPayments
     public static IWebHostBuilder UseEnvironmentWithPayments(this IWebHostBuilder builder, string environment)
     {
         builder.UseEnvironment(environment);
+
+        // ADR 0053: outside Development the travel documents need their issuer (synthetic here), or the host refuses to start.
+        builder.UseSetting("Orders:TripDocuments:Issuer:LegalName", "Test Issuer");
+        builder.UseSetting("Orders:TripDocuments:Issuer:Address", "1 Test Street");
+        builder.UseSetting("Orders:TripDocuments:Issuer:Email", "issuer@example.com");
         return environment is "Development" or "Staging"
             ? builder
             : builder.ConfigureTestServices(services => services.AddSingleton<IPaymentProvider, ProductionReadyTestPaymentProvider>());

@@ -314,11 +314,20 @@ internal sealed class Order
             return Result<OrderItemStatus, OrderTransitionError>.Success(item.Status); // nothing new
         }
 
+        // A promo code's discount stays on the new price until checkout has it computed again (ADR 0054); one that would
+        // cover the new price cannot.
+        var voided = repriced && item.PromoCode is not null && item.Discount.Amount >= price.Total.Amount ? item.PromoCode : null;
+        if (repriced && voided is null)
+        {
+            price = price.WithDiscount(item.Discount);
+        }
+
         item.RefreshTerms(offerExpiresAt, repriced ? price : null, repriced ? consent : null);
         if (repriced)
         {
             Record(item, item.Status,
-                $"Agreed price changed to {price.Total.Amount} {price.Currency.Value} (quote {consent!.AcceptedPriceQuoteId}, accepted {consent.AcceptedAt:O}). Priced: {price.Describe()}",
+                $"Agreed price changed to {price.Total.Amount} {price.Currency.Value} (quote {consent!.AcceptedPriceQuoteId}, accepted {consent.AcceptedAt:O}). Priced: {price.Describe()}"
+                + (voided is null ? string.Empty : $". Promo code {voided} taken off"),
                 context, providerReference: null);
         }
         else
@@ -328,6 +337,53 @@ internal sealed class Order
         }
 
         return Result<OrderItemStatus, OrderTransitionError>.Success(item.Status);
+    }
+
+    /// <summary>
+    /// Puts a promo code's discount on an item (ADR 0054), in place of any it has: computed by Pricing for this item's price
+    /// now, never by the client. Only while the item awaits payment and no payment is authorized: the amount held is the
+    /// total. On the timeline; the same discount again is a no-op.
+    /// </summary>
+    public Result<OrderItemStatus, OrderTransitionError> ApplyDiscount(Guid itemId, string promoCode, Guid redemptionId, Money discount, TransitionContext context)
+    {
+        if (Repriceable(itemId, out var item) is { } refused)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(refused);
+        }
+
+        if (item!.PromoCode == promoCode && item.PromoRedemptionId == redemptionId && item.Discount == discount)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Success(item.Status);
+        }
+
+        item.SetDiscount(promoCode, redemptionId, discount);
+        Record(item, item.Status, $"Promo code {promoCode} applied. Priced: {item.Price.Describe()}", context, providerReference: null);
+        return Result<OrderItemStatus, OrderTransitionError>.Success(item.Status);
+    }
+
+    /// <summary>Takes the promo code off an item, under the same conditions; a no-op without one.</summary>
+    public Result<OrderItemStatus, OrderTransitionError> RemoveDiscount(Guid itemId, string reason, TransitionContext context)
+    {
+        if (Repriceable(itemId, out var item) is { } refused)
+        {
+            return Result<OrderItemStatus, OrderTransitionError>.Failure(refused);
+        }
+
+        if (item!.PromoCode is { } promoCode)
+        {
+            item.ClearDiscount();
+            Record(item, item.Status, $"Promo code {promoCode} taken off: {reason}. Priced: {item.Price.Describe()}", context, providerReference: null);
+        }
+
+        return Result<OrderItemStatus, OrderTransitionError>.Success(item.Status);
+    }
+
+    private OrderTransitionError? Repriceable(Guid itemId, out OrderItem? item)
+    {
+        item = Find(itemId);
+        return item is null ? new OrderTransitionError.ItemNotFound(itemId)
+            : item.Status is not OrderItemStatus.AwaitingPayment || PaymentAuthorizationId is not null ? new OrderTransitionError.Illegal(item.Status, OrderItemStatus.AwaitingPayment)
+            : null;
     }
 
     /// <summary>
@@ -1106,7 +1162,7 @@ internal sealed class OrderItem
     public Guid SelectedOfferId { get; private set; }
 
     /// <summary>
-    /// The customer's total they agreed to (ADR 0038: <see cref="SupplierPrice"/> + <see cref="Markup"/> + <see cref="ServiceFee"/>):
+    /// The customer's total they agreed to (ADR 0038: <see cref="SupplierPrice"/> + <see cref="Markup"/> + <see cref="ServiceFee"/>, less <see cref="Discount"/>):
     /// the amount to authorize and, once booked, capture. Never sent to the supplier.
     /// </summary>
     public Money AgreedPrice { get; private set; }
@@ -1126,15 +1182,25 @@ internal sealed class OrderItem
     public int? PricingRuleVersion { get; private set; }
 
     /// <summary>The agreed price's make-up (ADR 0038).</summary>
-    public ItemPrice Price => ItemPrice.Of(SupplierPrice, Markup, ServiceFee, PricingRuleId, PricingRuleVersion);
+    public ItemPrice Price => ItemPrice.Of(SupplierPrice, Markup, ServiceFee, PricingRuleId, PricingRuleVersion).WithDiscount(Discount);
 
-    // Stored next to the agreed price, in its currency; a database check keeps Agreed = Supplier + Markup + Fee. Items from
+    /// <summary>The promo code's discount in the agreed price (ADR 0054); zero without one.</summary>
+    public Money Discount => new(DiscountAmount, AgreedPrice.Currency);
+
+    /// <summary>The promo code applied, and Pricing's record of its use; null without one.</summary>
+    public string? PromoCode { get; private set; }
+
+    public Guid? PromoRedemptionId { get; private set; }
+
+    // Stored next to the agreed price, in its currency; a database check keeps Agreed = Supplier + Markup + Fee - Discount. Items from
     // before ADR 0038 were backfilled with the supplier's price as the agreed one and no charges.
     private decimal SupplierPriceAmount { get; set; }
 
     private decimal MarkupAmount { get; set; }
 
     private decimal ServiceFeeAmount { get; set; }
+
+    private decimal DiscountAmount { get; set; }
 
     /// <summary>
     /// What the customer gets back for this item when the supplier refunds us <paramref name="supplierRefund"/> (ADR 0038):
@@ -1147,7 +1213,7 @@ internal sealed class OrderItem
     /// What a hotel rate's cancellation terms apply to (ADR 0038): what was paid, less our service fee when it is not
     /// refunded.
     /// </summary>
-    public decimal TermsRefundBase(bool refundServiceFee) => AgreedPrice.Amount - (refundServiceFee ? 0 : ServiceFeeAmount);
+    public decimal TermsRefundBase(bool refundServiceFee) => Math.Max(0, AgreedPrice.Amount - (refundServiceFee ? 0 : ServiceFeeAmount));
 
     private void SetPrice(ItemPrice price)
     {
@@ -1157,7 +1223,20 @@ internal sealed class OrderItem
         ServiceFeeAmount = price.ServiceFee.Amount;
         PricingRuleId = price.RuleId;
         PricingRuleVersion = price.RuleVersion;
+        DiscountAmount = price.Discount.Amount;
+        if (DiscountAmount == 0)
+        {
+            (PromoCode, PromoRedemptionId) = (null, null);
+        }
     }
+
+    internal void SetDiscount(string promoCode, Guid redemptionId, Money discount)
+    {
+        SetPrice(Price.WithDiscount(discount));
+        (PromoCode, PromoRedemptionId) = (promoCode, redemptionId);
+    }
+
+    internal void ClearDiscount() => SetPrice(Price.WithDiscount(new Money(0m, AgreedPrice.Currency)));
 
     public DateTimeOffset OfferExpiresAt { get; private set; }
 

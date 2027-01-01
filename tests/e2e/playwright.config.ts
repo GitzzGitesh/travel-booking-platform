@@ -5,6 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
 const frontendDist = '../../src/frontend/dist';
 
 export default defineConfig({
+  globalSetup: './support/warm-up.ts',
   testDir: './specs',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
@@ -68,6 +69,9 @@ export default defineConfig({
         Access__RoleAssignments__0__Roles__0: 'Operations',
         Access__RoleAssignments__1__ObjectId: '0e2e0000-0000-4000-8000-000000000002',
         Access__RoleAssignments__1__Roles__0: 'Administrator',
+        // The second person who approves a promo code (ADR 0054).
+        Access__RoleAssignments__2__ObjectId: '0e2e0000-0000-4000-8000-000000000003',
+        Access__RoleAssignments__2__Roles__0: 'Finance',
         // Every journey comes from one local address, so the per-client limits (appsettings.json) are raised for E2E only.
         RateLimiting__Anonymous__PermitLimit: '10000',
         RateLimiting__SupplierCalls__PermitLimit: '10000',

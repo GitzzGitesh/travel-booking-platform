@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Customers;
@@ -18,7 +19,8 @@ namespace TravelBooking.Api.IntegrationTests;
 /// <summary>
 /// The customer-web session (ADR 0028), over HTTP with a real SQL Server, signed in with the Development stand-in: an
 /// HttpOnly, Secure, SameSite=Lax cookie holding the account only; our customer id mapped on every request; the CSRF
-/// header on unsafe requests; never together with a token; sign-out; idle and absolute lifetimes.
+/// header on unsafe requests; never together with a token; sign-out; idle and absolute lifetimes. And the sign-in page's
+/// contract (ADR 0052): the options, sign-up, the cancelled and failed returns, local return paths only, and end-session.
 /// </summary>
 public sealed class CustomerSessionTests(SqlApiFactory api) : IClassFixture<SqlApiFactory>
 {
@@ -282,6 +284,248 @@ public sealed class CustomerSessionTests(SqlApiFactory api) : IClassFixture<SqlA
     [InlineData(null, false)]
     public void Sign_in_returns_to_local_paths_only(string? returnUrl, bool local) =>
         CustomerSessionEndpoints.IsLocal(returnUrl).ShouldBe(local);
+
+    // ---- The sign-in page and federated sign-out (ADR 0052, F-130 to F-134) ----
+
+    private const string _tenantAuthority = "https://login.test.invalid/customers/v2.0";
+    private const string _authorizeEndpoint = "https://login.test.invalid/customers/oauth2/v2.0/authorize";
+    private const string _endSessionEndpoint = "https://login.test.invalid/customers/oauth2/v2.0/logout";
+
+    // F-132: without a tenant the page is told sign-in is unavailable, and a direct hit keeps its 503 (first test above).
+    [Fact]
+    public async Task Without_a_tenant_the_sign_in_options_say_unavailable_and_an_unknown_mode_is_400()
+    {
+        using var host = Host();
+        using var client = Client(host);
+
+        var options = await client.GetFromJsonAsync<JsonElement>($"{_session}/sign-in-options", Ct);
+        options.GetProperty("available").GetBoolean().ShouldBeFalse();
+
+        foreach (var mode in new[] { "admin", "SIGN-UP", "signup" })
+        {
+            using var unknown = await client.GetAsync($"{_session}/sign-in?mode={mode}&returnUrl=/trips", Ct);
+            unknown.StatusCode.ShouldBe(HttpStatusCode.BadRequest, mode);
+            (await unknown.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("type").GetString().ShouldBe("invalid-request");
+        }
+
+        (await client.GetAsync($"{_session}/sign-in?mode=sign-up", Ct)).StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+    }
+
+    [Fact]
+    public async Task With_a_tenant_sign_in_is_available_and_sign_up_asks_the_tenant_to_create_an_account()
+    {
+        using var host = TenantHost(endSession: true);
+        using var client = Client(host);
+
+        var options = await client.GetFromJsonAsync<JsonElement>($"{_session}/sign-in-options", Ct);
+        options.GetProperty("available").GetBoolean().ShouldBeTrue();
+
+        var (signUp, signUpQuery) = await Challenge(client, host, "returnUrl=%2Ftrips&mode=sign-up");
+        signUp.RedirectUri.ShouldBe("/trips");
+        signUpQuery["prompt"].ToString().ShouldBe("create");
+        signUpQuery["scope"].ToString().ShouldBe("openid"); // ADR 0028: no more than the identity
+
+        var (signIn, signInQuery) = await Challenge(client, host, "returnUrl=%2Ftrips&mode=sign-in");
+        signIn.RedirectUri.ShouldBe("/trips");
+        signInQuery.ContainsKey("prompt").ShouldBeFalse();
+        (await Challenge(client, host, "returnUrl=%2Ftrips")).Query.ContainsKey("prompt").ShouldBeFalse(); // sign-in is the default
+    }
+
+    // F-133: a foreign return path never reaches a redirect, however it is spelled or encoded.
+    [Theory]
+    [InlineData("%2F%2Fevil.example", "/")]
+    [InlineData("%2F%5Cevil.example", "/")]
+    [InlineData("https%3A%2F%2Fevil.example%2F", "/")]
+    [InlineData("%2Fa%0D%0Ab", "/")]
+    [InlineData("%2F%252F%2Fevil.example", "/%2F/evil.example")] // decoded once: a path on this site
+    [InlineData("%2Ftrips%3Ftab%3Dpast", "/trips?tab=past")]
+    public async Task A_foreign_return_url_on_sign_in_comes_back_to_the_home_page(string encodedReturnUrl, string expected)
+    {
+        using var host = TenantHost(endSession: true);
+        using var client = Client(host);
+
+        var (properties, _) = await Challenge(client, host, $"returnUrl={encodedReturnUrl}");
+
+        properties.RedirectUri.ShouldBe(expected);
+    }
+
+    // F-131 and F-133: a cancel at the tenant (access_denied) is not a security event; any other failure is. Both return to
+    // the sign-in page with a local path only, and no session is made.
+    [Theory]
+    [InlineData("/trips?tab=past", "%2Ftrips%3Ftab%3Dpast")]
+    [InlineData("//evil.example", "%2F")]
+    [InlineData("/\\evil.example", "%2F")]
+    [InlineData(null, "%2F")]
+    public async Task A_cancelled_or_failed_sign_in_returns_to_the_sign_in_page_with_a_local_path_and_only_a_failure_is_logged(
+        string? returnUrl, string expectedReturnUrl)
+    {
+        var refusals = new RefusalLog();
+        using var host = api.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(refusals)));
+        using var scope = host.Services.CreateScope();
+        var scheme = new AuthenticationScheme(CustomerSessions.SignInScheme, null, typeof(OpenIdConnectHandler));
+        var properties = returnUrl is null ? null : new AuthenticationProperties { RedirectUri = returnUrl };
+
+        var cancelled = new AccessDeniedContext(new DefaultHttpContext { RequestServices = scope.ServiceProvider }, scheme, new OpenIdConnectOptions())
+        {
+            Properties = properties,
+        };
+        await CustomerSessions.CancelledAsync(cancelled);
+
+        cancelled.Result!.Handled.ShouldBeTrue(); // no ticket, no session
+        cancelled.Response.Headers.Location.ToString().ShouldBe($"/sign-in?error=cancelled&returnUrl={expectedReturnUrl}");
+        cancelled.Response.Headers.SetCookie.ShouldBeEmpty();
+        refusals.Messages.ShouldBeEmpty(); // the customer changed their mind: nothing was refused
+
+        var failed = new RemoteFailureContext(new DefaultHttpContext { RequestServices = scope.ServiceProvider }, scheme, new OpenIdConnectOptions(),
+            new InvalidOperationException("The tenant answered with an error."))
+        {
+            Properties = properties,
+        };
+        await CustomerSessions.FailedAsync(failed);
+
+        failed.Result!.Handled.ShouldBeTrue();
+        failed.Response.Headers.Location.ToString().ShouldBe($"/sign-in?error=failed&returnUrl={expectedReturnUrl}");
+        failed.Response.Headers.SetCookie.ShouldBeEmpty();
+        refusals.Messages.ShouldHaveSingleItem().ShouldContain("(sign-in-failed)");
+    }
+
+    // ADR 0052: end-session ends the local session first, then goes to the tenant when it is configured.
+    [Fact]
+    public async Task End_session_without_a_tenant_clears_the_session_and_returns_to_the_signed_out_page()
+    {
+        using var host = Host();
+        using var client = Client(host);
+        (await SignIn(client, NewAccount())).Dispose();
+
+        using var ended = await client.GetAsync($"{_session}/end-session", Ct);
+
+        ended.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        ended.Headers.Location!.OriginalString.ShouldBe("/?signed-out=1");
+        SessionCleared(ended);
+        (await client.GetAsync(_session, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+
+        using var anonymous = await Client(host).GetAsync($"{_session}/end-session", Ct); // nobody signed in: the same answer
+        anonymous.Headers.Location!.OriginalString.ShouldBe("/?signed-out=1");
+    }
+
+    [Fact]
+    public async Task End_session_with_a_tenant_clears_the_session_and_continues_at_the_tenant_without_a_token()
+    {
+        using var host = TenantHost(endSession: true);
+        using var client = Client(host);
+
+        using var ended = await client.GetAsync($"{_session}/end-session", Ct);
+
+        ended.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        var location = ended.Headers.Location!;
+        location.GetLeftPart(UriPartial.Path).ShouldBe(_endSessionEndpoint);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(location.Query);
+        query["post_logout_redirect_uri"].ToString().ShouldBe("https://localhost/api/v1/session/signed-out");
+        query.ContainsKey("id_token_hint").ShouldBeFalse(); // no tokens are kept (ADR 0028)
+        TenantOptions(host).StateDataFormat.Unprotect(query["state"])!.RedirectUri.ShouldBe("/?signed-out=1");
+        SessionCleared(ended);
+    }
+
+    // F-134: the tenant's step cannot start (no end_session_endpoint, or its metadata unreachable): the local session is
+    // already gone, and the customer lands on the signed-out page.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task End_session_when_the_tenant_step_fails_still_ends_the_local_session(bool? endSession)
+    {
+        using var host = TenantHost(endSession);
+        using var client = Client(host);
+
+        using var ended = await client.GetAsync($"{_session}/end-session", Ct);
+
+        ended.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        ended.Headers.Location!.OriginalString.ShouldBe("/?signed-out=1");
+        SessionCleared(ended);
+    }
+
+    private static void SessionCleared(HttpResponseMessage response)
+    {
+        var cookies = response.Headers.GetValues("Set-Cookie").Select(c => c.ToLowerInvariant()).ToList();
+        cookies.ShouldContain(c => c.StartsWith("__host-tb-customer=;", StringComparison.Ordinal) && c.Contains("expires=thu, 01 jan 1970"));
+        cookies.ShouldContain(c => c.StartsWith("tb-customer-hint=;", StringComparison.Ordinal));
+    }
+
+    // A configured tenant whose metadata is given here (nothing is fetched): with or without an end_session_endpoint, or
+    // (null) with metadata that cannot be read at all.
+    private WebApplicationFactory<Program> TenantHost(bool? endSession) =>
+        api.WithWebHostBuilder(b => b
+            .UseSetting("Authentication:Customers:Authority", _tenantAuthority)
+            .UseSetting("Authentication:Customers:RequiredScope", "orders.readwrite")
+            .UseSetting("Authentication:CustomerSession:Authority", _tenantAuthority)
+            .UseSetting("Authentication:CustomerSession:ClientId", "client")
+            .UseSetting("Authentication:CustomerSession:ClientSecret", "not-a-real-secret")
+            .ConfigureTestServices(services => services.Configure<OpenIdConnectOptions>(CustomerSessions.SignInScheme, options =>
+            {
+                if (endSession is null)
+                {
+                    options.ConfigurationManager = new UnreachableMetadata();
+                    return;
+                }
+
+                options.Configuration = new Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration
+                {
+                    Issuer = _tenantAuthority,
+                    AuthorizationEndpoint = _authorizeEndpoint,
+                    EndSessionEndpoint = endSession.Value ? _endSessionEndpoint : null,
+                };
+            })));
+
+    private static OpenIdConnectOptions TenantOptions(WebApplicationFactory<Program> host) =>
+        host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<OpenIdConnectOptions>>().Get(CustomerSessions.SignInScheme);
+
+    // The challenge: a redirect to the tenant's authorize endpoint (never anywhere else), and the properties in its state.
+    private static async Task<(AuthenticationProperties Properties, Dictionary<string, Microsoft.Extensions.Primitives.StringValues> Query)> Challenge(
+        HttpClient client, WebApplicationFactory<Program> host, string query)
+    {
+        using var challenge = await client.GetAsync($"{_session}/sign-in?{query}", Ct);
+        challenge.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        var location = challenge.Headers.Location!;
+        location.GetLeftPart(UriPartial.Path).ShouldBe(_authorizeEndpoint);
+        var parameters = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(location.Query);
+        parameters["redirect_uri"].ToString().ShouldBe("https://localhost/api/v1/session/callback");
+        return (TenantOptions(host).StateDataFormat.Unprotect(parameters["state"])!, parameters);
+    }
+
+    private sealed class UnreachableMetadata : Microsoft.IdentityModel.Protocols.IConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration>
+    {
+        public Task<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration> GetConfigurationAsync(CancellationToken cancel) =>
+            throw new InvalidOperationException("IDX20803: Unable to obtain configuration (test).");
+
+        public void RequestRefresh()
+        {
+        }
+    }
+
+    // The security log's refusals (CustomerSessionRefused, reason codes only).
+    private sealed class RefusalLog : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (eventId.Name is "CustomerSessionRefused")
+            {
+                Messages.Enqueue(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

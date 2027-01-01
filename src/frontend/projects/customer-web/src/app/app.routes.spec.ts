@@ -20,7 +20,13 @@ describe('app routes', () => {
   });
 
   it('Authenticated_routes_are_client_rendered', () => {
-    for (const path of ['trips', 'booking/:orderId', 'booking/:orderId/itinerary']) {
+    for (const path of [
+      'trips',
+      'account',
+      'sign-in',
+      'booking/:orderId',
+      'booking/:orderId/itinerary',
+    ]) {
       expect(serverRoutes.find((route) => route.path === path)?.renderMode, path).toBe(
         RenderMode.Client,
       );

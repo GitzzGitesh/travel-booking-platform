@@ -1,19 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
+  journeyTimeout,
   requireDatabase,
   routeApiToBackend,
   signInCustomerForDevelopment,
 } from '../../support/api';
 import { fillSearch, results } from '../../support/flight-search';
-import { collectPageErrors, expectNoAccessibilityViolations } from '../../support/page-checks';
+import {
+  collectPageErrors,
+  expectFitsEveryWidth,
+  expectNoAccessibilityViolations,
+  expectTripDocumentDownload,
+} from '../../support/page-checks';
 
 // The booking journey against the real Api and the deterministic mocks (ADR 0028, ADR 0006): a signed-in customer
 // selects a flight, confirms its price, gives the travellers and pays with a test method; the airline confirms.
 test.describe('customer booking', () => {
   test.beforeEach(async ({ page }) => {
     // Whole journeys: a search, a booking and accessibility scans, with each module's first database use.
-    test.slow();
+    test.setTimeout(journeyTimeout);
     requireDatabase();
     await routeApiToBackend(page);
   });
@@ -32,7 +38,8 @@ test.describe('customer booking', () => {
       sameSite: 'Lax',
     });
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    // Signed in: the header shows the account menu, which holds "Sign out" (ADR 0052).
+    await expect(page.getByRole('button', { name: 'Account', exact: true })).toBeVisible();
 
     await fillSearch(page);
     await page.getByRole('button', { name: 'Search flights' }).click();
@@ -47,25 +54,37 @@ test.describe('customer booking', () => {
     await page.getByRole('button', { name: 'Continue to booking' }).click();
     await expect(page).toHaveURL(/\/booking\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('heading', { name: 'Who is travelling' })).toBeVisible();
-    await expectNoAccessibilityViolations(page);
+    // CUS-28: each stage fits 360, 768 and 1440 px with no horizontal scroll, and passes axe at each width.
+    await expectFitsEveryWidth(page);
 
     await page.getByLabel('Given names').fill('Ada');
     await page.getByLabel('Surname').fill('Testperson');
     await page.getByLabel('Date of birth').fill('1990-05-17');
     await page.getByLabel('Gender (as on the document)').selectOption('Female');
     await page.getByLabel('Email').fill('ada.testperson@example.com');
-    await page.getByLabel('Mobile phone (e.g. +447700900123)').fill('+447700900123');
+    // CUS-09: +216 stays preselected; only the national number is typed.
+    await expect(page.getByLabel('Country code')).toHaveValue('TN');
+    await page.locator('#contact-phone').fill('20 123 456');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 
     await expect(page.getByRole('heading', { name: 'Payment' })).toBeFocused();
     await expect(page.getByLabel('Test payment: approved')).toBeChecked();
-    await expectNoAccessibilityViolations(page);
+    await expectFitsEveryWidth(page);
     await page.getByRole('button', { name: /^Pay / }).click();
 
     await expect(page.locator('.summary')).toContainText('Confirmed', {
       timeout: 30_000,
     });
     await expect(page.locator('.summary')).toContainText('Booking reference');
+    // CUS-15: what happens next, for a confirmed flight.
+    await expect(page.getByRole('heading', { name: 'What happens next' })).toBeVisible();
+    await expect(page.locator('.next-steps')).toContainText('Check in with the airline');
+    await expectFitsEveryWidth(page);
+
+    // CUS-16 (ADR 0053): the PDF, and asking for it by email again.
+    await expectTripDocumentDownload(page);
+    await page.getByRole('button', { name: 'Email it to me again' }).click();
+    await expect(page.getByText('We are emailing your travel documents')).toBeVisible();
     await expectNoAccessibilityViolations(page);
 
     // CUS-16: the printable itinerary of this booking. Tickets are issued by the Worker (ADR 0036), which this suite
@@ -77,7 +96,7 @@ test.describe('customer booking', () => {
     await expect(page.locator('.itinerary')).toContainText(
       /Booking reference|Your itinerary is ready once your booking is confirmed/,
     );
-    await expectNoAccessibilityViolations(page);
+    await expectFitsEveryWidth(page);
     await page.goto(bookingUrl);
     await expect(page.locator('.summary')).toContainText('Confirmed', { timeout: 30_000 });
 
@@ -97,7 +116,9 @@ test.describe('customer booking', () => {
       .click();
     await expect(page.getByRole('heading', { name: 'My trips' })).toBeVisible();
     await expect(page.locator('li.trip')).toHaveCount(1);
-    await expectNoAccessibilityViolations(page);
+    // CUS-17: the trip shows its product as text for screen readers.
+    await expect(page.locator('li.trip .trip-product')).toHaveText('Flight');
+    await expectFitsEveryWidth(page);
     expect(errors).toEqual([]);
   });
 
@@ -122,7 +143,7 @@ test.describe('customer booking', () => {
     await page.getByLabel('Date of birth').fill('1985-01-02');
     await page.getByLabel('Gender (as on the document)').selectOption('Male');
     await page.getByLabel('Email').fill('alan.testperson@example.com');
-    await page.getByLabel('Mobile phone (e.g. +447700900123)').fill('+447700900124');
+    await page.locator('#contact-phone').fill('20 123 457');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
     await page.getByLabel('Test payment: declined').check();
     await page.getByRole('button', { name: /^Pay / }).click();

@@ -78,6 +78,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pricing/pricing-rules').then((m) => m.PricingRules),
   },
   {
+    path: 'promo-codes',
+    title: 'Promo codes · Travel booking operations',
+    canActivate: [staffWith('pricing.read')],
+    loadComponent: () => import('./pricing/promo-codes').then((m) => m.PromoCodes),
+  },
+  {
     path: 'outbox',
     title: 'Undelivered messages · Travel booking operations',
     canActivate: [staffWith('outbox.read')],

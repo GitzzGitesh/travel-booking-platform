@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import {
+  journeyTimeout,
   requireDatabase,
   routeApiToBackend,
   signInCustomerForDevelopment,
 } from '../../support/api';
-import { collectPageErrors, expectNoAccessibilityViolations } from '../../support/page-checks';
+import {
+  collectPageErrors,
+  expectFitsEveryWidth,
+  expectNoAccessibilityViolations,
+  expectTripDocumentDownload,
+} from '../../support/page-checks';
 
 /** A date `days` from today, as yyyy-mm-dd: the calendar's data-date. */
 function inDays(days: number): string {
@@ -47,7 +53,7 @@ test.describe('hotel search', () => {
 // confirms its price and terms, names the guest and pays with a test method; the hotel confirms.
 test.describe('hotel booking', () => {
   test.beforeEach(async ({ page }) => {
-    test.slow();
+    test.setTimeout(journeyTimeout);
     requireDatabase();
     await routeApiToBackend(page);
   });
@@ -59,7 +65,8 @@ test.describe('hotel booking', () => {
     await page.goto('/hotels');
     await signInCustomerForDevelopment(page, randomUUID());
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    // Signed in: the header shows the account menu, which holds "Sign out" (ADR 0052).
+    await expect(page.getByRole('button', { name: 'Account', exact: true })).toBeVisible();
 
     await searchParis(page);
     const offers = page.locator('.offer');
@@ -77,23 +84,47 @@ test.describe('hotel booking', () => {
     await expect(page).toHaveURL(/\/booking\/[0-9a-f-]{36}$/);
     await expect(page.getByText('the lead guest (an adult) first')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Back to hotel search' })).toBeVisible();
+    // CUS-28: each stage fits 360, 768 and 1440 px with no horizontal scroll, and passes axe at each width.
+    await expectFitsEveryWidth(page);
 
     await page.getByLabel('Given names').fill('Ada');
     await page.getByLabel('Surname').fill('Testperson');
     await page.getByLabel('Date of birth').fill('1990-05-17');
     await page.getByLabel('Gender (as on the document)').selectOption('Female');
     await page.getByLabel('Email').fill('ada.testperson@example.com');
-    await page.getByLabel('Mobile phone (e.g. +447700900123)').fill('+447700900123');
+    // CUS-09: +216 stays preselected; only the national number is typed.
+    await expect(page.getByLabel('Country code')).toHaveValue('TN');
+    await page.locator('#contact-phone').fill('20 123 456');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 
     await expect(page.getByRole('heading', { name: 'Payment' })).toBeFocused();
     await expect(page.getByText('charged only once the hotel confirms')).toBeVisible();
+    await expectFitsEveryWidth(page);
     await page.getByRole('button', { name: /^Pay / }).click();
 
     await expect(page.locator('.summary')).toContainText('Confirmed', { timeout: 30_000 });
     await expect(page.locator('.summary')).toContainText('Booking reference');
     await expect(page.locator('.summary .reference')).toContainText('MH');
-    await expectNoAccessibilityViolations(page);
+    // CUS-15: what happens next, for a hotel stay.
+    await expect(page.getByRole('heading', { name: 'What happens next' })).toBeVisible();
+    await expect(page.locator('.next-steps')).toContainText(
+      'give the hotel your booking reference',
+    );
+    await expectFitsEveryWidth(page);
+
+    // CUS-16, CUS-28: the stay's itinerary, then the signed-in trips list, at every width.
+    await page.goto(`${page.url()}/itinerary`);
+    await expect(page.getByRole('heading', { name: 'Itinerary', level: 1 })).toBeVisible();
+    await expect(page.locator('.itinerary')).toContainText(
+      /Booking reference|Your itinerary is ready once your booking is confirmed/,
+    );
+    await expectTripDocumentDownload(page); // the voucher, from the itinerary page (ADR 0053)
+    await expectFitsEveryWidth(page);
+    await page.goto('/trips');
+    await expect(page.locator('li.trip')).toHaveCount(1);
+    // CUS-17: the trip shows its product as text for screen readers.
+    await expect(page.locator('li.trip .trip-product')).toHaveText('Hotel');
+    await expectFitsEveryWidth(page);
     expect(errors).toEqual([]);
   });
 });

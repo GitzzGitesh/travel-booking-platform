@@ -128,7 +128,7 @@ internal sealed partial class OrderBookingSettledHandler(
             facts.Add(new FlightNotice(
                 itinerary?.Cabin,
                 [.. (itinerary?.Legs ?? []).SelectMany(l => l.Segments).Select(s => new FlightSegmentNotice(
-                    s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal, s.OriginTimeZone, s.DestinationTimeZone))],
+                    s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal, s.OriginTimeZone, s.DestinationTimeZone, s.MarketingCarrierName))],
                 item.TicketNumbers ?? []));
         }
 
@@ -236,6 +236,20 @@ internal sealed class CustomerCancellationDeclinedHandler(INotificationStore sto
 }
 
 /// <summary>
+/// The customer's travel documents, asked for again (CUS-16, ADR 0053): one notice per request (unique constraint), so a
+/// redelivered event sends nothing more. The PDF is rendered when it is sent, from what is booked then.
+/// </summary>
+internal sealed class TripDocumentsResendRequestedHandler(INotificationStore store, TimeProvider timeProvider) : IIntegrationEventHandler<TripDocumentsResendRequested>
+{
+    public Task HandleAsync(TripDocumentsResendRequested integrationEvent, CancellationToken cancellationToken) =>
+        store.TryAddAsync(
+            Notification.For(NoticeTemplates.TripDocumentsResent, integrationEvent.OrderId, integrationEvent.EventId, NoticeTemplates.Version,
+                new BookingNoticeValues(integrationEvent.OrderId, integrationEvent.BookingReferences, null, null).ToJson(), NoticeTemplates.DefaultCulture,
+                timeProvider.GetUtcNow()),
+            cancellationToken);
+}
+
+/// <summary>
 /// Sends due notices (ADR 0024), each on its own: saved as Sending before the provider is called, so a crash leads to
 /// another send later (at least once). Without a configured provider nothing is sent and notices wait, which is safe.
 /// The recipient is read from Customers at this moment and never stored here; an anonymised order is suppressed.
@@ -245,6 +259,9 @@ internal sealed partial class SendNotificationsJob(
 {
     public const string Name = "notifications.send";
     public const int BatchSize = 20;
+
+    /// <summary>A larger document is not attached (providers limit a message's size): the customer downloads it instead.</summary>
+    public const int MaxAttachmentBytes = 5 * 1024 * 1024;
 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
@@ -304,11 +321,13 @@ internal sealed partial class SendNotificationsJob(
             return await notices.TrySaveAsync(cancellationToken);
         }
 
+        var documents = NoticeTemplates.CarriesDocuments(notice.Kind) ? await DocumentsAsync(services, notice.OrderId, cancellationToken) : null;
+
         // Rendered before anything is sent: a notice that cannot be rendered fails for good (and is alerted on).
         RenderedNotice rendered;
         try
         {
-            rendered = NoticeTemplates.Render(notice.Kind, notice.Culture, BookingNoticeValues.FromJson(notice.Values));
+            rendered = NoticeTemplates.Render(notice.Kind, notice.Culture, BookingNoticeValues.FromJson(notice.Values), documentsAttached: documents is not null);
         }
         catch (Exception exception) when (exception is ArgumentException or System.Text.Json.JsonException or InvalidOperationException)
         {
@@ -326,7 +345,10 @@ internal sealed partial class SendNotificationsJob(
         EmailSendResult result;
         try
         {
-            result = await sender.SendAsync(new EmailMessage(notice.Id, contact.Email, rendered.Subject, rendered.HtmlBody, rendered.TextBody), cancellationToken);
+            result = await sender.SendAsync(
+                new EmailMessage(notice.Id, contact.Email, rendered.Subject, rendered.HtmlBody, rendered.TextBody,
+                    documents is null ? null : [new EmailAttachment(documents.FileName, TripDocument.ContentType, documents.Content)]),
+                cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -358,6 +380,34 @@ internal sealed partial class SendNotificationsJob(
         // If this save loses a race, the notice stays Sending and is sent again after the timeout (at least once).
         return await notices.TrySaveAsync(cancellationToken);
     }
+
+    // F-138: the travel documents, read and rendered now and never stored. A notice is never lost for them: without them it
+    // says where to download them, and operations are alerted (the reason is a code or an exception type, never its text).
+    private async Task<TripDocument?> DocumentsAsync(IServiceProvider services, Guid orderId, CancellationToken cancellationToken)
+    {
+        string reason;
+        try
+        {
+            var document = await services.GetRequiredService<ITripDocuments>().RenderAsync(orderId, cancellationToken);
+            if (document is { Content.Length: <= MaxAttachmentBytes })
+            {
+                return document;
+            }
+
+            reason = document is null ? "unavailable" : "too-large";
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            reason = exception.GetType().Name;
+        }
+
+        LogDocumentUnavailable(logger, orderId, reason);
+        return null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, EventName = "TripDocumentUnavailable",
+        Message = "Alert: order {OrderId}'s travel documents were not attached to its email ({Reason}); the email says where to download them")]
+    private static partial void LogDocumentUnavailable(ILogger logger, Guid orderId, string reason);
 
     [LoggerMessage(Level = LogLevel.Warning, EventName = "NotificationProviderMissing",
         Message = "Customer notices are waiting: no email provider is configured")]

@@ -9,6 +9,7 @@ using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Orders.Domain;
 using TravelBooking.Modules.Payments.Contracts;
+using TravelBooking.Modules.Pricing.Contracts;
 
 namespace TravelBooking.Modules.Orders.UnitTests;
 
@@ -25,6 +26,7 @@ public sealed class AuthorizeCheckoutHandlerTests
     private readonly StubPayments _payments = new();
     private readonly StubTravellers _travellers = new();
     private readonly StubBookings _bookings = new();
+    private readonly StubPromoCodes _promoCodes = new();
     private Order _order = OrderTests.NewOrder();
 
     public AuthorizeCheckoutHandlerTests() => _store.Orders.Add(_order);
@@ -76,6 +78,112 @@ public sealed class AuthorizeCheckoutHandlerTests
 
         _payments.Requests.ShouldHaveSingleItem().Amount.ShouldBe(new Money(273m, currency));
         _bookings.Booked.ShouldHaveSingleItem().AgreedPrice.ShouldBe(new Money(240m, currency));
+    }
+
+    // ---------- Promo codes (ADR 0054) ----------
+
+    private static Money M(decimal amount) => new(amount, OrderTests.Price.Currency);
+
+    private Guid WithPromo(decimal discount)
+    {
+        MarkedUp();
+        var id = Guid.NewGuid();
+        _order.ApplyDiscount(_order.Items[0].Id, "SUMMER10", id, M(discount), new TransitionContext(OrderTests.Now, "customer")).IsSuccess.ShouldBeTrue();
+        _promoCodes.Next = Result<PromoReservation, PromoRejection>.Success(new PromoReservation(id, "SUMMER10", M(discount)));
+        return id;
+    }
+
+    [Fact]
+    public async Task A_discounted_order_authorizes_and_charges_the_discounted_total_and_books_at_the_supplier_net_price()
+    {
+        var redemption = WithPromo(27m);
+        _payments.Amount = M(243m);
+
+        (await Handle()).Value.Status.ShouldBe(CheckoutStatus.Booked);
+
+        _promoCodes.Requests.ShouldHaveSingleItem().CustomerTotal.ShouldBe(M(270m)); // on the price before the discount
+        _payments.Requests.ShouldHaveSingleItem().Amount.ShouldBe(M(243m));
+        _bookings.Booked.ShouldHaveSingleItem().AgreedPrice.ShouldBe(M(240m));
+        _store.Published.OfType<OrderPaymentCaptureRequested>().ShouldHaveSingleItem().Amount.ShouldBe(M(243m));
+        _store.Published.OfType<OrderBookingSettled>().ShouldHaveSingleItem().PromoRedemptionId.ShouldBe(redemption);
+    }
+
+    [Fact]
+    public async Task F149_a_new_price_with_another_discount_is_saved_and_shown_before_anything_is_authorized()
+    {
+        var redemption = WithPromo(27m);
+        _selections.Next = Bookable(parts: ItemPrice.Of(M(290m), M(18m), M(12m), OrderTests.RuleId, 3), quote: Guid.NewGuid());
+        _promoCodes.Next = Result<PromoReservation, PromoRejection>.Success(new PromoReservation(redemption, "SUMMER10", M(32m)));
+
+        (await Handle()).Error.ShouldBeOfType<CheckoutFailure.PromoDiscountChanged>();
+
+        _payments.Requests.ShouldBeEmpty();
+        (_order.Total, _order.Items[0].Discount).ShouldBe((M(288m), M(32m)));
+        _promoCodes.Requests[^1].CustomerTotal.ShouldBe(M(320m));
+
+        _payments.Amount = M(288m);
+        (await Handle()).Value.Status.ShouldBe(CheckoutStatus.Booked); // the customer saw the new total and pays again
+        _payments.Requests.ShouldHaveSingleItem().Amount.ShouldBe(M(288m));
+    }
+
+    [Fact]
+    public async Task F149_an_accepted_new_price_with_the_same_discount_shows_its_new_total_before_anything_is_authorized()
+    {
+        WithPromo(27m);
+        _selections.Next = Bookable(parts: ItemPrice.Of(M(290m), M(18m), M(12m), OrderTests.RuleId, 3), quote: Guid.NewGuid());
+
+        (await Handle()).Error.ShouldBeOfType<CheckoutFailure.PromoDiscountChanged>();
+
+        _payments.Requests.ShouldBeEmpty();
+        (_order.Total, _order.Items[0].Discount).ShouldBe((M(293m), M(27m)));
+
+        _payments.Amount = M(293m);
+        (await Handle()).Value.Status.ShouldBe(CheckoutStatus.Booked);
+    }
+
+    [Fact]
+    public async Task F149_a_code_that_no_longer_applies_is_taken_off_and_nothing_is_authorized()
+    {
+        WithPromo(27m);
+        _promoCodes.Next = Result<PromoReservation, PromoRejection>.Failure(PromoRejection.MinimumSpendNotMet);
+
+        (await Handle()).Error.ShouldBeOfType<CheckoutFailure.PromoDiscountChanged>();
+
+        _payments.Requests.ShouldBeEmpty();
+        (_order.Total, _order.Items[0].PromoCode).ShouldBe((M(270m), null));
+        _store.Published.OfType<OrderPromoCodeRemoved>().ShouldHaveSingleItem().OrderRevision.ShouldBe(_order.Revision);
+    }
+
+    [Fact]
+    public async Task F149_a_new_price_the_discount_would_cover_takes_the_code_off()
+    {
+        WithPromo(100m);
+        _selections.Next = Bookable(price: M(90m), quote: Guid.NewGuid());
+        _promoCodes.Next = Result<PromoReservation, PromoRejection>.Failure(PromoRejection.CoversWholePrice);
+
+        (await Handle()).Error.ShouldBeOfType<CheckoutFailure.PromoDiscountChanged>();
+
+        (_order.Total, _order.Items[0].PromoCode, _payments.Requests.Count).ShouldBe((M(90m), null, 0));
+        _store.Published.OfType<OrderPromoCodeRemoved>().ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task F150_codes_that_cannot_be_read_stop_the_checkout_before_any_payment()
+    {
+        WithPromo(27m);
+        _promoCodes.Next = null;
+
+        await Should.ThrowAsync<PricingUnavailableException>(() => Handle());
+
+        _payments.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task An_order_without_a_code_never_asks_for_one()
+    {
+        await Handle();
+
+        _promoCodes.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -315,7 +423,7 @@ public sealed class AuthorizeCheckoutHandlerTests
     [InlineData("cust-1", "pay-1", "")]
     public async Task Invalid_requests_are_refused(string customer, string key, string token)
     {
-        var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
+        var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _promoCodes, _clock)
             .HandleAsync(new AuthorizeCheckout(_order.Id, customer, key, token, "trace-1"), TestContext.Current.CancellationToken);
 
         result.Error.ShouldBeOfType<CheckoutFailure.InvalidRequest>();
@@ -371,7 +479,7 @@ public sealed class AuthorizeCheckoutHandlerTests
     }
 
     private Task<Result<CheckoutResult, CheckoutFailure>> Handle(string customer = "cust-1", string key = "pay-1") =>
-        new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
+        new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _promoCodes, _clock)
             .HandleAsync(new AuthorizeCheckout(_order.Id, customer, key, "pm_test", "trace-1"), TestContext.Current.CancellationToken);
 
     private Result<BookableFlightSelection, FlightSelectionUnavailable> Bookable(Money? price = null, DateTimeOffset? expiresAt = null, Guid? quote = null, ItemPrice? parts = null)
@@ -430,7 +538,7 @@ public sealed class AuthorizeCheckoutHandlerTests
         var legacy = Order.CreateForFlight("cust-1", "key-1", Guid.NewGuid(), ItemPrice.WithoutCharges(OrderTests.Price), OrderTests.Now.AddMinutes(30), null, new TransitionContext(OrderTests.Now, "customer"));
         _store.Orders.Add(legacy);
 
-        var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
+        var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _promoCodes, _clock)
             .HandleAsync(new AuthorizeCheckout(legacy.Id, "cust-1", "pay-1", "pm_test", "trace-1"), TestContext.Current.CancellationToken);
 
         result.Error.ShouldBeOfType<CheckoutFailure.TravellersIncomplete>();
@@ -473,7 +581,7 @@ public sealed class AuthorizeCheckoutHandlerTests
         _store.Orders.Add(legacy);
         _payments.Resumable = true;
 
-        var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _clock)
+        var result = await new AuthorizeCheckoutHandler(_store, new OrderItemSelections(_selections, new StubHotelSelections()), _payments, _travellers, Orchestrator(), Ticketing(), _promoCodes, _clock)
             .HandleAsync(new AuthorizeCheckout(legacy.Id, "cust-1", "pay-1", "pm_test", "trace-1"), TestContext.Current.CancellationToken);
 
         result.Error.ShouldBe(new CheckoutFailure.AuthorizedButNotBookable(_payments.PaymentId));

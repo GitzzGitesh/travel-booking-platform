@@ -8,6 +8,7 @@ export interface FlightLegSegmentResponse {
   destinationTimeZone: (string | null);
   flightNumber: string;
   marketingCarrier: string;
+  marketingCarrierName: (string | null);
   origin: string;
   originTimeZone: (string | null);
 }

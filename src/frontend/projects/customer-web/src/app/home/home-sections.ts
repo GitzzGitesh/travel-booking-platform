@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { FlightPath } from '../ui/flight-path';
 import { Reveal } from '../ui/reveal';
 import { SharedPhoto } from '../ui/shared-photo';
+import { landingRoutes } from './landing-routes';
 import { offers, type OfferKind } from './offers';
 import { photoDestinations, popularDestinations } from './popular-routes';
 
@@ -126,10 +127,7 @@ type OfferFilter = 'all' | Exclude<OfferKind, 'services'>;
       <ul class="board card">
         @for (destination of destinations; track destination.to.code) {
           <li>
-            <a
-              routerLink="/"
-              [queryParams]="{ from: destination.from[0].code, to: destination.to.code }"
-            >
+            <a [routerLink]="['/flights', destination.slug]">
               <span class="codes" aria-hidden="true"
                 >{{ destination.from[0].code }} → {{ destination.to.code }}</span
               >
@@ -514,7 +512,12 @@ export class HomeSections {
   /** Hands a card's photo to the search page it opens (a view transition; presentation only). */
   protected readonly sharedPhoto = inject(SharedPhoto);
 
-  protected readonly destinations = popularDestinations;
+  /** Each route's own page (CUS-25), so the routes are linked, not only searched. */
+  protected readonly destinations = popularDestinations.map((destination) => ({
+    ...destination,
+    slug: landingRoutes.find((r) => r.from === destination.from[0] && r.to === destination.to)!
+      .slug,
+  }));
   protected readonly places = photoDestinations;
 
   protected readonly filters: readonly { id: OfferFilter; label: string }[] = [

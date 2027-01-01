@@ -60,7 +60,7 @@
 ### After booking
 | ID | Feature | Ours today | Backlog | Needs | Pri | Confirmed |
 |---|---|---|---|---|---|---|
-| CMP-F-23 | E-ticket download and email | None | CUS-16, FLT-03 | Supplier, API | P0 | ☐ |
+| CMP-F-23 | E-ticket download and email | PDF e-ticket itinerary: download, attachment, resend (C5) | CUS-16, FLT-03 | Supplier, API | P0 | ☐ |
 | CMP-F-24 | Cancel with the refund amount shown first | Request only (ADR 0029) | CUS-18, FLT-04 | Supplier | P0 | ☐ |
 | CMP-F-25 | Refund tracker | None | CUS-19 | API, UI | P0 | ☐ |
 | CMP-F-26 | Date change | None | CUS-20 | Supplier | P2 | ☐ |
@@ -86,7 +86,7 @@
 | CMP-H-11 | Strike-through price and discount badge | None | CUS-26 | Business (only for a real, recorded promotion) | P2 | ☐ |
 | CMP-H-12 | Special requests to the hotel | None | — | Supplier | P2 | ☐ |
 | CMP-H-13 | Pay at hotel, or part payment now | Fees payable at the hotel shown | — | Business, Payments | P3 | ☐ |
-| CMP-H-14 | Voucher download and email | None | CUS-16 | API | P0 (for a hotel launch) | ☐ |
+| CMP-H-14 | Voucher download and email | PDF voucher: download, attachment, resend (C5) | CUS-16 | API | P0 (for a hotel launch) | ☐ |
 
 ---
 

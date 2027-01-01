@@ -1,4 +1,5 @@
 import { RenderMode, ServerRoute } from '@angular/ssr';
+import { landingRoutes } from './home/landing-routes';
 import { legalPages } from './legal/legal-pages';
 
 // Per-route render modes (ADR 0009): public pages are prerendered; booking and authenticated pages are client-rendered.
@@ -9,6 +10,12 @@ export const serverRoutes: ServerRoute[] = [
     // Flight search: the form shell is static; searching happens in the browser.
     path: '',
     renderMode: RenderMode.Prerender,
+  },
+  {
+    // One prerendered page per suggested route (CUS-25); any other slug reaches the 404 below.
+    path: 'flights/:route',
+    renderMode: RenderMode.Prerender,
+    getPrerenderParams: async () => landingRoutes.map((route) => ({ route: route.slug })),
   },
   {
     // Hotel search (ADR 0030): a public page like flight search; searching happens in the browser.
@@ -28,6 +35,8 @@ export const serverRoutes: ServerRoute[] = [
   },
   // Signed-in and booking pages: rendered in the browser only, never on the server (ADR 0028: no cookie is forwarded).
   { path: 'trips', renderMode: RenderMode.Client },
+  { path: 'account', renderMode: RenderMode.Client },
+  { path: 'sign-in', renderMode: RenderMode.Client }, // reads the session and the query (ADR 0052)
   { path: 'booking/:orderId', renderMode: RenderMode.Client },
   { path: 'booking/:orderId/itinerary', renderMode: RenderMode.Client },
   {

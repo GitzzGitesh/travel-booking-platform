@@ -15,9 +15,11 @@
   color: var(--color-label);
 }
 
+/* A long email address wraps rather than widen a narrow screen (CUS-28). */
 .channels dd {
   display: flex;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
   gap: var(--space-1) var(--space-4);
   margin: 0;
 }

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Time.Testing;
 using TravelBooking.Modules.Flights.Application;
 using TravelBooking.Modules.Flights.Contracts;
 using TravelBooking.Modules.Flights.Domain;
+using TravelBooking.Modules.Flights.Infrastructure.ReferenceData;
 
 namespace TravelBooking.Modules.Flights.UnitTests;
 
@@ -74,6 +75,31 @@ public sealed class FlightSelectionsTests
     public async Task An_unknown_selection_is_not_found() =>
         (await Selections(SelectedOfferStateTests.NewSelection()).GetBookableAsync(Guid.NewGuid(), SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken))
             .Error.ShouldBe(FlightSelectionUnavailable.NotFound);
+
+    [Fact]
+    public async Task The_itinerary_carries_the_airline_name_from_the_directory()
+    {
+        var offer = SelectedOfferStateTests.NewSelection();
+        var itineraries = new FlightItineraries(new SingleOfferStore(offer), new EmbeddedAirportDirectory(), new EmbeddedAirlineDirectory([new Airline("ZZ", "Zulu Air")]));
+
+        var segment = (await itineraries.GetItineraryAsync(offer.Id, TestContext.Current.CancellationToken)).ShouldNotBeNull().Legs.Single().Segments.Single();
+
+        segment.MarketingCarrier.ShouldBe("ZZ");
+        segment.MarketingCarrierName.ShouldBe("Zulu Air");
+    }
+
+    [Fact]
+    public async Task F135_an_airline_outside_the_directory_keeps_its_code_and_has_no_name()
+    {
+        var offer = SelectedOfferStateTests.NewSelection(); // ZZ is not in the embedded dataset
+        var itineraries = new FlightItineraries(new SingleOfferStore(offer), new EmbeddedAirportDirectory(), new EmbeddedAirlineDirectory());
+
+        var segment = (await itineraries.GetItineraryAsync(offer.Id, TestContext.Current.CancellationToken)).ShouldNotBeNull().Legs.Single().Segments.Single();
+
+        segment.MarketingCarrier.ShouldBe("ZZ");
+        segment.FlightNumber.ShouldBe("ZZ123");
+        segment.MarketingCarrierName.ShouldBeNull();
+    }
 
     // GetBookableAsync reads the store only: the revalidation handler is never called here.
     private FlightSelections Selections(SelectedOffer offer) =>

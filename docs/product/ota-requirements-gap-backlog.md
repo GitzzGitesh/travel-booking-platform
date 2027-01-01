@@ -88,32 +88,32 @@ Each table below has two parts, matched by ID:
 | CUS-01 | Flight search, one-way and return | Validated search, cabin, 1–9 passengers | `cw/flights/flight-search-page.ts`; E2E `tests/e2e/specs/customer-web/flight-search.spec.ts` | Verified (mock) |
 | CUS-02 | Multi-city | Up to 6 legs | Disabled "Soon" (`flight-search-page.html:36`) | Not implemented |
 | CUS-03 | Airport and city autocomplete | Type a city or airport name, in FR/AR | Batch 6 (F-90): `GET /api/v1/flights/airports` (anonymous, Anonymous rate limit, `Cache-Control: public, max-age=3600`) over our own airports dataset (121 airports, every Tunisian commercial airport; city, airport-name and code search, diacritics folded); customer-web From and To are an ARIA 1.2 combobox (`cw/flights/search/airport-combobox.ts`): typing "Tunis" and choosing sets TUN, a typed three-letter code still searches when the lookup is down or rate-limited. English names only. Deferred: FR/AR names and aliases (L10N), a city as "any airport" (metro codes, depends on the supplier, Q6), search by country name, a licensed dataset (replace behind `IAirportDirectory`), hotel destination autocomplete | Done (English) |
-| CUS-04 | Results: sort and filters | Price, duration, stops, time, airline name, refundable, baggage | Sort ×3; filters for stops, time, airline (by name from our 50-airline dataset, the code when unknown), maximum price (one currency only), maximum journey time (only when every leg's time is known; `durationMinutes` per slice), checked bag and refundable (only when the fare states them) (`cw/flights/flight-filtering.ts`, batch 6). Deferred: airline names on the booking, itinerary and email pages; airline logos | Done |
+| CUS-04 | Results: sort and filters | Price, duration, stops, time, airline name, refundable, baggage | Sort ×3; filters for stops, time, airline (by name from our 50-airline dataset, the code when unknown), maximum price (one currency only), maximum journey time (only when every leg's time is known; `durationMinutes` per slice), checked bag and refundable (only when the fare states them) (`cw/flights/flight-filtering.ts`, batch 6). C3: airline names on the booking page, the itinerary page and the confirmation email (`FlightItinerarySegment.MarketingCarrierName`, `marketingCarrierName`, notice template v3; the code when unknown, F-135). Deferred: airline logos | Done |
 | CUS-05 | Fare details: baggage, rules | Bags, cabin bag, refund and change rules, fare family | Short summary (`flight-format.ts`); full rules absent | Partial |
 | CUS-06 | Price breakdown | Base, taxes, fees per passenger type, agency fee | customer-web renders the server breakdown (per passenger type fare and taxes, service fee, total) at selection and at payment, and the price-changed panels show the fee change; results say "incl. service fee"; orders return `priceBreakdown` (fare, fee, total), never the markup or net price (ADR 0038) | Implemented |
 | CUS-07 | Price change, expiry, sold out | Explicit acceptance; never charge more silently | F-01/02/03; unit and E2E tests | Verified |
 | CUS-08 | Hotel search and results | Destination name, multi-room, photos, filters | One room, IATA city code, no media (`cw/hotels`) | Partial (mock) |
-| CUS-09 | Traveller entry | Validated names (Latin), date of birth for passenger type, contact | `cw/booking/booking-page.ts`; Customers endpoints; `OrderTravellerEndpointTests` | Verified |
+| CUS-09 | Traveller entry | Validated names (Latin), date of birth for passenger type, contact | `cw/booking/booking-page.ts` (C3: the +216 phone field, country selects for nationality and issuing country, a Latin-letters hint linked to the names); Customers endpoints; `OrderTravellerEndpointTests` | Verified |
 | CUS-10 | Travel documents | Only when required; encrypted | ADR 0020; mock ZDR | Verified |
-| CUS-11 | Sign-in, sign-out, session expiry | Real identity provider; federated sign-out | BFF (ADR 0028); `CustomerSessionTests` (14); Development identity only | Insufficiently verified |
+| CUS-11 | Sign-in, sign-out, session expiry | Real identity provider; federated sign-out | BFF (ADR 0028); C2 (ADR 0052): `cw/sign-in/sign-in-page.ts` (`/sign-in`: sign in or create account with `prompt=create`, cancelled, failed and unavailable messages, local return paths only), `GET /session/sign-in-options`, federated sign-out `GET /session/end-session`, the expiry notice that keeps the page, the header Account menu; `CustomerSessionTests` (21 tests, 36 cases), F-130 to F-134. Development identity only until the tenant exists | Insufficiently verified (code done; no tenant yet) |
 | CUS-12 | Order creation, idempotent | One order per selection and key | `Orders/Application/CreateOrderHandler`; unique indexes | Verified |
 | CUS-13 | Tunisian card payment | Hosted gateway page, 3DS, TND | Mock test methods; Stripe test keys only | External |
 | CUS-14 | Payment states | Pending, declined/retry, 3DS, booking pending, failed | `booking-page.ts`; E2E decline then retry | Verified (mock) |
-| CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page; the confirmation email lists the flights (local times with zones) and ticket numbers (batch 4); a printable itinerary page. No PDF or FR/AR | Partial |
-| CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | Batch 4: ticket numbers on the order API and booking page; the e-ticket confirmation email (flights and ticket numbers; the stay for hotels); a printable HTML itinerary for flights and hotels (`/booking/:orderId/itinerary`). Deferred: PDF and email attachment (need a library), FR/AR, a customer resend, a staff resend, tickets per passenger | Partial |
-| CUS-17 | My trips | Upcoming/past, route, dates, status | `cw/trips/trips-page.ts` basic list | Partial |
+| CUS-15 | Confirmation | Reference, itinerary, what happens next | Booking page; the confirmation email lists the flights (local times with zones) and ticket numbers (batch 4); a printable itinerary page; C3: a "What happens next" card per status and product (`cw/booking/next-steps.ts`). C5: the PDF. No FR/AR | Done (EN) |
+| CUS-16 | E-ticket, itinerary, voucher | Ticket numbers, PDF, email, resend | Batch 4: ticket numbers on the order API and booking page; the e-ticket confirmation email (flights and ticket numbers; the stay for hotels); a printable HTML itinerary for flights and hotels (`/booking/:orderId/itinerary`). C5 (ADR 0053): the PDF itinerary and voucher, attached to the confirmation, downloaded and emailed again by the customer. Left: FR/AR, a staff resend (BO-6), tickets per passenger, the issuer's details (Q30) | Done for customers (EN) |
+| CUS-17 | My trips | Upcoming/past, route, dates, status | `cw/trips/trips-page.ts`: route codes or the hotel, dates, upcoming/past, reference, price; C4: a plane or bed icon with visually hidden "Flight" or "Hotel", status tones (success for Confirmed/PartiallyConfirmed, info for Pending, muted for Failed, Abandoned and Cancelled), and an empty tab with older pages left says "No upcoming trips in your latest bookings" above "Show older trips". Deferred: a server-side upcoming filter, airline logos | Done |
 | CUS-18 | Cancellation with quote | Show refundable amount before confirming | Request only (ADR 0029). Staff see the refund quote before cancelling (ADR 0037, F-41); batch 4: the customer sees an indicative quote before asking (`GET /api/v1/orders/{orderId}/cancellation-quote`, F-68); staff still cancel. Self-service cancellation waits on Q22 | Partial |
 | CUS-19 | Refund tracking | Refund amount and status on the booking | Batch 4: `refunds` on `GET /api/v1/orders/{id}` (customer status, amount once approved, dates; F-68) and on the booking page | Done |
 | CUS-20 | Changes and exchanges | Date change and re-issue | none | Not implemented |
-| CUS-21 | Account and profile | Profile, contact, preferences | none | Not implemented |
-| CUS-22 | Saved travellers | With consent | none | Not implemented |
+| CUS-21 | Account and profile | Profile, contact, preferences | `cw/account/account-page.ts`, `profile-form.ts`; `/api/v1/customers/me/profile` (ADR 0051); `CustomerAccountTests` | Verified (C1; booking contact prefill C3) |
+| CUS-22 | Saved travellers | With consent | `cw/account/saved-travellers.ts`; `/api/v1/customers/me/travellers` (ADR 0051); `CustomerAccountTests` | Verified (C1: API and account page; C3: the booking-page picker, F-136) |
 | CUS-23 | Legal pages and consent | CGV/terms, privacy, cookies, agency identity, withdrawal right, price validity | Batch 7: four prerendered shells (`/legal/terms`, `/legal/privacy`, `/legal/cookies`, `/legal/notice`), linked from the footer, each with a "Draft awaiting counsel" notice, the topics it will cover and robots noindex; only facts already true (company, head office and email; the cookies the site sets). No legal wording | Shells done; texts await counsel (Q25) |
 | CUS-24 | Support, 404 and error pages | Branded 404/500, help | Batch 7 (F-91): a wildcard route to a branded 404 page sent with HTTP 404 and `no-store` (an unknown legal slug too; the URL is never echoed); a static branded 500 page sent by the SSR error handler with HTTP 500 and `no-store`, plain text if it cannot be read; a prerendered help page (`/help`) with the footer contact channels, finding a booking, references, cancellation requests (Q22) and offline-only bookings (Q13); Help in the footer | Done |
-| CUS-25 | Homepage discovery | Popular routes, offers, SEO landing pages | Search form + 3 cards | Partial |
-| CUS-26 | Promotions and promo codes | Server-side validated discounts | none | Not implemented |
+| CUS-25 | Homepage discovery | Popular routes, offers, SEO landing pages | Home page routes, offers and places; C6: 18 prerendered route pages with a filled-in search, description, Open Graph and canonical tags, `robots.txt` and `sitemap.xml` (off until `PUBLIC_ORIGIN` is set, Q32) | Done |
+| CUS-26 | Promotions and promo codes | Server-side validated discounts | C7 (ADR 0054): promo codes with maker-checker in admin-web, limits, one use per order, applied on the booking page. Left: automatic offers and strike-through prices | Done for promo codes |
 | CUS-27 | Accessibility | WCAG 2.2 AA | axe on all E2E journeys (`tests/e2e/support/page-checks.ts`) | Verified (EN, LTR) |
-| CUS-28 | Responsive | 360/768/1440, no horizontal scroll | Flights E2E at 360/390/768 | Partial (other pages not E2E-checked) |
-| CUS-29 | Notification preferences and marketing opt-in | Explicit opt-in (R-4) | none | Not implemented |
+| CUS-28 | Responsive | 360/768/1440, no horizontal scroll | Flights E2E at 360/390/768; C4: `expectNoHorizontalScroll` and `expectFitsEveryWidth` (`tests/e2e/support/page-checks.ts`), `customer-web/responsive.spec.ts` (home, hotels, trips and account signed out, help, a legal page, sign-in, 404, each at 360/768/1440 with axe), and every booking stage, the itinerary and signed-in My trips in the flight and hotel journeys at the three widths; references, ticket numbers and emails wrap (`overflow-wrap: anywhere`) | Done |
+| CUS-29 | Notification preferences and marketing opt-in | Explicit opt-in (R-4) | `cw/account/marketing-preference.ts`; `/api/v1/customers/me/marketing-consent`, append-only `customers.MarketingConsents` (ADR 0051) | Verified (C1; no marketing email is sent until a sender exists, BO-19) |
 
 ### What to do
 
@@ -127,27 +127,27 @@ Each table below has two parts, matched by ID:
 | CUS-06 | Render the breakdown + fee line | P0 | 2/3/5 | Breakdown on selection and payment matches the server | M1 |
 | CUS-07 | — | — | — | Re-verify with the real supplier | M3 |
 | CUS-08 | Hotels phase 2 (see HTL) | P1 | 8/12/18 | Benchmark hotel UX | Post |
-| CUS-09 | +216 default, country picker, transliteration hint | P0 | 2/3/5 | Tunisian traveller completes the form unaided | M4 |
+| CUS-09 | +216 default, country picker, transliteration hint | P0 | 2/3/5 | Tunisian traveller completes the form unaided. C1: the shared `shared/countries.ts` and `shared/phone-field.ts` (+216 preselected, E.164), used on the account page. Done in C3 on the booking form (phone field, country selects, Latin-letters hint) | M4 |
 | CUS-10 | Identity card (CIN) rules if suppliers accept it | P1 | 1/2/3 | Per supplier requirement | Prod |
-| CUS-11 | Provision the tenant; Staging smoke test; end-session | P0 | 3/5/8 (in PLT-05) | Real sign-in in Staging | M2 |
+| CUS-11 | Provision the tenant; Staging smoke test (end-session built in C2) | P0 | 3/5/8 (in PLT-05) | Real sign-in in Staging, following `docs/runbooks/customer-sign-in.md` | M2 |
 | CUS-12 | — | — | — | — | — |
 | CUS-13 | Redirect entry mode, return page, TND 3-decimal fix (`booking/stripe.ts` `minorUnits`) | P0 | in PAY-01 | Sandbox payment completes and returns | M3 |
 | CUS-14 | Add redirect-return states | P0 | in PAY-01 | All states with the real gateway sandbox | M3 |
-| CUS-15 | Printable itinerary, next steps | P0 | in CUS-16 | Customer can print or save | M4 |
+| CUS-15 | Printable itinerary, next steps | P0 | in CUS-16 | Customer can print or save. Next steps done in C3, the PDF in C5 | M4 |
 | CUS-16 | Ticket numbers from the supplier; PDF itinerary in FR/AR/EN; email attachment; resend | P0 | 6/10/16 | E-ticket received in Staging | M4 |
 | CUS-17 | Route, dates, upcoming/past | P1 | 2/3/5 | Trips list matches the design | M4 |
 | CUS-18 | Quote from fare rules or supplier (needs FLT-04) | P0 | in FLT-04 | Quote shown; staff complete it | M4 |
 | CUS-19 | Add refund summary to the order API and UI | P0 | 2/3/5 | Customer sees refund state | M4 |
 | CUS-20 | Supplier exchange API; at launch, support handles it | P2 | 10/15/25 | — | Post |
-| CUS-21 | Basic account page | P1 | 3/5/8 | Profile editable | Prod |
-| CUS-22 | Traveller profiles with consent | P2 | 5/8/12 | — | Post |
+| CUS-21 | Basic account page | P1 | 3/5/8 | Profile editable. Done in C1 (customer-site plan) | Prod |
+| CUS-22 | Traveller profiles with consent | P2 | 5/8/12 | API and account page done in C1; the booking picker done in C3 | Post |
 | CUS-23 | Counsel drafts; pages, footer, terms checkbox with evidence (see CMP-02) | P0 | 3/5/8 | Counsel sign-off; acceptance recorded per order. Shells and footer links done in batch 7; texts await counsel (Q25) | M4 |
 | CUS-24 | Wildcard route, SSR 500 page, help page | P0 | 2/3/5 | No unbranded errors. Done in batch 7 | M4 |
-| CUS-25 | Popular Tunisian routes, SEO pages | P1 | 3/5/8 | — | Prod |
-| CUS-26 | Promotion engine with maker-checker | P2 | 8/12/18 | — | Post |
+| CUS-25 | Popular Tunisian routes, SEO pages | P1 | 3/5/8 | Done in C6; the public domain is open (Q32) | Prod |
+| CUS-26 | Promotion engine with maker-checker | P2 | 8/12/18 | Promo codes done in C7; policy open (Q33) | Post |
 | CUS-27 | Re-run in FR and AR (RTL) | P0 | in L10N | axe passes in all locales | M4 |
 | CUS-28 | E2E responsive checks for booking, trips, hotels | P1 | 1/2/3 | No overflow on any page | M4 |
-| CUS-29 | Opt-in capture and preference page | P0 | 2/3/5 | Opt-in recorded with timestamp and text version | M4 |
+| CUS-29 | Opt-in capture and preference page | P0 | 2/3/5 | Opt-in recorded with timestamp and text version. Done in C1 (draft wording until counsel, Q27) | M4 |
 
 ---
 
@@ -329,7 +329,7 @@ FLT-01 to FLT-05 depend on FLT-08. FLT-03 and FLT-04 also depend on the ticketin
 |---|---|---|---|
 | NTF-01 | Email delivery | `RecordingEmailSender` only (`Worker/WorkerComposition.cs:46`); ADR 0024 | Not implemented |
 | NTF-02 | Templates in FR/AR/EN | English notices | Not implemented |
-| NTF-03 | E-ticket and itinerary document | See CUS-16 | Partial (batch 4: the e-ticket confirmation email and the HTML itinerary; no PDF or attachment) |
+| NTF-03 | E-ticket and itinerary document | See CUS-16 | Done for customers (batch 4: the e-ticket email and the HTML itinerary; C5: the PDF, attached and resent, ADR 0053) |
 | NTF-04 | SMS or WhatsApp | none | Business decision |
 
 ### What to do
@@ -377,7 +377,7 @@ All CMP rows are **Not implemented** today. Most need counsel first; every row i
 |---|---|---|---|---|---|---|
 | CMP-01 | INPDP declaration and transfer authorisation inputs | Processing inventory and data-flow map from engineering | P0 | 2/3/5 | Filing submitted by the client | M2 |
 | CMP-02 | Consent and terms acceptance evidence | Store the terms version and acceptance time per order; separate marketing opt-in | P0 | 2/3/5 | Evidence exportable. **Deferred (batch 7):** an acceptance record must name a versioned, approved text, so recording acceptance of a draft would evidence consent to nothing; the orders column, migration and contract change are built with the approved texts in one change, once counsel answers Q25 (one text or several, FR/AR, withdrawal wording R-12, BIZ-04) | M4 |
-| CMP-03 | Data-subject requests | Access export, rectification, objection workflow (staff tool) | P0 | 3/5/8 | A request is fulfilled within the policy | M4 |
+| CMP-03 | Data-subject requests | Access export, rectification, objection workflow (staff tool) | P0 | 3/5/8 | A request is fulfilled within the policy. Includes an audited staff erasure of account data (`customers.Profiles`, `customers.SavedTravellers`, ADR 0051) under a personal-data permission; until then the runbook sends the customer to `/account` and forbids manual deletes (C1 review) | M4 |
 | CMP-04 | Children's data | Counsel's opinion on art. 28; implement the agreed basis | P0 | 1/2/4 | Counsel sign-off | M4 |
 | CMP-05 | Destruction process | Counsel on art. 45; document the purge evidence | P1 | 1/2/3 | Purge evidence report | Prod |
 | CMP-06 | Security audit (ANCS / 2007 arrêté) | External auditor; remediation | P0 | in QA-04 | Audit report | Pilot |
