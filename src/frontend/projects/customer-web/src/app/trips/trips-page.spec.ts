@@ -282,4 +282,21 @@ describe('TripsPage', () => {
     expect(element.querySelectorAll('li.trip').length).toBe(0);
     expect(element.textContent).toContain('Sign in to see your trips.');
   });
+
+  it('never tells a signed-in customer to sign in because the session could not be read (F-155)', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TripsPage);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/v1/session').flush(null, { status: 429, statusText: 'Too Many Requests' });
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('We could not load your trips.');
+    expect(text).not.toContain('Sign in to see your trips.');
+  });
 });

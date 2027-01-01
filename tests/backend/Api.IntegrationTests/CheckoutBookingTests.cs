@@ -417,7 +417,11 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         var cursor = page.GetProperty("nextCursor").GetString();
         using var second = await Send(HttpMethod.Get, $"/api/v1/orders?limit=1&cursor={cursor}", token);
         var last = await Read(second);
-        last.GetProperty("orders").EnumerateArray().Single().GetProperty("orderId").GetGuid().ShouldBe(older);
+        var trip = last.GetProperty("orders").EnumerateArray().Single();
+        trip.GetProperty("orderId").GetGuid().ShouldBe(older);
+        // My trips shows the route and the dates, and splits upcoming from past by them: the list says what was booked.
+        var flown = trip.GetProperty("items")[0].GetProperty("flight").GetProperty("legs")[0].GetProperty("segments")[0];
+        (flown.GetProperty("origin").GetString(), flown.GetProperty("destination").GetString()).ShouldBe(("LHR", "JFK"));
         using var third = await Send(HttpMethod.Get, $"/api/v1/orders?limit=1&cursor={last.GetProperty("nextCursor").GetString()}", token);
         (await Read(third)).GetProperty("orders").GetArrayLength().ShouldBe(0);
 

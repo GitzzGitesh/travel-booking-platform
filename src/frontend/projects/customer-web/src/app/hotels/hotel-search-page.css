@@ -10,6 +10,24 @@
   margin: 0;
 }
 
+/* The destination is the tile's value line, as the airport field is (airport-combobox.css): never a box in the tile. */
+.code-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+
+.code-input::placeholder {
+  font-size: 1em;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-label);
+  opacity: 1;
+}
+
 .guests label {
   display: grid;
   gap: var(--space-1);

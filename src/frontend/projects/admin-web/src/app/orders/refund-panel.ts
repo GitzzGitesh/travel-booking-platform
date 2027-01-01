@@ -28,7 +28,7 @@ import type {
 import { describeProblem, problemType } from '../shared/problems';
 import { ReasonForm, reasonPattern } from '../shared/reason-form';
 import { StaffSession } from '../staff-session';
-import { MoneyPipe } from '../shared/money';
+import { formatMoney, MoneyPipe } from '../shared/money';
 import { StatusBadge } from '../shared/status';
 
 /** The server's format for amounts (RefundCaseRequest): digits, with up to four decimals. */
@@ -463,7 +463,7 @@ export class RefundPanel {
         case 'Rejected':
           return 'The supplier refused to cancel: the booking stands. You can record a cancellation agreed at its desk.';
         default:
-          return `Case opened: a refund of ${opened.amount.amount} ${opened.amount.currency} waits for a different person's approval.`;
+          return `Case opened: a refund of ${formatMoney(opened.amount)} waits for a different person's approval.`;
       }
     });
   }
@@ -531,7 +531,7 @@ export class RefundPanel {
       this.statementKey = null;
       return stated.status === 'NoRefund'
         ? 'Recorded: the supplier refunds nothing, so nothing is refunded.'
-        : `Recorded: a refund of ${stated.amount.amount} ${stated.amount.currency} waits for a different person's approval.`;
+        : `Recorded: a refund of ${formatMoney(stated.amount)} waits for a different person's approval.`;
     });
   }
 

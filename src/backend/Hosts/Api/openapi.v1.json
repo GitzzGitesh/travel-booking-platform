@@ -3954,7 +3954,8 @@
           "checkOut",
           "nights",
           "room",
-          "board"
+          "board",
+          "timeZone"
         ],
         "type": "object",
         "properties": {
@@ -3978,6 +3979,9 @@
             "type": "string"
           },
           "board": {
+            "type": "string"
+          },
+          "timeZone": {
             "type": "string"
           }
         }

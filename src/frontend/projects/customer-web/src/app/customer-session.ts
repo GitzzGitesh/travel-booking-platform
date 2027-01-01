@@ -231,6 +231,9 @@ export class CustomerSession {
         this.dropHint();
       }
       this.current.set(signedOut ? { kind: 'signed-out' } : { kind: 'unavailable' });
+      if (!signedOut) {
+        this.loading = null; // not an answer: the next page, or a retry, asks again
+      }
     }
   }
 

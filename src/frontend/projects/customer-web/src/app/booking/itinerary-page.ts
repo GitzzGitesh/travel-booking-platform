@@ -59,7 +59,7 @@ function itemView(item: OrderItemResponse) {
           address: hotel.address,
           dates: `${localDate(hotel.checkIn)} – ${localDate(hotel.checkOut)} (${hotel.nights} ${hotel.nights === 1 ? 'night' : 'nights'})`,
           room: `${hotel.room}, ${boardLabel(hotel.board)}`,
-          terms: cancellationTermsText(item.cancellation),
+          terms: cancellationTermsText(item.cancellation, hotel.timeZone),
         }
       : null,
     breakdown: item.priceBreakdown,
@@ -126,7 +126,9 @@ export class ItineraryPage {
   private async load(): Promise<void> {
     await this.session.load();
     if (!this.session.signedIn()) {
-      this.state.set({ kind: 'signed-out' });
+      this.state.set({
+        kind: this.session.state().kind === 'unavailable' ? 'error' : 'signed-out',
+      });
       return;
     }
     try {

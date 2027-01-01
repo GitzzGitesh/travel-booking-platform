@@ -186,9 +186,9 @@ export class BookingPage {
   protected readonly supplier = computed(() => (this.isHotel() ? 'hotel' : 'airline'));
   /** What is booked: "flight" or "room". */
   protected readonly product = computed(() => (this.isHotel() ? 'room' : 'flight'));
-  /** A hotel stay's agreed cancellation terms, which its refund follows (ADR 0030 §7); the deadline in the customer's own zone, labelled. */
+  /** A hotel stay's agreed cancellation terms, which its refund follows (ADR 0030 §7); the deadline in the hotel's own zone, labelled. */
   protected readonly cancellationTerms = computed(() =>
-    cancellationTermsText(this.item()?.cancellation),
+    cancellationTermsText(this.item()?.cancellation, this.item()?.hotel?.timeZone),
   );
   /** The supplier's ticket numbers once the flight is ticketed (ADR 0036); none for a hotel, or a cancelled or failed flight. */
   protected readonly ticketNumbers = computed(() => this.item()?.ticketNumbers ?? []);
@@ -729,7 +729,7 @@ export class BookingPage {
 
   /** The order after a promo code was applied or removed: its new total, or still a confirmed price to settle at payment. */
   protected promoChanged(order: OrderResponse): void {
-    this.state.set({ kind: 'ready', order });
+    this.showAnswer(order);
     this.showCardTotal();
     const total = order.items[0]?.agreedPrice;
     this.message.set(
@@ -810,7 +810,10 @@ export class BookingPage {
       body: { paymentMethodToken: this.paymentMethod.value },
     });
     if (result.order) {
-      this.state.set({ kind: 'ready', order: result.order });
+      this.showAnswer(result.order);
+      if (result.order.status === 'Confirmed' || result.order.status === 'PartiallyConfirmed') {
+        void this.readBookedTravellers();
+      }
     }
     this.promoLocked.set(true); // until this attempt is over (endAttempt)
     switch (result.outcome) {
@@ -888,6 +891,9 @@ export class BookingPage {
       await delay(pollEvery);
       const order = await this.api.invoke(getOrder, { orderId: this.orderId });
       this.state.set({ kind: 'ready', order });
+      if (order.status === 'Confirmed' || order.status === 'PartiallyConfirmed') {
+        void this.readBookedTravellers();
+      }
       if (order.status !== 'Pending') {
         this.message.set(null);
         return;
@@ -1048,7 +1054,9 @@ export class BookingPage {
   private async load(): Promise<void> {
     await this.session.load();
     if (!this.session.signedIn()) {
-      this.state.set({ kind: 'signed-out' });
+      this.state.set({
+        kind: this.session.state().kind === 'unavailable' ? 'error' : 'signed-out',
+      });
       return;
     }
     try {
@@ -1094,6 +1102,27 @@ export class BookingPage {
     this.goTo('payment');
     this.message.set({ tone: 'info', text: 'We are checking your earlier payment…' });
     await this.act(() => this.checkout(stored.key, 0));
+  }
+
+  // The checkout and promo answers leave out what was booked (the order page's own read has it): keep what is on screen,
+  // so the flights or the stay never disappear at payment or on the confirmation.
+  private showAnswer(order: OrderResponse): void {
+    const before = this.state();
+    const known = before.kind === 'ready' ? before.order.items : [];
+    this.state.set({
+      kind: 'ready',
+      order: {
+        ...order,
+        items: order.items.map((item) => {
+          const shown = known.find((k) => k.itemId === item.itemId);
+          return {
+            ...item,
+            flight: item.flight ?? shown?.flight ?? null,
+            hotel: item.hotel ?? shown?.hotel ?? null,
+          };
+        }),
+      },
+    });
   }
 
   private async reload(): Promise<void> {

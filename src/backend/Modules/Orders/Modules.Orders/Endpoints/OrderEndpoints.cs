@@ -378,7 +378,7 @@ internal sealed record OrderPriceBreakdownResponse(OrderAmountResponse Fare, Ord
     private static OrderAmountResponse Amount(Money money) => new((money.Amount + 0.0000m).ToString(CultureInfo.InvariantCulture), money.Currency.Value);
 }
 
-/// <summary>The flights of a flight item (local times at each airport) and its passenger mix. On the order page only.</summary>
+/// <summary>The flights of a flight item (local times at each airport) and its passenger mix. On the order page and in My trips.</summary>
 internal sealed record FlightItineraryResponse(IReadOnlyList<FlightLegResponse> Legs, string Cabin, int Adults, int Children, int Infants)
 {
     public static FlightItineraryResponse From(FlightItinerary itinerary) => new(
@@ -399,12 +399,13 @@ internal sealed record FlightLegSegmentResponse(
     string MarketingCarrier, string FlightNumber, string Origin, string Destination, DateTime DepartureLocal, DateTime ArrivalLocal,
     string? OriginTimeZone, string? DestinationTimeZone, string? MarketingCarrierName);
 
-/// <summary>The stay of a hotel item: the property, its local dates, the room and board. On the order page only.</summary>
-internal sealed record HotelStayResponse(string Hotel, string Address, string CheckIn, string CheckOut, int Nights, string Room, string Board)
+/// <summary>The stay of a hotel item: the property, its local dates, the room and board. On the order page and in My trips.</summary>
+/// <param name="TimeZone">The property's IANA time zone: its cancellation deadline is shown in it.</param>
+internal sealed record HotelStayResponse(string Hotel, string Address, string CheckIn, string CheckOut, int Nights, string Room, string Board, string TimeZone)
 {
     public static HotelStayResponse From(HotelStay stay) => new(
         stay.PropertyName, stay.AddressLine, stay.CheckIn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        stay.CheckOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stay.Nights, stay.Room, stay.Board);
+        stay.CheckOut.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), stay.Nights, stay.Room, stay.Board, stay.TimeZone);
 }
 
 /// <summary>

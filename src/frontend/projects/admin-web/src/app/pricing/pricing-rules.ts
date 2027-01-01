@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import {
   Api,
   decidePricingChange,
@@ -455,12 +455,6 @@ export class PricingRules {
   protected readonly feePerPassenger = signal('0');
   protected readonly reason = signal('');
 
-  /** The signed-in staff member, as the server names the requester ("staff:{id}"). */
-  private readonly me = computed(() => {
-    const id = this.session.staffId();
-    return id ? `staff:${id}` : null;
-  });
-
   // Kept until the server answers; a changed request gets a new key, so a replay never carries other details.
   private idempotencyKey: string | null = null;
 
@@ -498,7 +492,7 @@ export class PricingRules {
   }
 
   protected own(change: PricingChangeResponse): boolean {
-    return this.me() !== null && change.requestedBy === this.me();
+    return change.requestedBy === this.session.staffId(); // both "staff:{id}", as the server names people
   }
 
   protected async propose(event: Event): Promise<void> {

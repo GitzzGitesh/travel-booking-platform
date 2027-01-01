@@ -30,7 +30,7 @@ internal static class CancellationRequestEndpoints
 
     // Newest first; the cursor is the last order's creation time (ticks) and id.
     public static async Task<Results<Ok<OrderPage>, ProblemHttpResult>> ListMine(
-        ClaimsPrincipal user, IOrderHistory history, CancellationToken cancellationToken, int limit = 20, string? cursor = null)
+        ClaimsPrincipal user, IOrderHistory history, CustomerOrderDetailsQuery details, CancellationToken cancellationToken, int limit = 20, string? cursor = null)
     {
         if (limit is < 1 or > MaxPageSize)
         {
@@ -52,7 +52,9 @@ internal static class CancellationRequestEndpoints
 
         var page = await history.FindForCustomerAsync(user.CustomerId()!, before, limit, cancellationToken);
         var next = page.Count == limit ? $"{page[^1].CreatedAt.UtcTicks.ToString(CultureInfo.InvariantCulture)}_{page[^1].Id:N}" : null;
-        return TypedResults.Ok(new OrderPage([.. page.Select(o => OrderResponse.From(o))], next));
+        // My trips shows each trip's route or hotel and its dates, and splits upcoming from past by them.
+        var booked = await details.DescribeAsync(page, cancellationToken);
+        return TypedResults.Ok(new OrderPage([.. page.Select(o => OrderResponse.From(o, booked: booked))], next));
     }
 
     public static async Task<Results<Created<CancellationRequestResponse>, Ok<CancellationRequestResponse>, ProblemHttpResult>> Request(

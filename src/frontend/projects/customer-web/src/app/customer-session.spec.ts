@@ -83,6 +83,20 @@ describe('CustomerSession', () => {
     expect(server.signedIn()).toBe(false);
   });
 
+  it('is unavailable, not signed out, when the server cannot answer, and asks again next time (F-155)', async () => {
+    const session = setUp();
+    const loaded = session.load();
+    http.expectOne('/api/v1/session').flush(null, { status: 429, statusText: 'x' });
+    await loaded;
+    expect(session.state()).toEqual({ kind: 'unavailable' });
+    expect(document.cookie).toContain('tb-customer-hint=1');
+
+    const again = session.load();
+    http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
+    await again;
+    expect(session.signedIn()).toBe(true);
+  });
+
   it('adds the CSRF header to unsafe customer API calls only, and ends the session on a 401', async () => {
     const session = setUp();
     const client = TestBed.inject(HttpClient);
