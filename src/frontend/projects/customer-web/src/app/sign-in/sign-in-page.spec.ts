@@ -20,6 +20,14 @@ describe('SignInPage', () => {
   const button = (label: string) =>
     [...element().querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
 
+  const choose = (label: string) => {
+    [...element().querySelectorAll('label')]
+      .find((l) => l.textContent?.trim() === label)!
+      .querySelector('input')!
+      .click();
+    fixture.detectChanges();
+  };
+
   async function open(
     query: Record<string, string>,
     options: Promise<CustomerSignInOptionsResponse> = Promise.resolve({
@@ -61,10 +69,11 @@ describe('SignInPage', () => {
     expect(button('Sign in').disabled).toBe(false);
     expect(TestBed.inject(Meta).getTag('name="robots"')?.content).toBe('noindex');
 
+    choose('Create account');
     button('Create account').click();
     expect(session.signIn).toHaveBeenCalledExactlyOnceWith('/trips?tab=past', 'sign-up');
     fixture.detectChanges();
-    expect(button('Sign in').disabled).toBe(true); // one sign-in at a time
+    expect(button('Create account').disabled).toBe(true); // one sign-in at a time
   });
 
   it('Signs_in_to_an_existing_account', async () => {
@@ -80,6 +89,7 @@ describe('SignInPage', () => {
 
     expect(text()).toContain('Checking sign-in');
     expect(button('Sign in').disabled).toBe(true);
+    choose('Create account');
     expect(button('Create account').disabled).toBe(true);
   });
 
@@ -110,6 +120,7 @@ describe('SignInPage', () => {
       'Sign-in is not available right now',
     );
     expect(button('Sign in').disabled).toBe(true);
+    choose('Create account');
     expect(button('Create account').disabled).toBe(true);
   });
 

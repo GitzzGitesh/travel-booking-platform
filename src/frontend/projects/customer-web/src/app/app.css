@@ -277,33 +277,45 @@
   background: var(--color-canvas);
 }
 
-/*
- * The site notice (signed out, or the session ended mid-page): a card held just under the sticky header, so it never
- * moves the page (the search hero runs up under the header) and stays in view while the customer scrolls.
- */
-.site-notice {
-  position: fixed;
-  inset-block-start: calc(var(--header-height) + var(--space-2));
-  inset-inline: 0;
-  z-index: 19;
-  pointer-events: none;
-}
-
-.site-notice .alert {
-  max-width: var(--form-column-max);
-  margin-inline: auto;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  pointer-events: auto;
+/* The site notice is a toast (styles.css); its words, its link and its dismiss button in a row. */
+.toast-body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-3);
 }
 
-.site-notice .alert p {
-  flex: 1;
-  margin: 0;
+/* The header's links: an orange line slides in under the words on hover, from their start. */
+.primary-nav a {
+  position: relative;
+}
+
+.primary-nav a::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--space-3) 2px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand);
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-sweep-fill) var(--ease-smooth);
+}
+
+:host-context([dir='rtl']) .primary-nav a::after {
+  transform-origin: right center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primary-nav a:hover::after {
+    transform: none;
+  }
+
+  /* The line is the hover: no grey pill behind it. */
+  .primary-nav a:hover {
+    background: none;
+  }
 }
 
 .menu-button {

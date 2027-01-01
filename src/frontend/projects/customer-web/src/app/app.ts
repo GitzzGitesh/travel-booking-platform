@@ -26,6 +26,7 @@ import { CustomerSession, safeReturnUrl, signInPage } from './customer-session';
 import { SiteFooter } from './site-footer/site-footer';
 import { closeOnBackdropClick, openSheet } from './ui/dialog';
 import { CinematicIntro } from './ui/cinematic-intro';
+import { rippleOnPress } from './ui/ripple';
 import { smoothScroll } from './ui/smooth-scroll';
 
 /** The pages that open on the search hero, whose photograph runs under the header. */
@@ -87,10 +88,12 @@ export class App {
   });
 
   /**
-   * The site notice (ADR 0052): after a federated sign-out (`/?signed-out=1`), or when the session ended mid-page
+   * The site notice (ADR 0052): after a sign-out (here, or back from the tenant at `/?signed-out=1`), or when the session ended mid-page
    * (F-130: the page stays, and signing in again returns to it).
    */
   private readonly noticeDismissed = signal(false);
+  /** Signed out from this page just now, so the notice shows before (or without) the tenant's own sign-out. */
+  private readonly justSignedOut = signal(false);
   protected readonly notice = computed<'expired' | 'signed-out' | null>(() => {
     if (this.noticeDismissed()) {
       return null;
@@ -99,7 +102,8 @@ export class App {
     if (state.kind === 'signed-out' && state.reason === 'expired') {
       return 'expired';
     }
-    return /[?&]signed-out=1(?:&|#|$)/.test(this.url()) && state.kind !== 'signed-in'
+    return (this.justSignedOut() || /[?&]signed-out=1(?:&|#|$)/.test(this.url())) &&
+      state.kind !== 'signed-in'
       ? 'signed-out'
       : null;
   });
@@ -143,6 +147,7 @@ export class App {
       destroyRef.onDestroy(() => navigated.unsubscribe());
 
       smoothScroll(destroyRef);
+      rippleOnPress(destroyRef);
     });
   }
 
@@ -189,6 +194,8 @@ export class App {
     this.signingOut.set(true);
     try {
       await this.session.signOut();
+      this.noticeDismissed.set(false);
+      this.justSignedOut.set(true);
     } finally {
       this.signingOut.set(false);
     }

@@ -58,13 +58,23 @@ import { instantDate } from '../flights/flight-format';
           <p class="alert alert-error" role="alert">{{ error }}</p>
         }
         <div class="actions">
-          <button type="submit" class="btn btn-primary" [disabled]="busy()">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [attr.data-morph]="busy() ? 'busy' : status() ? 'done' : null"
+            [disabled]="busy()"
+          >
             {{ busy() ? 'Saving…' : 'Save preferences' }}
           </button>
         </div>
         <p class="visually-hidden" role="status">{{ status() }}</p>
         @if (status()) {
-          <p class="saved" aria-hidden="true">{{ status() }}</p>
+          <p class="toast passing" aria-hidden="true">
+            <svg class="draw-check" viewBox="0 0 24 24">
+              <path d="m7 12.5 3.5 3.5L17 9" pathLength="1" />
+            </svg>
+            {{ status() }}
+          </p>
         }
       </form>
     </section>

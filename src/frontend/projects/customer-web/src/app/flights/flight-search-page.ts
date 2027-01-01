@@ -48,7 +48,6 @@ import { suggestedRoutes } from '../home/popular-routes';
 import { SearchHero } from '../ui/search-hero';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { Pop, ShakeTurn } from '../ui/pop';
-import { Ripple } from '../ui/ripple';
 import { SearchButton } from '../ui/search-button';
 import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { displayLocale } from '../display-locale';
@@ -166,7 +165,6 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     FlightResults,
     FareFacts,
     RouteLine,
-    Ripple,
     DateRangePicker,
     TravellerPicker,
     SearchHero,

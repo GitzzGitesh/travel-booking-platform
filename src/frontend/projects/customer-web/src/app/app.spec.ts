@@ -193,6 +193,13 @@ describe('App account menu and site notice (ADR 0052)', () => {
     [...list.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Sign out')!.click();
     await fixture.whenStable();
     expect(signOut).toHaveBeenCalledOnce();
+
+    // Signed out without leaving the page: the toast says so.
+    state.set({ kind: 'signed-out' });
+    await fixture.whenStable();
+    expect(element.querySelector('.site-notice [role="status"]')?.textContent).toContain(
+      'You are signed out.',
+    );
   });
 
   it('Shows_the_expiry_notice_and_keeps_the_page (F-130)', async () => {

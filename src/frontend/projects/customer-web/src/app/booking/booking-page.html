@@ -1,11 +1,10 @@
 <div class="page booking" [class.checkout]="payable()">
-  <p>
-    @if (isHotel()) {
-      <a routerLink="/hotels">Back to hotel search</a>
-    } @else {
-      <a routerLink="/">Back to flight search</a>
-    }
-  </p>
+  <a class="btn btn-ghost btn-sm btn-back" [routerLink]="isHotel() ? '/hotels' : '/'">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M19 12H5M12 19l-7-7 7-7" />
+    </svg>
+    {{ isHotel() ? 'Back to hotels' : 'Back to flights' }}
+  </a>
 
   @switch (state().kind) {
     @case ('loading') {
@@ -45,32 +44,35 @@
             ? step()
             : null;
       @if (stage) {
-        <ol class="progress" aria-label="Booking progress">
-          <li
-            [class.done]="stage !== 'travellers'"
-            [attr.aria-current]="stage === 'travellers' ? 'step' : null"
-          >
-            Travellers
-            @if (stage !== 'travellers') {
-              <span class="visually-hidden">(done)</span>
-            }
-          </li>
-          <li
-            [class.done]="stage === 'confirmed'"
-            [attr.aria-current]="stage === 'payment' ? 'step' : null"
-          >
-            Payment
-            @if (stage === 'confirmed') {
-              <span class="visually-hidden">(done)</span>
-            }
-          </li>
-          <li
-            [class.done]="stage === 'confirmed'"
-            [attr.aria-current]="stage === 'confirmed' ? 'step' : null"
-          >
-            Confirmed
-          </li>
-        </ol>
+        <div class="journey" [attr.data-stage]="stage">
+          <span class="journey-plane" aria-hidden="true"></span>
+          <ol class="progress" aria-label="Booking progress">
+            <li
+              [class.done]="stage !== 'travellers'"
+              [attr.aria-current]="stage === 'travellers' ? 'step' : null"
+            >
+              Travellers
+              @if (stage !== 'travellers') {
+                <span class="visually-hidden">(done)</span>
+              }
+            </li>
+            <li
+              [class.done]="stage === 'confirmed'"
+              [attr.aria-current]="stage === 'payment' ? 'step' : null"
+            >
+              Payment
+              @if (stage === 'confirmed') {
+                <span class="visually-hidden">(done)</span>
+              }
+            </li>
+            <li
+              [class.done]="stage === 'confirmed'"
+              [attr.aria-current]="stage === 'confirmed' ? 'step' : null"
+            >
+              Confirmed
+            </li>
+          </ol>
+        </div>
       }
       @if (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed') {
         <div class="card confirmed-note">
@@ -117,7 +119,7 @@
           <dt>Price</dt>
           <dd class="tabular">
             @if (price(); as price) {
-              {{ formatMoney(price) }}
+              <span appCountUp>{{ formatMoney(price) }}</span>
             }
           </dd>
           <dt>Status</dt>
@@ -153,7 +155,7 @@
       }
 
       @if (hasItinerary()) {
-        <section class="card step documents" aria-labelledby="documents-heading">
+        <section appReveal class="card step documents" aria-labelledby="documents-heading">
           <h2 id="documents-heading">Documents</h2>
           <p class="note">
             Your e-ticket itinerary and hotel voucher as a PDF, for each confirmed booking.
@@ -166,7 +168,7 @@
       }
 
       @if (nextSteps(); as next) {
-        <section class="card step next-steps" aria-labelledby="next-steps-heading">
+        <section appReveal class="card step next-steps" aria-labelledby="next-steps-heading">
           <h2 id="next-steps-heading">What happens next</h2>
           <ul class="next-steps-list">
             @for (line of next.steps; track $index) {
@@ -178,7 +180,7 @@
       }
 
       @if (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed') {
-        <section class="card step cancellation" aria-labelledby="cancellation-heading">
+        <section appReveal class="card step cancellation" aria-labelledby="cancellation-heading">
           <h2 id="cancellation-heading">Cancel this booking</h2>
           @switch (state.order.cancellationRequest?.status) {
             @case ('Open') {
@@ -265,7 +267,7 @@
       }
 
       @if (refunds().length) {
-        <section class="card step refunds" aria-labelledby="refunds-heading">
+        <section appReveal class="card step refunds" aria-labelledby="refunds-heading">
           <h2 id="refunds-heading">Refunds</h2>
           <ul class="refund-list">
             @for (refund of refunds(); track refund.refundId) {
@@ -284,6 +286,7 @@
       @if (payable()) {
         @if (step() === 'travellers') {
           <form
+            #travellersForm
             class="step arriving"
             (submit)="$event.preventDefault(); saveTravellers()"
             novalidate
@@ -300,154 +303,184 @@
 
             @for (traveller of travellers.controls; track $index; let i = $index) {
               <fieldset class="card traveller" [formGroup]="traveller">
+                @let open = travellerOpen(i);
                 <legend>
-                  <span class="tile-icon" aria-hidden="true"
-                    ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" /></svg></span
-                  >{{ travellerLabel(traveller.controls.type.value, i) }}
-                </legend>
-                @let options = pickerOptions(traveller.controls.type.value);
-                @if (options.length && !allPickedElsewhere(i, options)) {
-                  <!-- CUS-22: fills this row only; nothing is sent until "Continue to payment". -->
-                  <label class="picker">
-                    <span class="field-label">Fill in from a saved traveller</span>
-                    <select
-                      class="field-select"
-                      [id]="'saved-traveller-' + i"
-                      (change)="pick(i, $any($event.target).value)"
-                    >
-                      <option value="" [selected]="!picks()[i]">Choose</option>
-                      @for (saved of options; track saved.travellerId) {
-                        <option
-                          [value]="saved.travellerId"
-                          [selected]="picks()[i] === saved.travellerId"
-                          [disabled]="pickedElsewhere(i, saved.travellerId)"
+                  <button
+                    type="button"
+                    class="fold"
+                    [attr.aria-expanded]="open"
+                    [attr.aria-controls]="'traveller-' + i"
+                    (click)="toggleTraveller(i)"
+                  >
+                    <span class="tile-icon" aria-hidden="true"
+                      ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                        <circle cx="12" cy="7" r="4" /></svg></span
+                    ><span class="fold-name"
+                      >{{ travellerLabel(traveller.controls.type.value, i) }}
+                      @if (!open) {
+                        <span class="fold-who"
+                          >{{ traveller.controls.givenNames.value }}
+                          {{ traveller.controls.surname.value }}</span
                         >
-                          {{ saved.givenNames }} {{ saved.surname }}
-                          @if (pickedElsewhere(i, saved.travellerId)) {
-                            (already chosen)
-                          }
-                        </option>
                       }
-                    </select>
-                  </label>
-                }
-                <div class="grid">
-                  <label>
-                    <span class="field-label">Given names</span>
-                    <input
-                      class="field-input"
-                      formControlName="givenNames"
-                      autocomplete="off"
-                      maxlength="60"
-                      [attr.aria-invalid]="invalid(traveller.controls.givenNames)"
-                      [attr.aria-describedby]="'names-hint-' + i"
-                    />
-                  </label>
-                  <label>
-                    <span class="field-label">Surname</span>
-                    <input
-                      class="field-input"
-                      formControlName="surname"
-                      autocomplete="off"
-                      maxlength="60"
-                      [attr.aria-invalid]="invalid(traveller.controls.surname)"
-                      [attr.aria-describedby]="'names-hint-' + i"
-                    />
-                  </label>
-                  <p class="field-hint" [id]="'names-hint-' + i">
-                    Latin letters (A to Z) only. Spaces, hyphens and apostrophes are allowed.
-                  </p>
-                  <label>
-                    <span class="field-label">Date of birth</span>
-                    <input
-                      class="field-input"
-                      type="date"
-                      formControlName="dateOfBirth"
-                      [attr.aria-invalid]="invalid(traveller.controls.dateOfBirth)"
-                      [attr.aria-describedby]="
-                        traveller.controls.dateOfBirth.hasError('ageForType') &&
-                        invalid(traveller.controls.dateOfBirth)
-                          ? 'age-hint-' + i
-                          : null
-                      "
-                    />
-                    @if (
-                      traveller.controls.dateOfBirth.hasError('ageForType') &&
-                      invalid(traveller.controls.dateOfBirth)
-                    ) {
-                      <span class="field-error" [id]="'age-hint-' + i">{{
-                        ageHint(traveller.controls.type.value)
-                      }}</span>
-                    }
-                  </label>
-                  <label>
-                    <span class="field-label">Gender (as on the document)</span>
-                    <select
-                      class="field-select"
-                      formControlName="gender"
-                      [attr.aria-invalid]="invalid(traveller.controls.gender)"
-                    >
-                      <option [ngValue]="null" disabled>Choose</option>
-                      <option value="Female">Female</option>
-                      <option value="Male">Male</option>
-                    </select>
-                  </label>
-                  @if (documentsRequired()) {
-                    <label>
-                      <span class="field-label">Document</span>
-                      <select class="field-select" formControlName="documentType">
-                        <option value="Passport">Passport</option>
-                        <option value="IdentityCard">Identity card</option>
+                    </span>
+                    <svg class="icon fold-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </legend>
+                <div class="fold-body" [id]="'traveller-' + i" [hidden]="!open">
+                  @let options = pickerOptions(traveller.controls.type.value);
+                  @if (options.length && !allPickedElsewhere(i, options)) {
+                    <!-- CUS-22: fills this row only; nothing is sent until "Continue to payment". -->
+                    <label class="picker">
+                      <span class="field-label">Fill in from a saved traveller</span>
+                      <select
+                        class="field-select"
+                        [id]="'saved-traveller-' + i"
+                        (change)="pick(i, $any($event.target).value)"
+                      >
+                        <option value="" [selected]="!picks()[i]">Choose</option>
+                        @for (saved of options; track saved.travellerId) {
+                          <option
+                            [value]="saved.travellerId"
+                            [selected]="picks()[i] === saved.travellerId"
+                            [disabled]="pickedElsewhere(i, saved.travellerId)"
+                          >
+                            {{ saved.givenNames }} {{ saved.surname }}
+                            @if (pickedElsewhere(i, saved.travellerId)) {
+                              (already chosen)
+                            }
+                          </option>
+                        }
                       </select>
                     </label>
+                  } @else if (savedProfiles().length && !options.length) {
+                    <p class="field-hint saved-hint">
+                      None of your saved travellers can be used here.
+                      {{ ageHint(traveller.controls.type.value) }}
+                    </p>
+                  }
+                  <div class="grid">
                     <label>
-                      <span class="field-label">Document number</span>
+                      <span class="field-label">Given names</span>
                       <input
                         class="field-input"
-                        formControlName="documentNumber"
+                        placeholder=" "
+                        formControlName="givenNames"
                         autocomplete="off"
-                        maxlength="20"
-                        [attr.aria-invalid]="invalid(traveller.controls.documentNumber)"
+                        maxlength="60"
+                        [attr.aria-invalid]="invalid(traveller.controls.givenNames)"
+                        [attr.aria-describedby]="'names-hint-' + i"
                       />
                     </label>
                     <label>
-                      <span class="field-label">Issuing country</span>
-                      <select
-                        class="field-select"
-                        formControlName="issuingCountry"
-                        [attr.aria-invalid]="invalid(traveller.controls.issuingCountry)"
-                      >
-                        <option value="" disabled>Choose</option>
-                        @for (option of countries; track option.code) {
-                          <option [value]="option.code">{{ option.name }}</option>
-                        }
-                      </select>
+                      <span class="field-label">Surname</span>
+                      <input
+                        class="field-input"
+                        placeholder=" "
+                        formControlName="surname"
+                        autocomplete="off"
+                        maxlength="60"
+                        [attr.aria-invalid]="invalid(traveller.controls.surname)"
+                        [attr.aria-describedby]="'names-hint-' + i"
+                      />
                     </label>
+                    <p class="field-hint" [id]="'names-hint-' + i">
+                      Latin letters (A to Z) only. Spaces, hyphens and apostrophes are allowed.
+                    </p>
                     <label>
-                      <span class="field-label">Nationality</span>
-                      <select
-                        class="field-select"
-                        formControlName="nationality"
-                        [attr.aria-invalid]="invalid(traveller.controls.nationality)"
-                      >
-                        <option value="" disabled>Choose</option>
-                        @for (option of countries; track option.code) {
-                          <option [value]="option.code">{{ option.name }}</option>
-                        }
-                      </select>
-                    </label>
-                    <label>
-                      <span class="field-label">Document expiry date</span>
+                      <span class="field-label">Date of birth</span>
                       <input
                         class="field-input"
                         type="date"
-                        formControlName="expiryDate"
-                        [attr.aria-invalid]="invalid(traveller.controls.expiryDate)"
+                        formControlName="dateOfBirth"
+                        [attr.aria-invalid]="invalid(traveller.controls.dateOfBirth)"
+                        [attr.aria-describedby]="
+                          traveller.controls.dateOfBirth.hasError('ageForType') &&
+                          invalid(traveller.controls.dateOfBirth)
+                            ? 'age-hint-' + i
+                            : null
+                        "
                       />
+                      @if (
+                        traveller.controls.dateOfBirth.hasError('ageForType') &&
+                        invalid(traveller.controls.dateOfBirth)
+                      ) {
+                        <span class="field-error" [id]="'age-hint-' + i">{{
+                          ageHint(traveller.controls.type.value)
+                        }}</span>
+                      }
                     </label>
-                  }
+                    <label>
+                      <span class="field-label">Gender (as on the document)</span>
+                      <select
+                        class="field-select"
+                        formControlName="gender"
+                        [attr.aria-invalid]="invalid(traveller.controls.gender)"
+                      >
+                        <option [ngValue]="null" disabled>Choose</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                      </select>
+                    </label>
+                    @if (documentsRequired()) {
+                      <label>
+                        <span class="field-label">Document</span>
+                        <select class="field-select" formControlName="documentType">
+                          <option value="Passport">Passport</option>
+                          <option value="IdentityCard">Identity card</option>
+                        </select>
+                      </label>
+                      <label>
+                        <span class="field-label">Document number</span>
+                        <input
+                          class="field-input"
+                          placeholder=" "
+                          formControlName="documentNumber"
+                          autocomplete="off"
+                          maxlength="20"
+                          [attr.aria-invalid]="invalid(traveller.controls.documentNumber)"
+                        />
+                      </label>
+                      <label>
+                        <span class="field-label">Issuing country</span>
+                        <select
+                          class="field-select"
+                          formControlName="issuingCountry"
+                          [attr.aria-invalid]="invalid(traveller.controls.issuingCountry)"
+                        >
+                          <option value="" disabled>Choose</option>
+                          @for (option of countries; track option.code) {
+                            <option [value]="option.code">{{ option.name }}</option>
+                          }
+                        </select>
+                      </label>
+                      <label>
+                        <span class="field-label">Nationality</span>
+                        <select
+                          class="field-select"
+                          formControlName="nationality"
+                          [attr.aria-invalid]="invalid(traveller.controls.nationality)"
+                        >
+                          <option value="" disabled>Choose</option>
+                          @for (option of countries; track option.code) {
+                            <option [value]="option.code">{{ option.name }}</option>
+                          }
+                        </select>
+                      </label>
+                      <label>
+                        <span class="field-label">Document expiry date</span>
+                        <input
+                          class="field-input"
+                          type="date"
+                          formControlName="expiryDate"
+                          [attr.aria-invalid]="invalid(traveller.controls.expiryDate)"
+                        />
+                      </label>
+                    }
+                  </div>
                 </div>
               </fieldset>
             }
@@ -465,6 +498,7 @@
                   <span class="field-label">Email</span>
                   <input
                     class="field-input"
+                    placeholder=" "
                     type="email"
                     formControlName="email"
                     autocomplete="email"
@@ -491,8 +525,8 @@
 
             <button
               type="submit"
-              class="btn btn-primary btn-lg sweep"
-              appRipple
+              class="btn btn-primary btn-lg"
+              [attr.data-morph]="busy() ? 'busy' : null"
               [disabled]="busy()"
             >
               {{ busy() ? 'Saving…' : 'Continue to payment' }}
@@ -606,8 +640,7 @@
                   }
                   <button
                     type="submit"
-                    class="btn btn-primary btn-lg sweep"
-                    appRipple
+                    class="btn btn-primary btn-lg"
                     [disabled]="busy() || promoBusy() || searchAgain()"
                   >
                     {{

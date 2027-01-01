@@ -190,10 +190,8 @@
             <button
               type="button"
               class="btn select"
-              appRipple
               [attr.data-offer]="offer.offerId"
               [class.btn-primary]="!isSelected"
-              [class.sweep]="!isSelected"
               [class.btn-dark]="isSelected"
               [attr.aria-pressed]="isSelected"
               [attr.aria-describedby]="'offer-' + offerIndex + '-price'"

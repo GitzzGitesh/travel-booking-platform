@@ -84,7 +84,7 @@ test.describe('hotel booking', () => {
     await page.getByRole('button', { name: 'Continue to booking' }).click();
     await expect(page).toHaveURL(/\/booking\/[0-9a-f-]{36}$/);
     await expect(page.getByText('the lead guest (an adult) first')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Back to hotel search' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to hotels' })).toBeVisible();
     // CUS-28: each stage fits 360, 768 and 1440 px with no horizontal scroll, and passes axe at each width.
     await expectFitsEveryWidth(page);
 

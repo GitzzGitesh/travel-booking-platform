@@ -84,6 +84,20 @@ describe('AccountPage', () => {
     expect(element().querySelector('app-profile-form')).toBeNull();
   });
 
+  it('The_menu_marks_a_section_and_moves_focus_to_its_heading', async () => {
+    await open();
+    const menu = element().querySelector('nav[aria-label="Your account"]')!;
+    const current = () => menu.querySelector('[aria-current="true"]')?.textContent?.trim();
+    expect(current()).toBe('Your details');
+
+    button('Saved travellers').click();
+    fixture.detectChanges();
+
+    expect(current()).toBe('Saved travellers');
+    expect(document.activeElement?.textContent?.trim()).toBe('Saved travellers');
+    expect(element().querySelector('.avatar')?.textContent?.trim()).toBe('A');
+  });
+
   it('Shows_a_skeleton_while_loading_then_the_three_sections_and_the_empty_traveller_state', async () => {
     document.cookie = 'tb-customer-hint=1; Path=/';
     fixture = TestBed.createComponent(AccountPage);

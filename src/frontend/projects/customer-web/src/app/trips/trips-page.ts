@@ -18,6 +18,9 @@ import {
 import { CustomerSession } from '../customer-session';
 import { formatMoney, instantDate, localDate } from '../flights/flight-format';
 import { orderStatusLabel } from '../booking/order-status';
+import { EmptyScene } from '../ui/empty-scene';
+import { Reveal } from '../ui/reveal';
+import { RouteLine } from '../flights/route-line';
 
 type When = 'upcoming' | 'past';
 
@@ -28,7 +31,7 @@ type When = 'upcoming' | 'past';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, EmptyScene, Reveal, RouteLine],
   selector: 'app-trips-page',
   template: `
     <div class="page trips">
@@ -47,7 +50,9 @@ type When = 'upcoming' | 'past';
           </ul>
         }
         @case ('signed-out') {
-          <div class="card state">
+          <div class="card empty-state arrive">
+            <app-empty-scene />
+            <p class="quote">Your next journey starts here.</p>
             <p class="note">Sign in to see your trips.</p>
             <button type="button" class="btn btn-primary" (click)="signIn()">Sign in</button>
           </div>
@@ -60,10 +65,14 @@ type When = 'upcoming' | 'past';
       }
       @if (state() === 'loaded') {
         @if (orders().length === 0) {
-          <p class="card state">
-            You have no bookings yet. <a routerLink="/">Search for a flight</a> or
-            <a routerLink="/hotels">search for a hotel</a>.
-          </p>
+          <div class="card empty-state arrive">
+            <app-empty-scene />
+            <p class="quote">The world is wide. Where to first?</p>
+            <p>
+              You have no bookings yet. <a routerLink="/">Search for a flight</a> or
+              <a routerLink="/hotels">search for a hotel</a>.
+            </p>
+          </div>
         } @else {
           <fieldset class="when">
             <legend class="visually-hidden">Show</legend>
@@ -90,20 +99,21 @@ type When = 'upcoming' | 'past';
             </p>
           } @else {
             <ul class="trip-list">
-              @for (order of shown(); track order.orderId) {
+              @for (order of shown(); track order.orderId; let i = $index) {
                 @let item = order.items[0];
                 @let hotel = item?.product === 'Hotel';
-                <li class="card trip lift">
+                <li class="card trip lift arrive" [style.--i]="i" [appReveal]="i">
                   <div class="trip-main">
                     <div class="trip-head">
                       <!-- CUS-17: the product as an icon, and as text for screen readers. -->
                       <span class="trip-product">
                         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                           @if (hotel) {
-                            <path d="M3 6v13M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" />
-                            <circle cx="7" cy="12" r="1.5" />
+                            <path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9" />
                           } @else {
-                            <path d="M2 16l20-6-3 9-5-3-4 3 1-5z" />
+                            <path
+                              d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"
+                            />
                           }
                         </svg>
                         <span class="visually-hidden">{{ hotel ? 'Hotel' : 'Flight' }}</span>
@@ -112,7 +122,7 @@ type When = 'upcoming' | 'past';
                         @if (item?.flight?.legs?.length) {
                           @let codes = route(item!);
                           <span class="codes">{{ codes[0] }}</span>
-                          <span aria-hidden="true">→</span>
+                          <app-route-line class="trip-line" />
                           <span class="visually-hidden"> to </span>
                           <span class="codes">{{ codes[1] }}</span>
                         } @else if (item?.hotel) {
@@ -143,6 +153,11 @@ type When = 'upcoming' | 'past';
                     }
                     <span class="tabular trip-price">{{ formatMoney(item.agreedPrice) }}</span>
                   }
+                  <!-- What the row opens: the whole card is the link, so this only shows it. -->
+                  <span class="btn btn-ghost btn-sm trip-open" aria-hidden="true">
+                    Manage booking
+                    <svg class="icon" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></svg>
+                  </span>
                 </li>
               }
             </ul>
@@ -172,7 +187,7 @@ type When = 'upcoming' | 'past';
       font-weight: 700;
       letter-spacing: -0.025em;
     }
-    /* Signed out, or nothing to show: one centred card. */
+    /* A tab with nothing in it: one centred card. */
     .state {
       display: grid;
       justify-items: center;
@@ -191,7 +206,7 @@ type When = 'upcoming' | 'past';
     /* A trip as a card row: what and its status, the reference to keep, and what it cost. The whole row is its link. */
     .trip {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto);
+      grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto) auto;
       align-items: center;
       gap: var(--space-2) var(--space-6);
       padding: var(--space-4) var(--space-5);
@@ -254,6 +269,30 @@ type When = 'upcoming' | 'past';
       font-size: var(--text-sm);
       color: var(--color-muted);
     }
+    /* The route between its codes: dots and a plane on its way (ui/route-line.ts). */
+    .trip-line {
+      width: clamp(3rem, 14vw, 8rem);
+      align-self: center;
+    }
+    /* The status in its colour, led by a dot of the same. */
+    .trip .badge::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      margin-inline-end: var(--space-1);
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .trip-open {
+      grid-column: 4;
+      pointer-events: none;
+    }
+    .trip-open .icon {
+      transition: translate var(--duration-base) var(--ease-smooth);
+    }
+    .trip:hover .trip-open .icon {
+      translate: var(--space-1) 0;
+    }
     .when {
       margin: 0;
       padding: 0;
@@ -278,7 +317,7 @@ type When = 'upcoming' | 'past';
       font-size: var(--text-xl);
       font-weight: 700;
     }
-    @media (max-width: 639.98px) {
+    @media (max-width: 899.98px) {
       .trip {
         grid-template-columns: minmax(0, 1fr);
       }
@@ -288,6 +327,11 @@ type When = 'upcoming' | 'past';
       .trip-price {
         justify-self: start;
         grid-column: 1;
+      }
+      .trip-open {
+        justify-self: start;
+        grid-column: 1;
+        margin-inline-start: calc(-1 * var(--space-4));
       }
     }
     .trips > .btn {
@@ -418,7 +462,7 @@ export class TripsPage {
 }
 
 /**
- * The status badge's tone (CUS-17): success once booked, info while it is being confirmed, muted once it ended without
+ * The status badge's tone (CUS-17): success once booked, info while it is being confirmed, attention while it waits for the customer, muted once it ended without
  * a trip (not booked, expired or cancelled), and the plain badge otherwise.
  */
 export function tripBadgeTone(status: string): string {
@@ -428,6 +472,8 @@ export function tripBadgeTone(status: string): string {
       return 'badge-success';
     case 'Pending':
       return 'badge-info';
+    case 'AwaitingPayment':
+      return 'badge-attention';
     case 'Failed':
     case 'Abandoned':
     case 'Cancelled':

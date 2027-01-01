@@ -4,6 +4,8 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 
 ## Current phase: 4 — Identity & admin foundation, in progress (Phase 3, the first vertical slice, is complete with mock providers: row 5 below)
 
+> **2027-01-01, one motion and design system (customer-web, UI only):** My trips, sign-in, sign-out, the account and the booking form share the same page transition, buttons, fields, toasts and cards. Sign-in is a glass card with one button and a sliding choice (sign in or create account); the account has a menu and a profile header; travellers fold; My trips shows the route and a "Manage booking" hint. Not built, as the product has no such thing: a password field (passwords are typed only at the identity provider) and changing a booking. No change to the Api, routes, data or the search card.
+
 > **2027-01-01, home page intro (customer-web, UI only; ADR 0055):** a cinematic opening once per browser session (clouds, aircraft window, into the page), hero parallax on wide screens, and Lenis smooth scrolling. It replaces the first-visit logo intro. Added: Lenis 1.3.32 (MIT), the Instrument Serif italic font (OFL) and a CC0 sky photograph.
 
 > **2027-01-01, booking page experience (customer-web, UI only):** a progress bar that fills, the trip and price staying in view beside the form from 1024px, redesigned traveller, contact and payment cards, a loading placeholder, and the success mark first once confirmed. No change to the booking or payment logic, the Api, routes or wording.

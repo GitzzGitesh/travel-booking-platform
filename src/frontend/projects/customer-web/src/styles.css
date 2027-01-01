@@ -150,8 +150,12 @@
   --press-scale-chip: 0.96;
   /* Results: a card arriving and the next one behind it; the selection modal. */
   --duration-arrive: 350ms;
-  --stagger-arrive: 80ms;
+  --stagger-arrive: 60ms;
   --duration-modal: 280ms;
+  /* A new page: it fades and rises; a field the form could not use shakes once; a toast arrives. */
+  --duration-page: 280ms;
+  --duration-shake: 300ms;
+  --duration-toast: 360ms;
   /* The tick's moment; the loading sweep. */
   --duration-tick: 1600ms;
   --duration-sweep: 1200ms;
@@ -185,6 +189,9 @@
     --duration-arrive: 0ms;
     --stagger-arrive: 0ms;
     --duration-modal: 0ms;
+    --duration-page: 0ms;
+    --duration-shake: 0ms;
+    --duration-toast: 0ms;
     --duration-tick: 0ms;
   }
 
@@ -432,6 +439,9 @@ app-flight-path {
 
 /* Buttons: pills. Press scales on a spring (the scale property, so it adds to any transform in place). */
 .btn {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   border-radius: var(--radius-pill);
   font-weight: 600;
   transition:
@@ -477,12 +487,35 @@ app-flight-path {
   opacity: 0.14;
 }
 
-/* A primary button whose hover is a deeper orange sweeping across it, in place of the lighter overlay. */
-.btn-primary.sweep {
-  overflow: hidden;
+/*
+ * Every button's hover: a deeper fill sweeps across it from its start edge, under the words. The search button draws its
+ * own (ui/search-button.ts) and keeps the lighter overlay.
+ */
+.btn:is(.btn-outline, .btn-ghost, .btn-dark)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-fill-hover);
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-sweep-fill) var(--ease-smooth);
 }
 
-.btn-primary.sweep::before {
+.btn.btn-dark::before {
+  background: #3a3a3c;
+}
+
+.btn.btn-ghost::before {
+  background: var(--color-brand-soft);
+}
+
+[dir='rtl'] .btn:is(.btn-outline, .btn-ghost, .btn-dark)::before {
+  transform-origin: right center;
+}
+
+.btn-primary:not([appSearchButton])::before {
   border-radius: 0;
   background: linear-gradient(180deg, #f8782a 0%, #e8590a 100%);
   opacity: 1;
@@ -491,13 +524,17 @@ app-flight-path {
   transition: transform var(--duration-sweep-fill) var(--ease-smooth);
 }
 
-[dir='rtl'] .btn-primary.sweep::before {
+[dir='rtl'] .btn-primary:not([appSearchButton])::before {
   transform-origin: right center;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .btn-primary.sweep:hover:not(:disabled)::before {
+  .btn-primary:not([appSearchButton]):hover:not(:disabled)::before {
     opacity: 1;
+    transform: none;
+  }
+
+  .btn:is(.btn-outline, .btn-ghost, .btn-dark):hover:not(:disabled)::before {
     transform: none;
   }
 }
@@ -549,11 +586,11 @@ app-flight-path {
 
 .btn-outline:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--color-fill-hover);
+  background: var(--color-fill);
 }
 
 .btn-dark:hover:not(:disabled) {
-  background: var(--color-ink-2);
+  background: var(--color-ink);
 }
 
 .btn-ghost {
@@ -561,7 +598,68 @@ app-flight-path {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--color-tint-hover);
+  background: transparent;
+}
+
+/* A ghost button that leads back: its arrow slides towards where it goes. */
+.btn-back {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--space-3));
+  padding-inline: var(--space-3) var(--space-4);
+}
+
+.btn-back .icon {
+  transition: translate var(--duration-base) var(--ease-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-back:hover .icon {
+    translate: calc(-1 * var(--space-1)) 0;
+  }
+}
+
+/*
+ * A button's progress: a ring turns beside its words while it works, and becomes a tick once it is done. Only drawn
+ * here; the words, the disabled state and the announced status say the same.
+ */
+.btn[data-morph]::after {
+  content: '';
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+}
+
+.btn[data-morph='busy']::after {
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: 50%;
+  animation: morph-turn 700ms linear infinite;
+}
+
+.btn[data-morph='done']::after {
+  background: currentColor;
+  -webkit-mask: var(--icon-tick) center / contain no-repeat;
+  mask: var(--icon-tick) center / contain no-repeat;
+  animation: morph-done var(--duration-spring) var(--ease-spring) both;
+}
+
+@keyframes morph-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes morph-done {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-30deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn[data-morph='busy']::after {
+    animation: none;
+  }
 }
 
 .btn-sm {
@@ -926,10 +1024,11 @@ a.pill-link.active .product-icon .fill {
   width: 100%;
   min-height: 48px;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-line-strong);
+  border: 1.5px solid var(--color-line-strong);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-ink);
+  caret-color: var(--color-brand);
   transition: border-color var(--duration-quick) var(--ease-out);
 }
 
@@ -938,25 +1037,265 @@ a.pill-link.active .product-icon .fill {
   border-color: var(--color-ink-2);
 }
 
-/* The border turns orange and the halo shows: focus stays visible without the outline. */
-.field-input:focus-visible,
-.field-select:focus-visible {
-  border-color: var(--color-focus);
-  outline: none;
-  box-shadow: var(--focus-halo);
+/*
+ * Focus: still white, the border turns orange (3.2:1 on white) with a soft orange shadow. The outline is transparent, so
+ * forced colours still draw it.
+ */
+.field-input:focus,
+.field-select:focus {
+  border-color: var(--color-brand);
+  outline: 2px solid transparent;
+  box-shadow: var(--shadow-field-focus);
 }
 
+/*
+ * The floating label: an empty text field carries its label inside, where the words go; focus or a value lifts it back
+ * above the field. The label never leaves its place in the layout (transform only), so nothing else moves. Fields that
+ * always show something (dates, lists, the phone's country) keep theirs above.
+ */
+label > .field-label:has(+ .field-input) {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  pointer-events: none;
+  transform-origin: left top;
+  transition:
+    transform var(--duration-field) var(--ease-smooth),
+    color var(--duration-quick) var(--ease-out);
+}
+
+label > .field-label:has(+ .field-input:placeholder-shown:not(:focus)) {
+  transform: translate(calc(var(--space-3) + 1.5px), calc(100% + var(--label-gap, 0px) + 13px))
+    scale(1.0667);
+}
+
+[dir='rtl'] label > .field-label:has(+ .field-input) {
+  transform-origin: right top;
+}
+
+[dir='rtl'] label > .field-label:has(+ .field-input:placeholder-shown:not(:focus)) {
+  transform: translate(
+      calc(-1 * (var(--space-3) + 1.5px)),
+      calc(100% + var(--label-gap, 0px) + 13px)
+    )
+    scale(1.0667);
+}
+
+label:has(> :is(.field-input, .field-select):focus) > .field-label {
+  color: var(--color-accent-text);
+}
+
+/* A value the form could not use: red at once, with one short shake; its message slides down under it. */
 .field-input[aria-invalid='true'],
 .field-select[aria-invalid='true'] {
   border-color: var(--color-danger);
-  box-shadow: inset 0 0 0 1px var(--color-danger);
+  animation: field-shake var(--duration-shake) var(--ease-in-out);
 }
 
-.field-input[aria-invalid='true']:focus-visible,
-.field-select[aria-invalid='true']:focus-visible {
+.field-input[aria-invalid='true']:focus,
+.field-select[aria-invalid='true']:focus {
   box-shadow:
-    inset 0 0 0 1px var(--color-danger),
+    inset 0 0 0 0.5px var(--color-danger),
     var(--focus-halo);
+}
+
+.field-error {
+  animation: hint-down var(--duration-base) var(--ease-smooth);
+}
+
+@keyframes field-shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes hint-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/*
+ * A new page fades and rises into place (never the document's first one, and never the two searches switching, where the
+ * product pill slides: app.config.ts). A search page only fades, as its photograph runs under the header. An animation on
+ * the page's own element, not a view transition, so the page takes clicks from its first frame.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  main > router-outlet + * {
+    display: block;
+  }
+
+  html[data-navigated]:not([data-enter='none']) main > router-outlet + * {
+    animation: page-in var(--duration-page) var(--ease-smooth) backwards;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-navigated]:not([data-enter='none'])
+    main
+    > :is(app-flight-search-page, app-hotel-search-page) {
+    animation-name: page-fade;
+  }
+}
+
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Cards that arrive with their page, one after another (--i is the card's place). */
+.arrive {
+  animation: arrive var(--duration-arrive) var(--ease-smooth)
+    calc(min(var(--i, 0), 8) * var(--stagger-arrive)) backwards;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/*
+ * Toasts (signed out, session ended, details saved): a white card that slides in at the top, at the end side, under the
+ * header; across the window on phones. Its tick draws itself.
+ */
+.toast {
+  position: fixed;
+  inset-block-start: calc(var(--header-height) + var(--space-3));
+  inset-inline: auto max(var(--gutter), env(safe-area-inset-right));
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  max-width: min(26rem, calc(100vw - 2 * var(--gutter)));
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: var(--shadow-float);
+  animation: toast-in var(--duration-toast) var(--ease-smooth) backwards;
+}
+
+[dir='rtl'] .toast {
+  --toast-from: -24px;
+}
+
+/* One that only confirms leaves by itself; what it said is announced and nothing in it needs a press. */
+.toast.passing {
+  pointer-events: none;
+  animation:
+    toast-in var(--duration-toast) var(--ease-smooth) backwards,
+    toast-out 300ms var(--ease-out) 4s forwards;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--toast-from, 24px));
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.draw-check {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--color-success-soft);
+  fill: none;
+  stroke: var(--color-success);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.draw-check path {
+  stroke-dasharray: 1;
+  animation: draw-check 360ms var(--ease-smooth) 200ms backwards;
+}
+
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .draw-check path,
+  .arrive {
+    animation: none;
+  }
+
+  .toast.passing {
+    animation: toast-out 0s 4s forwards;
+  }
+}
+
+/* Nothing to show, or signed out: one centred card with a plane on its way, a line to dream by, then what to do. */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-5);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.empty-state .scene {
+  width: min(100%, 15rem);
+  height: auto;
+  overflow: visible;
+}
+
+.empty-state .scene-plane {
+  animation: scene-plane 1100ms var(--ease-smooth) backwards;
+}
+
+@keyframes scene-plane {
+  from {
+    opacity: 0;
+    transform: translate(-72px, 30px);
+  }
+}
+
+.empty-state .quote {
+  color: var(--color-ink);
+  font-size: var(--text-title);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-state .scene-plane {
+    animation: none;
+  }
 }
 
 /*
@@ -1050,6 +1389,24 @@ dialog.modal-sheet[open] {
     opacity: 0;
     transform: translateY(8px) scale(0.96);
   }
+}
+
+/* A form or a question of its own: in the middle of the page, over a blurred veil (a bottom sheet on phones). */
+@media (min-width: 640px) {
+  dialog.modal-sheet.centred {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    max-width: min(520px, calc(100vw - 2 * var(--space-4)));
+    height: fit-content;
+    margin: auto;
+    transform-origin: center;
+  }
+}
+
+dialog.modal-sheet.centred[open]::backdrop {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 
 /* Closing, the dialog and its backdrop no longer take clicks while they leave. */

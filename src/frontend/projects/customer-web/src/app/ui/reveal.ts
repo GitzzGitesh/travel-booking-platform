@@ -34,7 +34,7 @@ export class Reveal {
           }
           const selector = this.appRevealPhoto();
           const photo = !lite && selector ? element.querySelector(selector) : null;
-          const delay = ((Number(this.appReveal()) || 0) % 4) * (lite ? 0.04 : 0.08);
+          const delay = ((Number(this.appReveal()) || 0) % 4) * (lite ? 0.04 : 0.06);
 
           element.dataset['reveal'] = ''; // styles.css: printed pages show the card whatever its state
           gsap.set(element, { opacity: 0, y: lite ? 16 : 24 });
