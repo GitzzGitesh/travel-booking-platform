@@ -99,12 +99,31 @@
               <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
             </svg>
             Account
+            <svg class="icon turn" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </button>
           <ul id="account-menu-list" class="account-list card" [hidden]="!accountOpen()">
-            <li><a routerLink="/trips" (click)="closeAccount(false)">My trips</a></li>
-            <li><a routerLink="/account" (click)="closeAccount(false)">Account</a></li>
             <li>
-              <button type="button" class="link-button" (click)="signOut()">Sign out</button>
+              <a routerLink="/trips" aria-describedby="menu-trips" (click)="closeAccount(false)">
+                <app-icon name="suitcase" />My trips
+              </a>
+              <span id="menu-trips" class="about">See and manage your bookings</span>
+            </li>
+            <li>
+              <a
+                routerLink="/account"
+                aria-describedby="menu-account"
+                (click)="closeAccount(false)"
+              >
+                <app-icon name="user" />Account
+              </a>
+              <span id="menu-account" class="about">Your details and saved travellers</span>
+            </li>
+            <li class="leave">
+              <button type="button" class="link-button" (click)="signOut()">
+                <app-icon name="logout" />Sign out
+              </button>
             </li>
           </ul>
         </div>
@@ -194,7 +213,7 @@
             routerLinkActive="active"
             ariaCurrentWhenActive="page"
             (click)="menu.close()"
-            >Your account</a
+            >My account</a
           >
         </li>
       }
@@ -252,6 +271,15 @@
 <main id="main-content" tabindex="-1">
   <router-outlet />
 </main>
+
+@if (pro() && far()) {
+  <button type="button" class="to-top-pill" (click)="toTop()">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+    Top
+  </button>
+}
 
 <app-site-footer />
 

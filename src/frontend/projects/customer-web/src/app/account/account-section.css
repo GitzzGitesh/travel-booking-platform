@@ -5,10 +5,23 @@
   padding: var(--space-5);
 }
 
-/* The section cards' own headings only: dialog headings keep the global .sheet-head h2. */
-.section > h2 {
-  font-size: var(--text-xl);
-  font-weight: 700;
+/* A section's title (production.css, .titled) and, for the details, its Save button, which stays in view. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.head.pinned {
+  position: sticky;
+  inset-block-start: var(--header-height);
+  z-index: 2;
+  margin: calc(-1 * var(--space-5));
+  margin-block-end: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-surface);
 }
 
 .note {
@@ -18,6 +31,16 @@
 .fields {
   display: grid;
   gap: var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .fields.two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fields.two > :is(.actions, .alert) {
+    grid-column: 1 / -1;
+  }
 }
 
 .actions {
@@ -55,7 +78,22 @@
 
 .list .who {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+}
+
+.initials {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-accent-text);
+  font-weight: 700;
+  text-transform: uppercase;
 }
 
 .list .who strong {
@@ -70,7 +108,7 @@
 .wording {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  background: var(--color-fill);
+  background: var(--color-canvas);
 }
 
 /* Multi-line consent wording: the box sits by the first line. Other checkboxes and radios keep the global primitive. */
@@ -85,8 +123,32 @@
 
 .gender {
   display: flex;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.gender legend {
+  margin-block-end: var(--space-2);
+}
+
+.choice {
+  flex: 1;
+  min-height: 48px;
+  padding-inline: var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  font-weight: 600;
+  transition: border-color var(--duration-quick) var(--ease-out);
+}
+
+.choice:hover {
+  border-color: var(--color-ink-2);
+}
+
+.choice:has(:checked) {
+  border-color: var(--color-brand);
+  background: #fff6f0;
 }

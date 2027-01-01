@@ -27,20 +27,29 @@ import { SiteFooter } from './site-footer/site-footer';
 import { closeOnBackdropClick, openSheet } from './ui/dialog';
 import { CinematicIntro } from './ui/cinematic-intro';
 import { rippleOnPress } from './ui/ripple';
+import { Icon } from './ui/icon';
 import { smoothScroll } from './ui/smooth-scroll';
 
 /** The pages that open on the search hero, whose photograph runs under the header. */
 const heroPaths = new Set(['/', '/hotels']);
+
+/** Home, the searches and the route pages ("/flights/tunis-paris"), which keep their own look (production.css). */
+function isSearchPage(path: string): boolean {
+  return heroPaths.has(path) || path.startsWith('/flights/');
+}
+
+/** How far down the page "Back to top" appears. */
+const farAfter = 700;
 
 /** How far the page scrolls before the header turns solid and shows the products. */
 const scrolledAfter = 24;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:click)': 'documentClick($event)' },
-  imports: [CinematicIntro, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
+  host: { '(document:click)': 'documentClick($event)', '[class.pro]': 'pro()' },
+  imports: [CinematicIntro, Icon, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
   selector: 'app-root',
-  styleUrl: './app.css',
+  styleUrls: ['./app.css', './app-pro.css'],
   templateUrl: './app.html',
 })
 export class App {
@@ -120,6 +129,10 @@ export class App {
   /** At the top of a search page the header is see-through over the hero photograph. */
   protected readonly overHero = computed(() => heroPaths.has(this.path()) && !this.scrolled());
 
+  /** The pages with the production design system (production.css). */
+  protected readonly pro = computed(() => !isSearchPage(this.path()));
+  protected readonly far = signal(false);
+
   constructor() {
     void this.session.load(); // in the browser only: the server-side render is always signed out (ADR 0028)
 
@@ -134,7 +147,10 @@ export class App {
 
     const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
-      const onScroll = (): void => this.scrolled.set(window.scrollY > scrolledAfter);
+      const onScroll = (): void => {
+        this.scrolled.set(window.scrollY > scrolledAfter);
+        this.far.set(window.scrollY > farAfter);
+      };
       window.addEventListener('scroll', onScroll, { passive: true });
       onScroll();
 
@@ -149,6 +165,12 @@ export class App {
       smoothScroll(destroyRef);
       rippleOnPress(destroyRef);
     });
+  }
+
+  protected toTop(): void {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+    this.brand().nativeElement.focus({ preventScroll: true });
   }
 
   protected dismissNotice(): void {

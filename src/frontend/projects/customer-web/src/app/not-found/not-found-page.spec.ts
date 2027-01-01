@@ -26,7 +26,7 @@ describe('NotFoundPage', () => {
   it('Links_to_search_trips_help', async () => {
     const element = await open('/missing');
 
-    const links = [...element.querySelectorAll('a')].map((a) => [
+    const links = [...element.querySelectorAll('nav[aria-label="Where to go next"] a')].map((a) => [
       a.textContent?.trim(),
       a.getAttribute('href'),
     ]);

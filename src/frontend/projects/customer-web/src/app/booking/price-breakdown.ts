@@ -60,26 +60,37 @@ const passengerNames: Record<PassengerType, readonly [string, string]> = {
   styles: `
     .breakdown {
       display: grid;
-      gap: var(--space-1);
+      gap: var(--space-2);
       margin: 0;
       font-size: var(--text-sm);
       color: inherit;
     }
     .line {
       display: flex;
-      justify-content: space-between;
-      gap: var(--space-3);
+      align-items: baseline;
+      gap: var(--space-2);
+    }
+    /* Dots lead from each line to its amount. */
+    .line::after {
+      content: '';
+      order: 1;
+      flex: 1;
+      min-width: var(--space-4);
+      border-block-end: 2px dotted var(--color-line-strong);
+      opacity: 0.55;
+      translate: 0 -3px;
     }
     dt,
     dd {
       margin: 0;
     }
     dd {
+      order: 2;
       text-align: end;
       font-variant-numeric: tabular-nums;
     }
     .total {
-      padding-block-start: var(--space-1);
+      padding-block-start: var(--space-2);
       border-block-start: 1px solid var(--color-hairline);
       font-weight: 700;
     }

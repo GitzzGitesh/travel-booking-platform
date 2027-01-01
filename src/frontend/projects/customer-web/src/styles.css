@@ -6,6 +6,7 @@
  */
 @import '../../design-system/tokens.css';
 @import '../../design-system/primitives.css';
+@import './production.css';
 
 /*
  * Type: the system font first (San Francisco on Apple devices), then the self-hosted Figtree (public/fonts/FONTS.md)

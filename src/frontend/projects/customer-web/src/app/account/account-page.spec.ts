@@ -86,7 +86,7 @@ describe('AccountPage', () => {
 
   it('The_menu_marks_a_section_and_moves_focus_to_its_heading', async () => {
     await open();
-    const menu = element().querySelector('nav[aria-label="Your account"]')!;
+    const menu = element().querySelector('nav[aria-label="My account"]')!;
     const current = () => menu.querySelector('[aria-current="true"]')?.textContent?.trim();
     expect(current()).toBe('Your details');
 
@@ -221,6 +221,11 @@ describe('AccountPage', () => {
     button('Add a traveller').click();
     fixture.detectChanges();
     const dialog = element().querySelector<HTMLDialogElement>('dialog.traveller-editor')!;
+    const born = (...parts: string[]) =>
+      dialog.querySelectorAll<HTMLInputElement>('app-date-field input').forEach((input, i) => {
+        input.value = parts[i];
+        input.dispatchEvent(new Event('input'));
+      });
     const fill = (name: string, value: string) => {
       const input = dialog.querySelector<HTMLInputElement>(`[formcontrolname="${name}"]`)!;
       input.value = value;
@@ -228,7 +233,7 @@ describe('AccountPage', () => {
     };
     fill('givenNames', 'Grace');
     fill('surname', 'Hopper');
-    fill('dateOfBirth', '1990-12-09');
+    born('09', '12', '1990');
     dialog.querySelector<HTMLInputElement>('input[value="Female"]')!.click();
     dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
     fixture.detectChanges();
@@ -238,6 +243,7 @@ describe('AccountPage', () => {
     const first = http.expectOne((r) => r.url.startsWith('/api/v1/customers/me/travellers/'));
     expect(first.request.body).toMatchObject({
       givenNames: 'Grace',
+      dateOfBirth: '1990-12-09',
       gender: 'Female',
       consentWordingVersion: 'traveller-shown-v1',
     });
@@ -270,7 +276,7 @@ describe('AccountPage', () => {
     fixture.detectChanges();
     fill('givenNames', 'Ada');
     fill('surname', 'Lovelace');
-    fill('dateOfBirth', '1985-01-01');
+    born('01', '01', '1985');
     dialog.querySelector<HTMLInputElement>('input[value="Female"]')!.click();
     dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
     fixture.detectChanges();

@@ -20,19 +20,14 @@ import {
   type SavedTravellersResponse,
   type TravellerGenderType,
 } from '@travel-booking/api-client';
+import { DateField } from '../shared/date-field';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
+import { Icon } from '../ui/icon';
 import { calendarDate } from '../flights/flight-format';
 
 const latinName = /^[A-Za-z][A-Za-z '-]{0,59}$/;
 
 type Field = 'givenNames' | 'surname' | 'dateOfBirth' | 'gender' | 'consent';
-
-/** Today as "YYYY-MM-DD" where the customer is: the latest date of birth the form offers. */
-function today(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 /**
  * Saved travellers (CUS-22): co-travellers kept on the account to fill in later bookings, each saved with the
@@ -42,11 +37,13 @@ function today(): string {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [DateField, Icon, ReactiveFormsModule],
   selector: 'app-saved-travellers',
   template: `
     <section class="card section" aria-labelledby="travellers-heading">
-      <h2 id="travellers-heading">Saved travellers</h2>
+      <h2 id="travellers-heading" class="titled">
+        <span class="tile-icon"><app-icon name="users" /></span>Saved travellers
+      </h2>
       @if (travellers().length === 0) {
         <p class="note">
           Save the people you travel with to fill in their details faster next time. We keep only
@@ -58,6 +55,9 @@ function today(): string {
           @for (traveller of travellers(); track traveller.travellerId) {
             <li>
               <span class="who">
+                <span class="initials" aria-hidden="true"
+                  >{{ traveller.givenNames.charAt(0) }}{{ traveller.surname.charAt(0) }}</span
+                >
                 <strong>{{ traveller.givenNames }} {{ traveller.surname }}</strong>
                 <span class="meta">Born {{ calendarDate(traveller.dateOfBirth) }}</span>
               </span>
@@ -138,23 +138,17 @@ function today(): string {
               [attr.aria-invalid]="invalid('surname')"
             />
           </label>
-          <label>
-            <span class="field-label">Date of birth</span>
-            <input
-              class="field-input"
-              type="date"
-              min="1900-01-01"
-              [max]="maxDate"
-              formControlName="dateOfBirth"
-              [attr.aria-invalid]="invalid('dateOfBirth')"
-            />
-          </label>
+          <app-date-field
+            label="Date of birth"
+            formControlName="dateOfBirth"
+            [invalid]="invalid('dateOfBirth')"
+          />
           <fieldset class="gender">
             <legend class="field-label">Gender, as on the travel document</legend>
-            <label class="checkbox">
+            <label class="checkbox choice">
               <input type="radio" formControlName="gender" value="Female" /> Female
             </label>
-            <label class="checkbox">
+            <label class="checkbox choice">
               <input type="radio" formControlName="gender" value="Male" /> Male
             </label>
           </fieldset>
@@ -220,7 +214,6 @@ export class SavedTravellers {
   private readonly remover = viewChild.required<ElementRef<HTMLDialogElement>>('remover');
   protected readonly closeOnBackdropClick = closeOnBackdropClick;
   protected readonly calendarDate = calendarDate;
-  protected readonly maxDate = today();
 
   readonly initial = input.required<SavedTravellersResponse>();
 

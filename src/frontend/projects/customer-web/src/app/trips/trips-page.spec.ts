@@ -69,9 +69,13 @@ describe('TripsPage', () => {
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
 
-    expect(element.querySelectorAll('li.trip').length).toBe(2);
+    // An expired booking is under Cancelled, with its own words.
+    expect(element.querySelectorAll('li.trip').length).toBe(1);
+    element.querySelector<HTMLInputElement>('input[name="when"][value="cancelled"]')!.click();
+    fixture.detectChanges();
+    expect(element.querySelectorAll('li.trip').length).toBe(1);
     expect(element.textContent).toContain('Expired: nothing was charged');
-    expect(element.querySelectorAll('li.trip a')[1].textContent?.trim()).toBe('Flight');
+    expect(element.querySelector('li.trip .trip-title')?.textContent?.trim()).toBe('Flight');
     expect(element.querySelector('button')).toBeNull(); // the last page
   });
 
@@ -172,7 +176,13 @@ describe('TripsPage', () => {
       });
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
-    const trips = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li.trip')];
+    const element = fixture.nativeElement as HTMLElement;
+    const shown = () => [...element.querySelectorAll('li.trip')];
+    const live = shown(); // upcoming: A, B, F
+    element.querySelector<HTMLInputElement>('input[name="when"][value="cancelled"]')!.click();
+    fixture.detectChanges();
+    const ended = shown(); // cancelled: C, D, E
+    const trips = [...live.slice(0, 2), ...ended, live[2]];
 
     const products = trips.map((trip) => trip.querySelector('.trip-product')!);
     expect(products.map((p) => p.querySelector('.visually-hidden')?.textContent)).toEqual([

@@ -191,7 +191,7 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       }
     }
     h1 {
-      font-size: var(--text-title);
+      font-size: var(--text-large-title);
       font-weight: 700;
     }
     .lead,

@@ -55,9 +55,10 @@ import { fareFacts } from './flight-format';
     }
     .icon {
       flex: none;
-      width: 1rem;
-      height: 1rem;
+      width: 1.125rem;
+      height: 1.125rem;
       color: var(--color-accent-text);
+      fill: rgb(242 96 12 / 0.12);
     }
   `,
 })

@@ -17,6 +17,7 @@ import {
 } from '@travel-booking/api-client';
 import { e164Pattern } from '../shared/countries';
 import { PhoneField } from '../shared/phone-field';
+import { Icon } from '../ui/icon';
 
 const fieldNames = ['displayName', 'contactEmail', 'contactPhone'] as const;
 type Field = (typeof fieldNames)[number];
@@ -27,15 +28,35 @@ type Field = (typeof fieldNames)[number];
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, PhoneField],
+  imports: [Icon, ReactiveFormsModule, PhoneField],
   selector: 'app-profile-form',
   template: `
     <section class="card section" aria-labelledby="profile-heading">
-      <h2 id="profile-heading">Your details</h2>
-      <p class="note">
+      <div class="head pinned">
+        <h2 id="profile-heading" class="titled">
+          <span class="tile-icon"><app-icon name="user" /></span>Your details
+        </h2>
+        <button
+          type="submit"
+          form="profile-form"
+          class="btn btn-primary"
+          [attr.data-morph]="busy() ? 'busy' : status() ? 'done' : null"
+          [disabled]="busy()"
+        >
+          {{ busy() ? 'Saving…' : 'Save details' }}
+        </button>
+      </div>
+      <p class="tip">
+        <span class="tile-icon"><app-icon name="ticket" /></span>
         We use these to greet you and to fill in your next booking. All are optional.
       </p>
-      <form class="fields" [formGroup]="form" (submit)="$event.preventDefault(); save()" novalidate>
+      <form
+        id="profile-form"
+        class="fields two"
+        [formGroup]="form"
+        (submit)="$event.preventDefault(); save()"
+        novalidate
+      >
         <label>
           <span class="field-label">Name to greet you by</span>
           <input
@@ -88,16 +109,8 @@ type Field = (typeof fieldNames)[number];
         @if (error(); as error) {
           <p class="alert alert-error" role="alert">{{ error }}</p>
         }
-        <div class="actions">
-          <button
-            type="submit"
-            class="btn btn-primary"
-            [attr.data-morph]="busy() ? 'busy' : status() ? 'done' : null"
-            [disabled]="busy()"
-          >
-            {{ busy() ? 'Saving…' : 'Save details' }}
-          </button>
-          @if (hasDetails()) {
+        @if (hasDetails()) {
+          <div class="actions">
             @if (confirmingErase()) {
               <span class="confirm">
                 Remove your saved details?
@@ -122,8 +135,8 @@ type Field = (typeof fieldNames)[number];
                 Remove my details
               </button>
             }
-          }
-        </div>
+          </div>
+        }
         <p class="visually-hidden" role="status">{{ status() }}</p>
         @if (status()) {
           <p class="toast passing" aria-hidden="true">

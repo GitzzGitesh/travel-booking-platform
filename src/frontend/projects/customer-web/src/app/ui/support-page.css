@@ -1,22 +1,11 @@
 /*
- * The support pages' shared layout (404, help, legal; design-system.md): the page column, a large title, a muted lead
- * line, white cards for sections, and an iOS-style list of links with a chevron. Tokens and primitives only.
+ * The support pages' shared layout (404, help, legal; design-system.md): the page column, its band (ui/page-band.ts),
+ * white cards for sections, and an iOS-style list of links with a chevron. Tokens and primitives only.
  */
 .support-page {
   display: grid;
   gap: var(--space-5);
-  padding-block: var(--space-6) var(--space-8);
-}
-
-h1 {
-  font-size: var(--text-large-title);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-}
-
-.lead {
-  max-width: 40rem;
-  color: var(--color-muted);
+  padding-block: var(--space-5) var(--space-8);
 }
 
 .section {

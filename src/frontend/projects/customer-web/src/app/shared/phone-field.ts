@@ -121,20 +121,58 @@ function flagOf(code: string): string {
   `,
   styles: `
     :host {
+      position: relative;
       display: block;
+    }
+    /* One field: its label inside at the top, then the country code and the number side by side. */
+    :host > .field-label {
+      position: absolute;
+      inset-block-start: 8px;
+      inset-inline-start: 14px;
+      z-index: 1;
+      pointer-events: none;
     }
     .phone {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
-      gap: var(--space-2);
-      margin-block-start: var(--space-1);
+      min-height: 52px;
+      padding: 20px 4px 2px 8px;
+      border: 1px solid var(--color-line-strong);
+      border-radius: 12px;
+      background: var(--color-surface);
+      transition: border-color var(--duration-quick) var(--ease-out);
     }
-    .code {
+    .phone:hover {
+      border-color: var(--color-ink-2);
+    }
+    .phone:focus-within {
+      border-color: var(--color-brand);
+      box-shadow: var(--shadow-field-focus);
+    }
+    .phone:has([aria-invalid='true']) {
+      border-color: var(--color-danger);
+    }
+    .phone > .field-input,
+    .phone > .field-input:focus {
+      min-height: 28px;
+      padding: 0 6px;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      box-shadow: none;
+    }
+    .phone > .code {
       display: flex;
       align-items: center;
-      gap: var(--space-2);
+      gap: 6px;
       width: auto;
       cursor: pointer;
+    }
+    .phone > .code:hover {
+      background: #fff4ec;
+    }
+    .phone > .code:focus-visible {
+      outline: 2px solid var(--color-focus);
     }
     .code .icon {
       width: 1rem;

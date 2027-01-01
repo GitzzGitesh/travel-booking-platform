@@ -90,12 +90,20 @@ export function readDate(text: string): Record<Part, string> | null {
       align-content: start;
       gap: var(--space-1);
     }
+    /* The label sits inside the field, at its top, as for every field (production.css). */
+    .field-label {
+      position: absolute;
+      inset-block-start: 8px;
+      inset-inline-start: 14px;
+      z-index: 1;
+      pointer-events: none;
+    }
     .parts {
       display: flex;
       align-items: center;
-      min-height: 48px;
-      padding-inline: var(--space-3);
-      border: 1.5px solid var(--color-line-strong);
+      min-height: 52px;
+      padding: 20px 14px 4px;
+      border: 1px solid var(--color-line-strong);
       border-radius: var(--radius-control);
       background: var(--color-surface);
       transition: border-color var(--duration-quick) var(--ease-out);

@@ -27,6 +27,8 @@ import { MarketingPreference } from './marketing-preference';
 import { ProfileForm } from './profile-form';
 import { SavedTravellers } from './saved-travellers';
 import { EmptyScene } from '../ui/empty-scene';
+import { Icon, type IconName } from '../ui/icon';
+import { PageBand } from '../ui/page-band';
 import { Reveal } from '../ui/reveal';
 
 interface Account {
@@ -36,16 +38,52 @@ interface Account {
 }
 
 /**
- * "Your account" (ADR 0051): the signed-in customer's contact details, marketing preference and saved travellers, all
+ * "My account" (ADR 0051): the signed-in customer's contact details, marketing preference and saved travellers, all
  * for "me" (the server knows who from the session). Client-rendered (ADR 0009) and kept out of search engines.
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyScene, Reveal, ProfileForm, MarketingPreference, SavedTravellers],
+  imports: [EmptyScene, Icon, PageBand, Reveal, ProfileForm, MarketingPreference, SavedTravellers],
   selector: 'app-account-page',
   template: `
+    <app-page-band heading="My account" photo="/images/hero/hotels-1280.webp">
+      @if (account(); as account) {
+        <div class="who arrive">
+          <span class="avatar">
+            <span aria-hidden="true">
+              @if (initial()) {
+                {{ initial() }}
+              } @else {
+                <svg class="icon" viewBox="0 0 24 24">
+                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              }
+            </span>
+            <button type="button" class="edit" aria-label="Edit your details" (click)="goTo(0)">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+              </svg>
+            </button>
+          </span>
+          <div class="who-text">
+            <strong>{{ account.profile.displayName || 'Welcome aboard' }}</strong>
+            <ul>
+              @if (account.profile.contactEmail; as email) {
+                <li><app-icon name="mail" />{{ email }}</li>
+              }
+              @if (account.profile.contactPhone; as phone) {
+                <li><app-icon name="phone" />{{ phone }}</li>
+              }
+              @if (!account.profile.contactEmail && !account.profile.contactPhone) {
+                <li>Add your details to book faster</li>
+              }
+            </ul>
+          </div>
+        </div>
+      }
+    </app-page-band>
     <div class="page account">
-      <h1>Your account</h1>
       @switch (state()) {
         @case ('loading') {
           <p role="status">Loading your account…</p>
@@ -77,24 +115,8 @@ interface Account {
         }
       }
       @if (account(); as account) {
-        <div class="card who arrive">
-          <span class="avatar" aria-hidden="true">
-            @if (initial()) {
-              {{ initial() }}
-            } @else {
-              <svg class="icon" viewBox="0 0 24 24">
-                <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            }
-          </span>
-          <p class="who-text">
-            <strong>{{ account.profile.displayName || 'Welcome aboard' }}</strong>
-            <span>{{ account.profile.contactEmail || 'Add your details to book faster' }}</span>
-          </p>
-        </div>
         <div class="columns">
-          <nav class="card menu arrive" aria-label="Your account" [style.--at]="section()">
+          <nav class="card menu arrive" aria-label="My account" [style.--at]="section()">
             <span class="indicator" aria-hidden="true"></span>
             @for (name of sections; track name; let i = $index) {
               <button
@@ -102,7 +124,8 @@ interface Account {
                 [attr.aria-current]="section() === i ? 'true' : null"
                 (click)="goTo(i)"
               >
-                {{ name }}
+                <app-icon [name]="sectionIcons[i]" />
+                <span>{{ name }}</span>
               </button>
             }
           </nav>
@@ -136,12 +159,7 @@ interface Account {
     .account {
       display: grid;
       gap: var(--space-5);
-      padding-block: var(--space-6) var(--space-8);
-    }
-    h1 {
-      font-size: var(--text-large-title);
-      font-weight: 700;
-      letter-spacing: -0.025em;
+      padding-block: var(--space-5) var(--space-8);
     }
     .sections {
       display: grid;
@@ -155,9 +173,10 @@ interface Account {
       display: flex;
       align-items: center;
       gap: var(--space-4);
-      padding: var(--space-5);
+      padding-block: var(--space-2);
     }
     .avatar {
+      position: relative;
       display: grid;
       flex: none;
       place-items: center;
@@ -173,15 +192,48 @@ interface Account {
         0 0 0 3px var(--color-surface),
         0 0 0 5px var(--color-brand);
     }
+    /* The badge on the ring: to the details below. */
+    .edit {
+      position: absolute;
+      inset-block-end: -6px;
+      inset-inline-end: -8px;
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 2px solid var(--color-surface);
+      border-radius: 50%;
+      background: var(--color-brand);
+      color: var(--color-on-brand);
+      font-size: 0.6875rem;
+      cursor: pointer;
+      transition: scale var(--duration-quick) var(--ease-out);
+    }
+    .edit:hover {
+      scale: 1.1;
+    }
     .who-text {
       display: grid;
       min-width: 0;
+      gap: var(--space-1);
       overflow-wrap: anywhere;
-      color: var(--color-muted);
     }
     .who-text strong {
-      font-size: var(--text-xl);
-      color: var(--color-ink);
+      font-size: var(--text-title);
+    }
+    .who-text ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-5);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .who-text li {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
     }
     /* The page's sections, with one soft orange pill that slides to the one in view. */
     .menu {
@@ -192,6 +244,10 @@ interface Account {
       padding: var(--space-2);
     }
     .menu button {
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 2px;
       min-height: 48px;
       padding: var(--space-1) var(--space-2);
       border: 0;
@@ -205,7 +261,7 @@ interface Account {
       transition: color var(--duration-quick) var(--ease-out);
     }
     .menu button:hover {
-      color: var(--color-ink);
+      color: var(--color-accent-text);
     }
     .menu button[aria-current] {
       color: var(--color-accent-text);
@@ -240,6 +296,10 @@ interface Account {
         grid-template-columns: minmax(0, 1fr);
       }
       .menu button {
+        grid-template-columns: auto minmax(0, 1fr);
+        justify-items: start;
+        align-items: center;
+        gap: var(--space-3);
         padding-inline: var(--space-4);
         text-align: start;
       }
@@ -285,6 +345,7 @@ export class AccountPage {
 
   /** The menu: the page's sections in order, and the one in view. */
   protected readonly sections = ['Your details', 'Email preferences', 'Saved travellers'] as const;
+  protected readonly sectionIcons: readonly IconName[] = ['user', 'bell', 'users'];
   protected readonly section = signal(0);
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private menuHoldsUntil = 0;

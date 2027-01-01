@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { test } from '../../support/test';
+import { fillBirthAndGender } from '../../support/traveller';
 import {
   requireDatabase,
   routeApiToBackend,
@@ -24,7 +25,7 @@ test.describe('customer account', () => {
     await page.goto('/account');
 
     await expect(
-      page.getByRole('heading', { name: 'Your account' }),
+      page.getByRole('heading', { name: 'My account' }),
     ).toBeVisible();
     await expect(
       page.getByText('Sign in to manage your details'),
@@ -71,8 +72,7 @@ test.describe('customer account', () => {
     const editor = page.getByRole('dialog', { name: 'Add a traveller' });
     await editor.getByLabel('Given names').fill('Grace');
     await editor.getByLabel('Surname').fill('Testperson');
-    await editor.getByRole('textbox', { name: 'Date of birth' }).fill('1988-03-02');
-    await editor.getByLabel('Female').check();
+    await fillBirthAndGender(page, '1988-03-02', 'Female');
     await editor.getByRole('checkbox').check();
     await expectNoAccessibilityViolations(page);
     await editor.getByRole('button', { name: 'Save traveller' }).click();

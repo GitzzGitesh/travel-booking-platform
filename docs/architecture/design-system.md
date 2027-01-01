@@ -119,6 +119,12 @@ each other (ADR 0009).
   - `.toast` (signed out, session ended, details saved) slides in at the top end side, its tick drawing itself; `.passing` ones leave after 4s and are decorative, as the status region announces the same words.
   - `.empty-state` with `ui/empty-scene.ts` (a plane over clouds) and one line, for no bookings and signed-out pages. `dialog.centred` is a form or question in the middle of the page (a sheet on phones).
   - the booking page's plane moves over the step in progress, its traveller cards fold (one with a detail to correct always shows), and the price counts up once to the exact text the server's amount gave (`ui/count-up.ts`).
+- **Production design system** (2027-01-01; `src/production.css`, scoped to `.pro`): every page but home and the two searches, which keep their own look. `App` sets `.pro` on the other pages; the results under a search set it on `.outcome`. It overrides tokens first, so components follow without rules of their own.
+  - type: Inter; page title 28/700, section 18/700, card title 16/600, body 14/400 `#4a4a4a`, label 11/600 capitals, price 22/800 tabular. Labels are `#6b6b70`, not the `#8a8a8a` first asked for, which is 3.5:1 on white and fails WCAG AA.
+  - surfaces: canvas `#f6f7f9`, white cards with a 16px radius, a `#e8eaf0` edge and `0 2px 12px` at 5%; 24px between sections.
+  - `ui/icon.ts`: duotone icons (Lucide lines at 1.75px over a 12% orange tint), 20px, in a 36px `.tile-icon` when alone. `ui/page-band.ts`: breadcrumb, title and a faint map, or a photograph (My account); every `.pro` page's h1 is there, but sign-in's.
+  - fields are 52px with the label inside at the top. Selects are styled with `appearance: base-select` where the browser has it, and stay native elsewhere.
+  - `.tip` (orange-tinted note), `.titled` (a heading with its icon), `.cap`, `.price-figure`.
 - **Booking form, payment and confirmation** (2027-01-01; `booking-traveller.css`, `booking-pass.css`):
   - a traveller's card shows the initials in a ring that closes as its details become right, then a check; the name shows as typed; a right field gets a green check. Enter moves to the next field and continues on the last one.
   - dates are typed in three parts, DD / MM / YYYY (`shared/date-field.ts`, no calendar; the form's value stays yyyy-MM-dd), with the age on the day the server counts it. Gender is two cards, the two values the server accepts. The phone's country is a searchable list (`shared/phone-field.ts`).

@@ -1,0 +1,161 @@
+/*
+ * The header on every page but home and the searches (:host(.pro), production.css): each link as an icon over its word.
+ * Then the signed-in menu, the same everywhere: an icon, a title and a line about it, and signing out in red.
+ */
+:host(.pro) .bar {
+  height: var(--header-height);
+}
+
+:host(.pro) .primary-nav ul {
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+:host(.pro) .primary-nav .trips {
+  margin-inline-start: 0;
+}
+
+:host(.pro) .primary-nav a {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-width: 72px;
+  min-height: 52px;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 12px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+:host(.pro) .primary-nav a:hover {
+  color: var(--color-accent-text);
+}
+
+:host(.pro) .primary-nav a.active {
+  color: var(--color-accent-text);
+}
+
+/* The current page: the line under it stays. */
+:host(.pro) .primary-nav a.active::after {
+  transform: none;
+}
+
+:host(.pro) .primary-nav a.active::before {
+  opacity: 0;
+}
+
+:host(.pro) .trips-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+
+:host(.pro) .trips-icon .icon,
+:host(.pro) .product-icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+
+:host(.pro) .trips-icon rect,
+:host(.pro) .product-icon .fill {
+  fill: rgb(242 96 12 / 0.12);
+}
+
+:host(.pro) .trips-text {
+  line-height: 1.2;
+}
+
+:host(.pro) .trips-title {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* Read, not shown: there is no room for it under an icon. */
+:host(.pro) .trips-sub {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.account-menu .turn {
+  width: 1rem;
+  height: 1rem;
+  transition: transform var(--duration-base) var(--ease-smooth);
+}
+
+.account-menu [aria-expanded='true'] .turn {
+  transform: rotate(180deg);
+}
+
+/* Closed, the button is what it was on home: no arrow. */
+:host(:not(.pro)) .account-menu .turn {
+  display: none;
+}
+
+.account-list {
+  min-width: 17.5rem;
+  border-radius: 16px;
+  animation: menu-in var(--duration-dropdown) var(--ease-smooth);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.account-list li {
+  position: relative;
+}
+
+.account-list :is(a, .link-button) {
+  gap: var(--space-3);
+  min-height: 60px;
+  padding-block: 0 18px;
+  font-size: 0.875rem;
+}
+
+.account-list a app-icon {
+  translate: 0 9px;
+  color: var(--color-accent-text);
+}
+
+.account-list .about {
+  position: absolute;
+  inset-block-end: 11px;
+  inset-inline-start: calc(var(--space-3) * 2 + 20px);
+  color: #6b6b70;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.account-list :is(a, .link-button):hover {
+  background: #fff4ec;
+}
+
+.account-list .leave {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid #e8eaf0;
+}
+
+.account-list .leave .link-button {
+  min-height: 44px;
+  padding-block: 0;
+  color: var(--color-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-list {
+    animation: none;
+  }
+}
