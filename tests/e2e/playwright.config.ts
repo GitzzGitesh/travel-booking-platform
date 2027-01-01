@@ -5,6 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
 const frontendDist = '../../src/frontend/dist';
 
 export default defineConfig({
+  globalSetup: './support/warm-up.ts',
   testDir: './specs',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
