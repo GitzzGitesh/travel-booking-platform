@@ -64,6 +64,8 @@ import {
 } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
 import { countries, splitPhone } from '../shared/countries';
+import { RouteLine } from '../flights/route-line';
+import { Ripple } from '../ui/ripple';
 import { PhoneField } from '../shared/phone-field';
 import { cancellationTermsText } from './cancellation-terms';
 import { nextSteps } from './next-steps';
@@ -128,9 +130,18 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, PriceBreakdown, PhoneField, PromoCode, TripDocument],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    PriceBreakdown,
+    PhoneField,
+    PromoCode,
+    TripDocument,
+    RouteLine,
+    Ripple,
+  ],
   selector: 'app-booking-page',
-  styleUrl: './booking-page.css',
+  styleUrls: ['./booking-page.css', './booking-checkout.css'],
   templateUrl: './booking-page.html',
 })
 export class BookingPage {

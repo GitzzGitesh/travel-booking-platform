@@ -1,4 +1,4 @@
-<div class="page booking">
+<div class="page booking" [class.checkout]="payable()">
   <p>
     @if (isHotel()) {
       <a routerLink="/hotels">Back to hotel search</a>
@@ -11,6 +11,11 @@
     @case ('loading') {
       <h1>Your booking</h1>
       <p role="status">Loading your booking…</p>
+      <div class="card loading" aria-hidden="true">
+        <span class="skeleton w-30"></span>
+        <span class="skeleton sk-line"></span>
+        <span class="skeleton w-50"></span>
+      </div>
     }
     @case ('signed-out') {
       <h1>Your booking</h1>
@@ -67,6 +72,17 @@
           </li>
         </ol>
       }
+      @if (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed') {
+        <div class="card confirmed-note">
+          <!-- Decorative: a disc opens, a ring draws and a tick follows, once (styles.css, .success-mark). -->
+          <svg class="success-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+            <circle class="sm-disc" cx="32" cy="32" r="30" />
+            <circle class="sm-ring" cx="32" cy="32" r="26" pathLength="1" />
+            <path class="sm-tick" d="M20 33l8 8 16-18" pathLength="1" />
+          </svg>
+          <p>We have emailed your confirmation.</p>
+        </div>
+      }
       @if (item(); as item) {
         <dl class="summary card">
           @if (flightLegs().length) {
@@ -79,14 +95,13 @@
                     <span class="leg-time">{{ leg.departs }}</span>
                     <span class="leg-code">{{ leg.from }}</span>
                   </span>
-                  <span class="leg-route">
-                    <span class="leg-flights">{{ leg.flights }}</span>
-                  </span>
+                  <app-route-line />
                   <span class="leg-point leg-end">
                     <span class="leg-time">{{ leg.arrives }}</span>
                     <span class="leg-code">{{ leg.to }}</span>
                   </span>
                   <span class="leg-date">{{ leg.date }}</span>
+                  <span class="leg-flights">{{ leg.flights }}</span>
                 </span>
               </dd>
             }
@@ -135,16 +150,6 @@
         >
           {{ message.text }}
         </p>
-      }
-
-      @if (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed') {
-        <!-- Decorative: a disc opens, a ring draws and a tick follows, once (styles.css, .success-mark). -->
-        <svg class="success-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-          <circle class="sm-disc" cx="32" cy="32" r="30" />
-          <circle class="sm-ring" cx="32" cy="32" r="26" pathLength="1" />
-          <path class="sm-tick" d="M20 33l8 8 16-18" pathLength="1" />
-        </svg>
-        <p>We have emailed your confirmation.</p>
       }
 
       @if (hasItinerary()) {
@@ -278,7 +283,11 @@
 
       @if (payable()) {
         @if (step() === 'travellers') {
-          <form class="step" (submit)="$event.preventDefault(); saveTravellers()" novalidate>
+          <form
+            class="step arriving"
+            (submit)="$event.preventDefault(); saveTravellers()"
+            novalidate
+          >
             <h2 #stepHeading tabindex="-1">Who is travelling</h2>
             @if (isHotel()) {
               <p class="note">
@@ -291,7 +300,13 @@
 
             @for (traveller of travellers.controls; track $index; let i = $index) {
               <fieldset class="card traveller" [formGroup]="traveller">
-                <legend>{{ travellerLabel(traveller.controls.type.value, i) }}</legend>
+                <legend>
+                  <span class="tile-icon" aria-hidden="true"
+                    ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                      <circle cx="12" cy="7" r="4" /></svg></span
+                  >{{ travellerLabel(traveller.controls.type.value, i) }}
+                </legend>
                 @let options = pickerOptions(traveller.controls.type.value);
                 @if (options.length && !allPickedElsewhere(i, options)) {
                   <!-- CUS-22: fills this row only; nothing is sent until "Continue to payment". -->
@@ -438,7 +453,13 @@
             }
 
             <fieldset class="card traveller" [formGroup]="contact">
-              <legend>Contact for this booking</legend>
+              <legend>
+                <span class="tile-icon" aria-hidden="true"
+                  ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="2" y="4" width="20" height="16" rx="2" />
+                    <path d="m22 7-10 6L2 7" /></svg></span
+                >Contact for this booking
+              </legend>
               <div class="grid">
                 <label>
                   <span class="field-label">Email</span>
@@ -468,20 +489,31 @@
               </div>
             </fieldset>
 
-            <button type="submit" class="btn btn-primary" [disabled]="busy()">
+            <button
+              type="submit"
+              class="btn btn-primary btn-lg sweep"
+              appRipple
+              [disabled]="busy()"
+            >
               {{ busy() ? 'Saving…' : 'Continue to payment' }}
             </button>
           </form>
         } @else {
-          <form class="step" (submit)="$event.preventDefault(); pay()" novalidate>
+          <form class="step arriving" (submit)="$event.preventDefault(); pay()" novalidate>
             <h2 #stepHeading tabindex="-1">Payment</h2>
             @if (entry(); as entry) {
               @if (entry.mode === 'Test' || entry.mode === 'Card') {
                 @if (entry.mode === 'Test') {
                   <fieldset class="card traveller">
-                    <legend>Test payment (no real card is charged)</legend>
+                    <legend>
+                      <span class="tile-icon" aria-hidden="true"
+                        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="2" y="5" width="20" height="14" rx="2" />
+                          <path d="M2 10h20" /></svg></span
+                      >Test payment (no real card is charged)
+                    </legend>
                     @for (method of entry.testMethods; track method.token) {
-                      <label class="checkbox">
+                      <label class="checkbox method">
                         <input
                           type="radio"
                           name="paymentMethod"
@@ -494,7 +526,13 @@
                   </fieldset>
                 } @else {
                   <fieldset class="card traveller">
-                    <legend>Card</legend>
+                    <legend>
+                      <span class="tile-icon" aria-hidden="true"
+                        ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="2" y="5" width="20" height="14" rx="2" />
+                          <path d="M2 10h20" /></svg></span
+                      >Card
+                    </legend>
                     <!-- Stripe's Payment Element (ADR 0006): card data goes to Stripe only. -->
                     <div #cardElement class="card-element"></div>
                   </fieldset>
@@ -502,7 +540,7 @@
                 @if (!priceChange()) {
                   @if (!totalToCome() && breakdown(); as breakdown) {
                     <app-price-breakdown
-                      class="price-breakdown"
+                      class="price-breakdown card"
                       label="What you pay"
                       [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
                       [fareTotal]="breakdown.fare"
@@ -568,7 +606,8 @@
                   }
                   <button
                     type="submit"
-                    class="btn btn-primary"
+                    class="btn btn-primary btn-lg sweep"
+                    appRipple
                     [disabled]="busy() || promoBusy() || searchAgain()"
                   >
                     {{
@@ -576,9 +615,15 @@
                     }}
                   </button>
                 }
-                <p class="note">
-                  The amount is held on your card and charged only once the
-                  {{ supplier() }} confirms.
+                <p class="note held">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3 8 3z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  <span
+                    >The amount is held on your card and charged only once the
+                    {{ supplier() }} confirms.</span
+                  >
                 </p>
               } @else {
                 <p class="alert alert-info" role="status">

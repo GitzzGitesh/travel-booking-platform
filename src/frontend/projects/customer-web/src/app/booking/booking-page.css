@@ -20,79 +20,6 @@ h1 {
   letter-spacing: -0.025em;
 }
 
-/*
- * Progress: a numbered stepper, because travellers, payment and confirmation really are a sequence. Pill dots joined by
- * a hairline; the current step is orange (with ink text), done steps are ink with a white check.
- */
-.progress {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: stage;
-}
-
-.progress li {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 600;
-  color: var(--color-muted);
-  counter-increment: stage;
-}
-
-.progress li::before {
-  content: counter(stage);
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-pill);
-  background: var(--color-fill);
-  color: var(--color-ink-2);
-  font-size: var(--text-sm);
-  font-weight: 700;
-  transition:
-    background-color var(--duration-base) var(--ease-out),
-    color var(--duration-base) var(--ease-out);
-}
-
-.progress li:not(:last-child)::after {
-  content: '';
-  inline-size: var(--space-6);
-  block-size: 1px;
-  margin-inline-start: var(--space-1);
-  background: var(--color-line);
-}
-
-.progress li.done {
-  color: var(--color-ink-2);
-}
-
-.progress li.done::before {
-  content: '✓';
-  content: '✓' / '';
-  background: var(--color-ink);
-  color: var(--color-on-night);
-}
-
-.progress li[aria-current='step'] {
-  color: var(--color-ink);
-}
-
-.progress li[aria-current='step']::before {
-  background: var(--cta-gradient);
-  color: var(--color-on-brand);
-}
-
-/* The end of the sequence: confirmed reads as done, not as a step still to take. */
-.progress li.done[aria-current='step']::before {
-  background: var(--color-success);
-  color: var(--color-on-night);
-}
-
 /* What was booked: labels on the left, everything a label owns on the right (a leg per line). */
 .summary {
   display: grid;
@@ -121,55 +48,6 @@ h1 {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   line-height: 1.1;
-}
-
-/* A booked leg, set as on the results: departure, the route line with its flights, arrival, then the date. */
-.leg-line {
-  display: grid;
-  grid-template-columns: auto minmax(4rem, 14rem) auto;
-  align-items: end;
-  gap: var(--space-1) var(--space-4);
-  inline-size: fit-content;
-}
-
-.leg-point {
-  display: grid;
-}
-
-.leg-end {
-  text-align: end;
-}
-
-.leg-time {
-  font-size: var(--text-figure);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  line-height: 1.05;
-}
-
-.leg-code {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.leg-route {
-  display: grid;
-  justify-items: center;
-  padding-block-end: var(--space-2);
-  border-block-end: 1px solid var(--color-line-strong);
-}
-
-.leg-flights {
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-}
-
-.leg-date {
-  grid-column: 1 / -1;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--color-muted);
 }
 
 /* The booking reference: large and tracked, the thing the traveller keeps. Long references wrap (CUS-28). */
@@ -365,10 +243,4 @@ h1 {
   gap: var(--space-2);
   margin: 0;
   padding-inline-start: var(--space-5);
-}
-
-/* Long airline names wrap rather than widen the leg (CUS-04). */
-.leg-flights {
-  overflow-wrap: anywhere;
-  text-align: center;
 }
