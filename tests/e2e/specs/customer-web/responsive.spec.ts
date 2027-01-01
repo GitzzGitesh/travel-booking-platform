@@ -49,7 +49,7 @@ const pages: readonly { name: string; path: string; ready: (page: Page) => Promi
   {
     name: 'sign-in, signed out',
     path: '/sign-in',
-    ready: (page) => expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in'),
+    ready: (page) => expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome back'),
   },
   {
     name: 'not found',

@@ -329,6 +329,9 @@ export class BookingPage {
   protected readonly documentsRequired = computed(
     () => this.item()?.travellers?.documentsRequired ?? false,
   );
+
+  /** Every flight traveller gives a passport; the server takes it only when the airline requires documents (ADR 0020). */
+  protected readonly passports = computed(() => !this.isHotel() || this.documentsRequired());
   /**
    * A price change found at payment, whether the supplier's price or our service fee changed (F-01, F-05): shown with
    * the previous and new totals and fees, and paid only once the customer accepts it.
@@ -453,15 +456,25 @@ export class BookingPage {
   protected filledShare(traveller: Traveller): number {
     const { givenNames, surname, dateOfBirth, gender, ...document } = traveller.controls;
     const needed: AbstractControl[] = [givenNames, surname, dateOfBirth, gender];
+    if (this.passports()) {
+      needed.push(document.documentNumber, document.nationality, document.expiryDate);
+    }
     if (this.documentsRequired()) {
-      needed.push(
-        document.documentNumber,
-        document.issuingCountry,
-        document.nationality,
-        document.expiryDate,
-      );
+      needed.push(document.issuingCountry);
     }
     return needed.filter((control) => control.valid).length / needed.length;
+  }
+
+  /** A document number as it is printed: capitals and digits, whatever was typed between them. */
+  protected formatNumber(traveller: Traveller, event: Event): void {
+    const box = event.target as HTMLInputElement;
+    const caret = (box.selectionStart ?? box.value.length) - box.value.length;
+    const printed = box.value.replace(/[\s.\-/]/g, '').toUpperCase();
+    if (printed !== box.value) {
+      box.value = printed;
+      box.setSelectionRange(printed.length + caret, printed.length + caret);
+      traveller.controls.documentNumber.setValue(printed);
+    }
   }
 
   /** "36 years · Adult" on the day the server counts ages, once the date of birth fits the traveller's type. */
@@ -1400,6 +1413,7 @@ export class BookingPage {
       return;
     }
     const documents = needed.documentsRequired;
+    const passports = documents || order.items[0].product !== 'Hotel';
     const types: TravellerType[] = [
       ...Array<TravellerType>(needed.adults).fill('Adult'),
       ...Array<TravellerType>(needed.children).fill('Child'),
@@ -1409,7 +1423,6 @@ export class BookingPage {
     this.picks.set(types.map(() => null));
     types.forEach((type, position) => {
       const known = saved?.travellers.find((t) => t.position === position && t.type === type);
-      const required = documents ? [Validators.required] : [];
       this.travellers.push(
         new FormGroup({
           type: new FormControl<TravellerType>(type, { nonNullable: true }),
@@ -1429,10 +1442,12 @@ export class BookingPage {
             (known?.gender as TravellerGenderType) ?? null,
             { validators: [Validators.required] },
           ),
-          documentType: new FormControl<TravelDocumentKind>('Passport', { validators: required }),
+          documentType: new FormControl<TravelDocumentKind>('Passport', {
+            nonNullable: true,
+          }),
           documentNumber: new FormControl('', {
             nonNullable: true,
-            validators: documents
+            validators: passports
               ? [
                   Validators.required,
                   Validators.maxLength(20),
@@ -1446,9 +1461,12 @@ export class BookingPage {
           }),
           nationality: new FormControl('', {
             nonNullable: true,
-            validators: documents ? [Validators.required, Validators.pattern(country)] : [],
+            validators: passports ? [Validators.required, Validators.pattern(country)] : [],
           }),
-          expiryDate: new FormControl('', { nonNullable: true, validators: required }),
+          expiryDate: new FormControl('', {
+            nonNullable: true,
+            validators: passports ? [Validators.required, validUntil(ageOnDate(order))] : [],
+          }),
         }) as Traveller,
       );
     });
@@ -1474,6 +1492,12 @@ function ageOnDate(order: OrderResponse): string | null {
     const ageOn = item.travellers?.ageOn ?? null;
     return ageOn && (!latest || ageOn > latest) ? ageOn : latest;
   }, null);
+}
+
+/** A travel document must be valid to the last travel date, as the server checks it. Dates are yyyy-MM-dd. */
+export function validUntil(lastDay: string | null): ValidatorFn {
+  return (control: AbstractControl<string>): ValidationErrors | null =>
+    lastDay && control.value && control.value < lastDay ? { expired: true } : null;
 }
 
 /**

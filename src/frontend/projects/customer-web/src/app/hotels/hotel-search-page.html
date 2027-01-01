@@ -149,7 +149,8 @@
     >
       <div class="results-head">
         <div>
-          <h2 id="results-heading" tabindex="-1" #resultsHeading>
+          <h2 id="results-heading" class="titled" tabindex="-1" #resultsHeading>
+            <span class="tile-icon"><app-icon name="bed" /></span>
             @switch (current.kind) {
               @case ('loading') {
                 Searching…

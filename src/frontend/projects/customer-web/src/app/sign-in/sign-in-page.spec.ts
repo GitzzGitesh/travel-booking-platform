@@ -64,12 +64,14 @@ describe('SignInPage', () => {
   it('Offers_sign_in_and_create_account_and_returns_to_the_page_it_came_from', async () => {
     await open({ returnUrl: '/trips?tab=past' });
 
-    expect(element().querySelector('h1')?.textContent).toBe('Sign in');
+    expect(element().querySelector('h1')?.textContent).toBe('Welcome back');
+    expect(element().querySelector('input[type="password"]')).toBeNull(); // the tenant's page asks for it
     expect(element().querySelector('[role="alert"]')).toBeNull();
     expect(button('Sign in').disabled).toBe(false);
     expect(TestBed.inject(Meta).getTag('name="robots"')?.content).toBe('noindex');
 
     choose('Create account');
+    expect(element().querySelector('h1')?.textContent).toBe('Create your account');
     button('Create account').click();
     expect(session.signIn).toHaveBeenCalledExactlyOnceWith('/trips?tab=past', 'sign-up');
     fixture.detectChanges();

@@ -64,8 +64,38 @@
   font-size: var(--text-base);
 }
 
-app-root.pro {
-  background: var(--color-canvas);
+/*
+ * Behind the cards: a warm tint easing into the canvas, and a faint dotted map with plane routes that stays put as the
+ * page scrolls. Also behind the results, which sit on a search page.
+ */
+app-root:is(.pro, :has(.outcome.pro)) {
+  isolation: isolate;
+  background: linear-gradient(#fff7f0, #f6f7f9 90rem);
+}
+
+app-root:is(.pro, :has(.outcome.pro))::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url('/images/route-map.svg') center / max(100%, 1100px) auto no-repeat;
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+app-root.immersive {
+  background: #8a6a6d;
+}
+
+app-root.immersive::before {
+  content: none;
+}
+
+/* The first card rises over the band. */
+.pro app-page-band + .page {
+  position: relative;
+  margin-block-start: -24px;
+  padding-block-start: 0;
 }
 
 .pro :is(button, input, select, textarea) {
@@ -325,4 +355,14 @@ app-icon {
 /* The tab bar is glass, over photographs too: its words keep the darker grey. */
 .pro .tab-bar :is(a:not(.active, [aria-current='page']), button) {
   color: var(--color-muted);
+}
+
+/* A band's own link, on white glass: the skyline runs behind it. */
+.pro app-page-band [bandAction].btn {
+  background: rgb(255 255 255 / 0.82);
+}
+
+/* Nearly solid, on every page: the footer that scrolls behind it is dark. */
+.tab-bar.glass {
+  background: rgb(255 255 255 / 0.95);
 }

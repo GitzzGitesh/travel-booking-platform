@@ -46,7 +46,11 @@ const scrolledAfter = 24;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:click)': 'documentClick($event)', '[class.pro]': 'pro()' },
+  host: {
+    '(document:click)': 'documentClick($event)',
+    '[class.pro]': 'pro()',
+    '[class.immersive]': 'immersive()',
+  },
   imports: [CinematicIntro, Icon, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
   selector: 'app-root',
   styleUrls: ['./app.css', './app-pro.css'],
@@ -131,6 +135,8 @@ export class App {
 
   /** The pages with the production design system (production.css). */
   protected readonly pro = computed(() => !isSearchPage(this.path()));
+  /** The sign-in page: its photograph runs behind the header and the footer. */
+  protected readonly immersive = computed(() => this.path() === signInPage);
   protected readonly far = signal(false);
 
   constructor() {

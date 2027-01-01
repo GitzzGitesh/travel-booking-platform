@@ -17,7 +17,7 @@ import {
   expectFitsEveryWidth,
   expectNoAccessibilityViolations,
 } from '../../support/page-checks';
-import { fillBirthAndGender } from '../../support/traveller';
+import { fillBirthAndGender, fillPassport } from '../../support/traveller';
 
 /** admin-web in its own browser context, signed in as this staff member, on the promo codes page. */
 async function promoCodesAs(browser: Browser, account: string): Promise<Page> {
@@ -85,6 +85,7 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
   await page.getByLabel('Given names').fill('Ada');
   await page.getByLabel('Surname').fill('Testperson');
   await fillBirthAndGender(page, '1990-05-17', 'Female');
+  await fillPassport(page);
   await page.getByLabel('Email').fill('ada.testperson@example.com');
   await page.locator('#contact-phone').fill('20 123 456');
   await page.getByRole('button', { name: 'Continue to payment' }).click();
@@ -148,6 +149,7 @@ test('a code that is not usable gets one answer, and the customer can still pay'
   await page.getByLabel('Given names').fill('Alan');
   await page.getByLabel('Surname').fill('Testperson');
   await fillBirthAndGender(page, '1985-01-02', 'Male');
+  await fillPassport(page);
   await page.getByLabel('Email').fill('alan.testperson@example.com');
   await page.locator('#contact-phone').fill('20 123 457');
   await page.getByRole('button', { name: 'Continue to payment' }).click();

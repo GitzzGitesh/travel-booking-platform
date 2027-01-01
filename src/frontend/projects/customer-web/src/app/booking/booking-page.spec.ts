@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { FormControl } from '@angular/forms';
+import { FormControl, FormGroup } from '@angular/forms';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { CustomerSession } from '../customer-session';
 import { BookingPage, ageForType, nationalNumber } from './booking-page';
@@ -39,6 +39,9 @@ const entry = {
   ],
   currencies: [{ code: 'XTS', minorUnitDigits: 2 }],
 };
+
+/** A synthetic passport: every flight traveller needs one. */
+const passport = { documentNumber: 'X1234567', expiryDate: '2035-01-31', nationality: 'TN' };
 
 describe('BookingPage', () => {
   let http: HttpTestingController;
@@ -121,6 +124,7 @@ describe('BookingPage', () => {
       surname: 'Testperson',
       dateOfBirth: '1990-05-17',
       gender: 'Female',
+      ...passport,
     });
     page.contact.setValue({ email: 'ada@example.com', phone: '+447700900123' });
     const saving = page.saveTravellers();
@@ -971,12 +975,14 @@ describe('BookingPage', () => {
       surname: 'Testperson',
       dateOfBirth: '1990-05-17',
       gender: 'Female',
+      ...passport,
     });
     page.travellers.at(1).patchValue({
       givenNames: 'Allegra',
       surname: 'Testperson',
       dateOfBirth: '1995-03-03',
       gender: 'Female',
+      ...passport,
     });
     page.contact.setValue({ email: 'ada@example.com', phone: '+447700900123' });
 
@@ -1575,7 +1581,7 @@ describe('BookingPage travellers step', () => {
     expect(card.querySelector('.fold-who')?.textContent?.trim()).toBe('Ada Testperson');
     expect(card.querySelector('.who-ring')?.textContent?.trim()).toBe('AT');
 
-    page.travellers.at(0).patchValue({ dateOfBirth: '1990-05-17' });
+    page.travellers.at(0).patchValue({ dateOfBirth: '1990-05-17', ...passport });
     [...card.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
       .find((radio) => radio.value === 'Female')!
       .click();
@@ -1699,6 +1705,61 @@ describe('BookingPage travellers step', () => {
       expect(options[1]).toBe('TN');
       expect(options.length).toBeGreaterThan(200);
     }
+  });
+
+  it('needs a passport from every flight traveller, and sends none the airline did not ask for', async () => {
+    const { fixture, page, element } = await travellersStep();
+    page.travellers.at(0).patchValue({
+      givenNames: 'Ada',
+      surname: 'Testperson',
+      dateOfBirth: '1990-05-17',
+      gender: 'Female',
+    });
+    page.contact.setValue({ email: 'ada@example.com', phone: '+21620123456' });
+    expect(element.querySelector('select[formcontrolname="issuingCountry"]')).toBeNull();
+
+    await page.saveTravellers();
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`); // no passport yet
+
+    const number = element.querySelector<HTMLInputElement>(
+      'input[formcontrolname="documentNumber"]',
+    )!;
+    number.value = 'x12 345-67';
+    number.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(number.value).toBe('X1234567');
+    expect(page.travellers.at(0).getRawValue()['documentNumber']).toBe('X1234567');
+    page.travellers.at(0).patchValue({ nationality: 'TN', expiryDate: '2026-10-25' });
+    await page.saveTravellers();
+    fixture.detectChanges();
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`); // it ends the day before the trip does
+    expect(element.textContent).toContain('It must be valid until the end of the trip.');
+
+    page.travellers.at(0).patchValue({ expiryDate: '2026-10-26' });
+    const saving = page.saveTravellers();
+    await settle();
+    const sent = http.expectOne(`/api/v1/orders/${orderId}/travellers`);
+    expect(JSON.stringify(sent.request.body)).not.toContain('X1234567');
+    sent.flush({ contact: {}, travellers: [] });
+    await settle();
+    http.expectOne('/api/v1/payments/entry').flush({
+      mode: 'Unavailable',
+      publishableKey: null,
+      testMethods: [],
+    }); // and no document request before it
+    await saving;
+  });
+
+  it('refuses a passport number with anything but letters and digits', async () => {
+    const { page } = await travellersStep();
+    const check = (documentNumber: string) => {
+      page.travellers.at(0).patchValue({ ...passport, documentNumber });
+      const row = page.travellers.at(0) as unknown as FormGroup;
+      return row.get('documentNumber')!.valid;
+    };
+
+    expect(check('X1234567')).toBe(true);
+    expect(check('X12#4567')).toBe(false);
+    expect(check('')).toBe(false);
   });
 
   it('links the Latin-letters hint to both name fields', async () => {
@@ -1828,6 +1889,7 @@ describe('BookingPage travellers step', () => {
         surname: 'Testperson',
         dateOfBirth: '1990-05-17',
         gender: 'Female',
+        ...passport,
       });
       page.contact.setValue({ email: 'ada@example.com', phone: '+21620123456' });
       const saving = page.saveTravellers();

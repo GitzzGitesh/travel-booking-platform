@@ -109,3 +109,54 @@
   overflow-wrap: anywhere;
   font-weight: 600;
 }
+
+/* The steps, on their own card over the band. */
+.journey {
+  width: 100%;
+  max-width: none;
+  padding: 30px var(--space-5) var(--space-4);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.journey .progress {
+  max-width: 40rem;
+}
+
+/* One step wide, so its slide of 100% a step lands over each number. */
+.journey .journey-plane {
+  inset-block-start: 6px;
+  inset-inline-start: var(--space-5);
+  width: calc(min(40rem, 100% - 2 * var(--space-5)) / 3);
+}
+
+/* What is being bought, as a boarding pass on a soft orange tint. */
+.checkout .summary.pass {
+  border-color: #fbd9c2;
+  background: linear-gradient(165deg, #ffe9d9, #fff8f3 55%, #fff);
+}
+
+.checkout .summary .leg-line {
+  background: rgb(255 255 255 / 0.75);
+}
+
+/* The passport, a part of its own inside the traveller's card. */
+.paper {
+  grid-column: 1 / -1;
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.paper-field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.paper-number:not(:placeholder-shown) {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
