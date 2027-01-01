@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2027-01-01)
 - **Date:** 2027-01-01
-- **Deciders:** Product owner (request of 2027-01-01: "a cinematic intro for Ahlan Trips home page", "Install and use GSAP + ScrollTrigger, and Lenis for smooth scrolling")
+- **Deciders:** Product owner (requests of 2027-01-01, the second of which set the timing and the window's design: "a cinematic intro for Ahlan Trips home page", "Install and use GSAP + ScrollTrigger, and Lenis for smooth scrolling")
 - **Related:**
   - Supersedes, in [0041](0041-customer-web-motion-library-gsap.md), the first-visit logo intro with its `localStorage` flag, and the removal of the hero parallax. The rest of 0041 stands (GSAP, lazy loading, reduced motion, removal).
   - `docs/architecture/design-system.md` (Motion), `docs/architecture/security.md` (Browser storage), business-questions checklist #23.
@@ -17,7 +17,7 @@ An intro that starts after the app has loaded would show the page first and then
 
 1. **Lenis 1.3.32** (MIT, no dependencies) is added to customer-web, pinned. Like GSAP it is loaded only by `ui/motion.ts`, with `import()` after hydration, and `check:app-boundaries` enforces it. It runs only with a fine pointer on a wide window, never under reduced motion or Save-Data; touch keeps native scrolling. Open dialogs, popovers and lists that scroll on their own are left alone.
 2. **The intro** is markup in the home page's HTML, `display: none` and `aria-hidden`. `public/intro-gate.js`, a small blocking same-origin file, turns it on before the first paint, only for a plain `/` (no query: a search link goes straight to its search), a new session, a visible page and normal motion. `ui/cinematic-intro.ts` plays it with GSAP.
-3. **It never stands in the way.** The gate owns the end: any click, key, wheel or swipe, 3.6 seconds in all, and 1.6 seconds if the animation has not started (slow or broken app). Loading time is taken out of the animation, not added. A click that skips it opens nothing beneath it.
+3. **It never stands in the way.** The gate owns the end: any click, key, wheel or swipe, 5.5 seconds of animation, and 2.5 seconds if the animation has not started (slow or broken app). The layers are drawn unseen behind the still sky first and the animation starts once frames are smooth (at most 0.7 seconds later), so neither a slow start nor its first drawing shortens the time to read. A click that skips it opens nothing beneath it.
 4. **The flag** is `sessionStorage` `ahlan.intro.v2` = `"1"`. The old `localStorage` `ahlan.intro.v1` is no longer read or written.
 5. **The logo intro of 0041 is removed.**
 6. **The hero parallax returns**, tied to scrolling only and not on phones, coarse pointers or Save-Data. There is no continuous zoom behind the search card.
@@ -26,7 +26,7 @@ An intro that starts after the app has loaded would show the page first and then
 
 **Positive**
 
-- Measured on an integrated GPU (Intel Iris Xe) at 1440 and 390px: 60 fps through the intro, and 59 to 60 fps while scrolling, the same as without the parallax.
+- Measured on an integrated GPU (Intel Iris Xe) at 1440 and 390px: 60 fps through the intro once it plays (a cold browser drops frames before that, with or without the intro), and 59 to 60 fps while scrolling, the same as without the parallax.
 - The page, its HTML and its accessibility tree are complete from the start, whatever the intro does.
 
 **Negative / trade-offs**

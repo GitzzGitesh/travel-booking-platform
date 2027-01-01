@@ -9,10 +9,8 @@ import {
 } from '@angular/core';
 import { runMotion } from './motion';
 
-/** The story, in seconds from the first paint; with its 0.2s exit the whole takes 3.6 (public/intro-gate.js enforces it). */
-const total = 3.4;
-/** GSAP arriving later than this leaves too little time to tell the story: the page simply shows. */
-const latestStart = 1.5;
+/** The longest wait for smooth frames before it plays, in milliseconds. */
+const longestSettling = 700;
 
 /**
  * The home page's intro (ADR 0055): above the clouds, through an aircraft window, into the page. public/intro-gate.js
@@ -58,70 +56,80 @@ export class CinematicIntro {
       const finish = (): boolean => document.dispatchEvent(new Event('ahlan-intro-finished'));
 
       runMotion(host, destroyRef, ({ gsap }) => {
-        const elapsed =
-          (performance.now() - Number(root.getAttribute('data-intro-start') ?? 0)) / 1000;
         if (root.getAttribute('data-intro') !== 'on') {
           return;
         }
-        if (elapsed > latestStart) {
-          finish();
-          return;
-        }
-        root.setAttribute('data-intro-playing', '');
         const find = (selector: string): Element[] => [...host.querySelectorAll(selector)];
-        // The page itself, arriving in this order as the window is passed.
-        const page = ['.site-header', '.product-tabs', '.search.card', '.suggestions'].flatMap(
+        // The page itself arrives in this order; the header, with the logo, comes last.
+        const page = ['.product-tabs', '.search.card', '.suggestions', '.site-header'].flatMap(
           (selector) => [...document.querySelectorAll(selector)].slice(0, 1),
         );
+        const header = page.filter((element) => element.matches('.site-header'));
+        const rest = page.filter((element) => !header.includes(element));
 
-        const story = gsap.timeline({ onComplete: finish });
-        // 1. Above the clouds.
+        // Each quote stands still for 1.4s. The second one's ends as the flight through the window gathers speed: its
+        // first moments barely move, so the two overlap.
+        const story = gsap.timeline({
+          paused: true,
+          defaults: { ease: 'power2.inOut' },
+          onComplete: finish,
+        });
         story
-          .fromTo(find('.sky'), { scale: 1.02 }, { scale: 1.12, duration: 2.4, ease: 'none' }, 0)
-          .to(find('.top'), { opacity: 1, duration: 0.5, ease: 'power2.out' }, 0)
+          // 1. Above the clouds: the line and the plane, then the words (0 to 1s), held to 2.4s.
+          .fromTo(find('.sky'), { scale: 1.02 }, { scale: 1.14, duration: 3.4, ease: 'none' }, 0)
+          .to(find('.mark'), { opacity: 1, duration: 0.45 }, 0)
           .fromTo(
-            find('.first span'),
-            { opacity: 0, y: 14 },
-            { opacity: 1, y: 0, duration: 0.5, stagger: 0.08, ease: 'power3.out' },
-            0.05,
+            find('.word'),
+            { opacity: 0, y: 16 },
+            { opacity: 1, y: 0, duration: 0.46, stagger: 0.05 },
+            0.24,
           )
-          // 2. The cabin window.
-          .to(find('.first'), { opacity: 0, duration: 0.22, ease: 'none' }, 1.1)
+          // 2. The cabin window (2.4 to 3.4s), its quote readable from 3s, held to 4.4s.
+          .to(find('.first'), { opacity: 0, duration: 0.4 }, 2.3)
+          .to(find('.outside'), { opacity: 1, duration: 0.8 }, 2.4)
           .fromTo(
-            find('.frame'),
-            { opacity: 0, scale: 0.35 },
-            { opacity: 1, scale: 1, duration: 0.7, ease: 'power3.out' },
-            1.2,
+            find('.outside'),
+            { scale: 1.02 },
+            { scale: 1.12, duration: 3, ease: 'none' },
+            2.4,
           )
-          .fromTo(find('.wall'), { opacity: 0 }, { opacity: 1, duration: 0.5, ease: 'none' }, 1.35)
-          .fromTo(
-            find('.second'),
-            { opacity: 0, y: 10 },
-            { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' },
-            1.5,
-          )
-          // 3. Through it.
-          .to(find('.second, .top'), { opacity: 0, duration: 0.25, ease: 'power2.in' }, 2.35)
-          .to(find('.window'), { scale: 5, duration: 0.8, ease: 'power2.in' }, 2.4)
-          .to(find('.window'), { opacity: 0, duration: 0.3, ease: 'none' }, 2.85)
-          .to(find('.sky'), { scale: 1.9, duration: 0.95, ease: 'power2.in' }, 2.4)
+          .fromTo(find('.window'), { scale: 0.34 }, { scale: 0.5, duration: 1 }, 2.4)
+          .to(find('.window'), { opacity: 1, duration: 0.5 }, 2.4)
+          .to(find('.second'), { opacity: 1, duration: 0.5 }, 2.5)
+          // 3. Through it (4.1 to 5.5s), clouds drifting past, and the page beneath.
+          .to(find('.window'), { scale: 3.4, duration: 1.4 }, 4.1)
+          .to(find('.second'), { opacity: 0, duration: 0.25 }, 4.4)
           .fromTo(
             find('.puff'),
-            { opacity: 0, scale: 0.5 },
-            { opacity: 0.95, scale: 1.8, duration: 0.45, stagger: 0.07, ease: 'power1.in' },
-            2.5,
+            { opacity: 0, scale: 0.7 },
+            { opacity: 0.9, scale: 1.5, duration: 0.5, stagger: 0.1 },
+            4.3,
           )
-          .to(
-            find('.puff'),
-            { opacity: 0, scale: 3.4, duration: 0.4, stagger: 0.07, ease: 'power1.out' },
-            2.95,
-          )
-          .to(find('.cover'), { opacity: 0, duration: 0.45, ease: 'power1.inOut' }, 2.95)
-          .from(page, { opacity: 0, y: 24, duration: 0.42, stagger: 0.06, ease: 'power3.out' }, 3);
-        // Loading took part of the time: the rest plays a little faster, so the whole never passes its time.
-        story.timeScale(story.duration() / (total - elapsed));
+          .to(find('.puff'), { opacity: 0, scale: 2.2, duration: 0.5, stagger: 0.1 }, 4.8)
+          .to(find('.cover'), { opacity: 0, duration: 0.6 }, 4.7)
+          .from(rest, { opacity: 0, y: 24, duration: 0.55, stagger: 0.12 }, 4.59)
+          .from(header, { opacity: 0, duration: 0.55 }, 4.95);
+        // Unseen, but drawn behind the still sky: the first drawing of these layers costs a few slow frames, and the story
+        // starts once they are past. Its 5.5 seconds count from here, so a slow visit never shortens the reading time.
+        gsap.set(find('.window, .outside'), { opacity: 0.004 });
+        let frame = 0;
+        let quick = 0;
+        const began = performance.now();
+        let last = began;
+        const settle = (now: number): void => {
+          quick = now - last < 30 ? quick + 1 : 0;
+          last = now;
+          if (quick < 4 && now - began < longestSettling) {
+            frame = requestAnimationFrame(settle);
+            return;
+          }
+          document.dispatchEvent(new Event('ahlan-intro-playing'));
+          story.play();
+        };
+        frame = requestAnimationFrame(settle);
         // Skipped or finished, the page is left exactly as it was: no inline style of ours stays on it.
         stop = () => {
+          cancelAnimationFrame(frame);
           story.kill();
           gsap.set(page, { clearProps: 'opacity,transform,translate,rotate,scale' });
         };

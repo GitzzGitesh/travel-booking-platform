@@ -7,7 +7,7 @@ const phase = (page: Page) =>
   page.evaluate(() => document.documentElement.getAttribute('data-intro'));
 
 async function expectPageAsUsual(page: Page): Promise<void> {
-  await expect(intro(page)).toHaveCount(0);
+  await expect(intro(page)).toHaveCount(0, { timeout: 10_000 }); // it may play its full 5.5s first
   for (const part of ['.site-header', '.product-tabs', '.search.card', '.suggestions']) {
     await expect(page.locator(part).first()).toHaveCSS('opacity', '1');
     await expect(page.locator(part).first()).toHaveCSS('transform', 'none');
