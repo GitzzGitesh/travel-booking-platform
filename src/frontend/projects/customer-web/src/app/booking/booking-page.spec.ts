@@ -1,3 +1,4 @@
+import { installDialogShim } from '../ui/dialog.testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -1618,7 +1619,7 @@ describe('BookingPage travellers step', () => {
       travellers: saved([{ ...ada, dateOfBirth: '2026-09-24' }]), // a baby, for an adult's seat
     });
 
-    expect(element.querySelector('#saved-traveller-0')).toBeNull();
+    expect(boxes(element).every((b) => b.box.disabled)).toBe(true);
     expect(element.querySelector('.saved-hint')?.textContent).toContain(
       'None of your saved travellers can be used here.',
     );
@@ -1791,26 +1792,26 @@ describe('BookingPage travellers step', () => {
     expect(element.querySelector<HTMLInputElement>('#contact-phone')!.value).toBe('20123456');
   });
 
-  it('lists only saved travellers who fit each row, fills no documents and submits nothing', async () => {
+  const boxes = (element: HTMLElement) =>
+    [...element.querySelectorAll<HTMLLabelElement>('.saved')].map((label) => ({
+      box: label.querySelector('input')!,
+      text: [...label.querySelectorAll('strong, small')]
+        .map((e) => e.textContent!.trim())
+        .join(' '),
+    }));
+
+  it('ticks saved travellers into the first place of their age, fills no documents and submits nothing', async () => {
     const { fixture, page, element } = await travellersStep({
       adults: 2,
       children: 1,
       documents: true,
-      travellers: saved([ada, bob, allegra]),
+      travellers: saved([allegra, ada, bob]),
     });
-
-    const names = (row: number) =>
-      [...select(element, `#saved-traveller-${row}`).options]
-        .slice(1)
-        .map((o) => o.textContent!.trim());
-    expect(names(0)).toEqual(['Ada Testperson', 'Bob Testperson']);
-    expect(names(2)).toEqual(['Allegra Testperson']); // the child's row offers the child only
-
-    const picker = select(element, '#saved-traveller-0');
-    picker.value = 't-ada';
-    picker.dispatchEvent(new Event('change'));
-    await settle();
-    fixture.detectChanges();
+    for (const at of [0, 1]) {
+      boxes(element)[at].box.click();
+      await settle();
+      fixture.detectChanges();
+    }
 
     expect(page.travellers.at(0).getRawValue()).toMatchObject({
       givenNames: 'Ada',
@@ -1822,56 +1823,141 @@ describe('BookingPage travellers step', () => {
       issuingCountry: '',
       expiryDate: '',
     });
-    http.expectNone(`/api/v1/orders/${orderId}/travellers`); // the picker never submits
-
-    // Used in row 1 already: disabled in row 2.
-    const other = [...select(element, '#saved-traveller-1').options];
-    expect(other.find((o) => o.value === 't-ada')!.disabled).toBe(true);
-    expect(other.find((o) => o.value === 't-ada')!.textContent).toContain('(already chosen)');
-    expect(other.find((o) => o.value === 't-bob')!.disabled).toBe(false);
+    expect(page.travellers.at(1).getRawValue()).toMatchObject({ givenNames: '' });
+    expect(page.travellers.at(2).getRawValue()).toMatchObject({ givenNames: 'Allegra' }); // the child
+    expect(boxes(element).map((b) => b.text)).toEqual([
+      'Allegra Testperson Traveller 3',
+      'Ada Testperson Traveller 1',
+      'Bob Testperson Saved in your account',
+    ]);
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`); // ticking never submits
   });
 
-  it('empties a picked row when "Choose" is chosen again, so the same person is never in two rows', async () => {
+  it('empties the place again when unticked, and never overwrites a typed traveller while one is empty', async () => {
     const { fixture, page, element } = await travellersStep({
       adults: 2,
       documents: true,
       travellers: saved([ada, bob]),
     });
-    const choose = async (row: number, value: string) => {
-      const picker = select(element, `#saved-traveller-${row}`);
-      picker.value = value;
-      picker.dispatchEvent(new Event('change'));
+    page.travellers.at(0).patchValue({ givenNames: 'Typed', surname: 'Testperson' });
+    const press = async () => {
+      boxes(element)[0].box.click();
       await settle();
       fixture.detectChanges();
     };
+    await press();
+    expect(page.travellers.at(0).getRawValue()).toMatchObject({ givenNames: 'Typed' });
+    expect(page.travellers.at(1).getRawValue()).toMatchObject({ givenNames: 'Ada' });
 
-    await choose(0, 't-ada');
-    await choose(0, '');
-
-    expect(page.travellers.at(0).getRawValue()).toMatchObject({
+    await press();
+    expect(page.travellers.at(1).getRawValue()).toMatchObject({
       givenNames: '',
       surname: '',
       dateOfBirth: '',
       gender: null,
     });
-    const other = [...select(element, '#saved-traveller-1').options];
-    expect(other.find((o) => o.value === 't-ada')!.disabled).toBe(false);
   });
 
-  it('hides the picker on a row whose every option is chosen in another row', async () => {
+  it('has no place for a third adult, or for an age nobody has on this trip', async () => {
     const { fixture, element } = await travellersStep({
-      adults: 2,
+      adults: 1,
       documents: true,
-      travellers: saved([ada]),
+      travellers: saved([ada, bob, allegra]),
     });
-    const picker = select(element, '#saved-traveller-0');
-    picker.value = 't-ada';
-    picker.dispatchEvent(new Event('change'));
+    boxes(element)[0].box.click();
     await settle();
     fixture.detectChanges();
 
-    expect(element.querySelector('#saved-traveller-0')).not.toBeNull(); // the row that has the pick keeps it
-    expect(element.querySelector('#saved-traveller-1')).toBeNull();
+    expect(boxes(element).map((b) => b.box.disabled)).toEqual([false, true, true]);
+    expect(boxes(element)[1].text).toContain('Untick someone to choose them');
+    expect(boxes(element)[2].text).toContain('Not the age of anyone on this trip');
+  });
+
+  const complete = (page: Page) => {
+    page.travellers.at(0).patchValue({
+      givenNames: 'Ada',
+      surname: 'Testperson',
+      dateOfBirth: '1990-05-17',
+      gender: 'Female',
+      ...passport,
+    });
+    page.contact.setValue({ email: 'ada@example.com', phone: '+21620123456' });
+  };
+  const submit = async (
+    fixture: { detectChanges(): void; whenStable(): Promise<unknown> },
+    element: HTMLElement,
+  ) => {
+    element.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    await settle();
+  };
+  const press = (element: HTMLElement, label: string) =>
+    [...element.querySelectorAll<HTMLButtonElement>('app-name-check button')]
+      .find((b) => b.textContent!.includes(label))!
+      .click();
+
+  it('asks whether the names match the passport before anything is sent', async () => {
+    installDialogShim();
+    const { fixture, page, element } = await travellersStep();
+    complete(page);
+    await submit(fixture, element);
+    const dialog = element.querySelector('app-name-check dialog')!;
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(dialog.textContent).toContain('Name exactly as on passport?');
+    expect(dialog.querySelector('li')!.textContent!.replace(/\s+/g, ' ')).toContain('Testperson');
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`);
+
+    press(element, 'Edit');
+    expect(dialog.hasAttribute('open')).toBe(false);
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`);
+
+    await submit(fixture, element);
+    press(element, 'Confirm');
+    await settle();
+    http.expectOne(`/api/v1/orders/${orderId}/travellers`).flush({ contact: {}, travellers: [] });
+    await settle();
+    http.expectOne('/api/v1/payments/entry').flush(entry);
+    await settle();
+  });
+
+  it('sends a frequent flyer number and invoice details only when given, and complete', async () => {
+    const { fixture, page, element } = await travellersStep();
+    complete(page);
+    page.travellers.at(0).patchValue({ frequentFlyerAirline: 'tu' });
+    const invoice = page as unknown as {
+      invoiceWanted: { setValue(v: boolean): void };
+      invoice: { patchValue(v: object): void };
+    };
+    invoice.invoiceWanted.setValue(true);
+
+    await page.saveTravellers(); // half a number, and an empty invoice: nothing is sent
+    fixture.detectChanges();
+    http.expectNone(`/api/v1/orders/${orderId}/travellers`);
+    expect(element.textContent).toContain('Enter the company’s name.');
+
+    page.travellers.at(0).patchValue({ frequentFlyerNumber: 'ab12345' });
+    invoice.invoice.patchValue({
+      companyName: ' Testperson Trading ',
+      taxId: '22AAAAA0000A1Z5',
+      address: '1 Test Street',
+    });
+    const saving = page.saveTravellers();
+    await settle();
+    const sent = http.expectOne(`/api/v1/orders/${orderId}/travellers`);
+    expect(sent.request.body.travellers[0].frequentFlyer).toEqual({
+      airline: 'TU',
+      number: 'AB12345',
+    });
+    expect(sent.request.body.invoice).toEqual({
+      companyName: 'Testperson Trading',
+      taxId: '22AAAAA0000A1Z5',
+      address: '1 Test Street',
+      region: null,
+    });
+    sent.flush({ contact: {}, travellers: [] });
+    await settle();
+    http.expectOne('/api/v1/payments/entry').flush(entry);
+    await saving;
   });
 
   for (const [label, travellers] of [
@@ -1879,10 +1965,10 @@ describe('BookingPage travellers step', () => {
     ['is refused (401)', 401],
     ['is empty', saved([])],
   ] as const) {
-    it(`hides the picker when the saved-traveller list ${label}, and the form still completes`, async () => {
+    it(`offers no saved travellers when the saved-traveller list ${label}, and the form still completes`, async () => {
       const { page, element } = await travellersStep({ profile: 401, travellers });
 
-      expect(element.querySelector('.picker')).toBeNull();
+      expect(element.querySelector('.saved-list')).toBeNull();
       expect(page.contact.controls.email.value).toBe('');
       page.travellers.at(0).patchValue({
         givenNames: 'Ada',

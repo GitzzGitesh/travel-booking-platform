@@ -136,6 +136,14 @@ public sealed class ModuleBoundaryTests
             .Because("travellers' names leave the Customers module only for the order's travel documents")
             .Check(_architecture);
 
+    // ADR 0057: likewise the company a receipt is made out to.
+    [Fact]
+    public void Only_orders_reads_invoice_details() =>
+        Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Customers)(\..+)?$")
+            .Should().NotDependOnAny(Types(true).That().HaveFullName("TravelBooking.Modules.Customers.Contracts.IOrderInvoiceDetails"))
+            .Because("invoice details leave the Customers module only for the order's receipt")
+            .Check(_architecture);
+
     [Fact]
     public void Only_notifications_uses_rendered_trip_documents() =>
         Types().That().DoNotResideInNamespaceMatching(@"^TravelBooking\.Modules\.(Orders|Notifications)(\..+)?$")

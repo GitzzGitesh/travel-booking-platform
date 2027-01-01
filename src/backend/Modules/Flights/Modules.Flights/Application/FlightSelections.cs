@@ -89,5 +89,18 @@ internal sealed class FlightItineraries(ISelectedOfferStore store, IAirportDirec
                     s.MarketingCarrier, s.FlightNumber, s.Origin.Value, s.Destination.Value, s.DepartureLocal, s.ArrivalLocal,
                     airports.Find(s.Origin)?.TimeZoneId, airports.Find(s.Destination)?.TimeZoneId, airlines.Find(s.MarketingCarrier)?.Name))]))],
                 offer.Cabin.ToString(), offer.Adults, offer.Children, offer.Infants)
+            {
+                Fare = Terms(offer),
+            }
             : null;
+
+    private FlightFareTerms Terms(SelectedOffer offer)
+    {
+        var fare = offer.Fare;
+        return new FlightFareTerms(
+            fare.Family?.Name, fare.Baggage?.CheckedBags, fare.Baggage?.CheckedBagMaxWeightKg, fare.Baggage?.CabinBags, fare.Baggage?.CabinBagMaxWeightKg,
+            fare.SeatSelection.ToString(), fare.Meal.ToString(), fare.Conditions.Refund.ToString(), fare.Conditions.Change.ToString(),
+            [.. fare.Penalties.Select(p => new FlightFarePenalty(
+                p.Kind.ToString(), p.Allowance.ToString(), p.Fee, p.UntilHoursBeforeDeparture, FarePenaltyDeadlines.UntilLocal(p, offer.Slices, airports)))]);
+    }
 }

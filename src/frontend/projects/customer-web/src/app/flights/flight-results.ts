@@ -17,8 +17,11 @@ import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { recordPositions } from '../ui/flip';
 import { FareFacts } from './fare-facts';
 import { RouteLine } from './route-line';
+import { FareDialog } from './fare-dialog';
+import { fareOptions } from './fare-terms';
 import { FlightFilters } from './flight-filters';
 import {
+  type FareFeature,
   type FilterGroup,
   type OfferFilters,
   type SortOrder,
@@ -28,6 +31,8 @@ import {
   facetsOf,
   filterChips,
   noFilters,
+  shownFare,
+  smartFilters,
   sortOffers,
   sortOrders,
   stopsIn,
@@ -44,9 +49,9 @@ import { chargesServiceFee } from '../booking/price-breakdown';
 @Component({
   selector: 'app-flight-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlightFilters, FareFacts, RouteLine],
+  imports: [FlightFilters, FareDialog, FareFacts, RouteLine],
   templateUrl: './flight-results.html',
-  styleUrl: './flight-results.css',
+  styleUrls: ['./flight-results.css', './smart-filters.css'],
 })
 export class FlightResults {
   readonly offers = input.required<readonly FlightOfferResponse[]>();
@@ -56,7 +61,10 @@ export class FlightResults {
   readonly selectedOfferId = input<string | null>(null);
   readonly savingOfferId = input<string | null>(null);
 
+  /** The chosen offer: one fare of one flight. */
   readonly select = output<string>();
+
+  private readonly fareDialog = viewChild.required(FareDialog);
 
   private readonly filtersSheet = viewChild.required<ElementRef<HTMLDialogElement>>('filtersSheet');
 
@@ -74,6 +82,12 @@ export class FlightResults {
     sortOrders.findIndex((order) => order.value === this.sort()),
   );
   protected readonly sort = signal<SortOrder>('price');
+  protected readonly sortNote = computed(() => sortOrders[this.sortIndex()].note);
+  /** The quick filters some flight here can match. */
+  protected readonly smartFilters = computed(() => {
+    const found = this.facets().fare.map((facet) => facet.value);
+    return smartFilters.filter((filter) => found.includes(filter.value));
+  });
   /** Filters belong to one set of results: a new search starts unfiltered. */
   protected readonly filters = linkedSignal<readonly FlightOfferResponse[], OfferFilters>({
     source: this.offers,
@@ -94,6 +108,38 @@ export class FlightResults {
   protected readonly localTime = localTime;
   protected readonly localDate = localDate;
   protected readonly closeOnBackdropClick = closeOnBackdropClick;
+
+  /** A flight sold in several fares opens them to compare; one sold a single way is chosen at once. */
+  protected chooseFare(offer: FlightOfferResponse): void {
+    const whole = this.offers().find((o) => o.offerId === offer.offerId) ?? offer;
+    if (fareOptions(whole).length > 1) {
+      this.fareDialog().open(whole, shownFare(offer));
+    } else {
+      this.select.emit(offer.offerId);
+    }
+  }
+
+  protected optionIds(offer: FlightOfferResponse): string {
+    return fareOptions(offer)
+      .map((option) => option.offerId)
+      .join(' ');
+  }
+
+  protected has(offer: FlightOfferResponse, optionId: string | null): boolean {
+    return fareOptions(offer).some((option) => option.offerId === optionId);
+  }
+
+  protected fareCount(offer: FlightOfferResponse): number {
+    return fareOptions(offer).length;
+  }
+
+  protected toggleFare(feature: FareFeature): void {
+    const { fare } = this.filters();
+    this.setFilters({
+      ...this.filters(),
+      fare: fare.includes(feature) ? fare.filter((f) => f !== feature) : [...fare, feature],
+    });
+  }
 
   protected sliceLabel(sliceIndex: number): string {
     return this.roundTrip() ? (sliceIndex === 0 ? 'Outbound' : 'Return') : 'Flight';

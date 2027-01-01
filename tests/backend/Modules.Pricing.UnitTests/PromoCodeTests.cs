@@ -18,9 +18,9 @@ public sealed class PromoCodeTests
         decimal? minimum = null, int maxUses = 100, int perCustomer = 1) =>
         PromoTerms.Create(product, currency, kind, value, cap, minimum, Now.AddDays(-1), Now.AddDays(30), maxUses, perCustomer)!;
 
-    internal static PromoCode Code(PromoCodeStatus status = PromoCodeStatus.Active, string code = "SUMMER10", PromoTerms? terms = null)
+    internal static PromoCode Code(PromoCodeStatus status = PromoCodeStatus.Active, string code = "SUMMER10", PromoTerms? terms = null, bool listed = false)
     {
-        var promo = PromoCode.Propose(code, terms ?? Terms(), "TICKET-1", _proposer, _proposerAccount, Guid.NewGuid().ToString("N"), "fingerprint", Now);
+        var promo = PromoCode.Propose(code, terms ?? Terms(), "TICKET-1", _proposer, _proposerAccount, Guid.NewGuid().ToString("N"), "fingerprint", Now, listed);
         switch (status)
         {
             case PromoCodeStatus.Active or PromoCodeStatus.Retired:

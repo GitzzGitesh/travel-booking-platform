@@ -76,8 +76,9 @@ internal static class SliceSnapshotJson
 }
 
 /// <summary>
-/// The fare facts of the selected offer (price breakdown, validating carrier, baggage, conditions, ticketing deadline) as
-/// stored JSON, versioned like the itinerary. Money keeps its exact decimal amount and currency.
+/// The fare facts of the selected offer (price breakdown, validating carrier, baggage, conditions, ticketing deadline, and
+/// the fare family with its inclusions and penalties) as stored JSON, versioned like the itinerary. Money keeps its exact
+/// decimal amount and currency. The fare family, inclusions and penalties are optional additions to version 1 (ADR 0056).
 /// </summary>
 internal static class FareSnapshotJson
 {
@@ -91,10 +92,15 @@ internal static class FareSnapshotJson
                 fare.PriceBreakdown?.Passengers.Select(p => new StoredPassengerFare(
                     p.Type.ToString(), p.Count, p.BaseFare.Amount, p.TaxesAndFees.Amount, p.BaseFare.Currency.Value)).ToList(),
                 fare.ValidatingCarrier,
-                fare.Baggage is { } baggage ? new StoredBaggage(baggage.CheckedBags, baggage.CabinBags, baggage.CheckedBagMaxWeightKg) : null,
+                fare.Baggage is { } baggage ? new StoredBaggage(baggage.CheckedBags, baggage.CabinBags, baggage.CheckedBagMaxWeightKg, baggage.CabinBagMaxWeightKg) : null,
                 fare.Conditions.Refund.ToString(),
                 fare.Conditions.Change.ToString(),
-                fare.TicketingDeadline),
+                fare.TicketingDeadline,
+                fare.Family is { } family ? new StoredFamily(family.Code, family.Name) : null,
+                fare.SeatSelection is FareInclusion.NotStated ? null : fare.SeatSelection.ToString(),
+                fare.Meal is FareInclusion.NotStated ? null : fare.Meal.ToString(),
+                fare.Penalties.Count == 0 ? null : [.. fare.Penalties.Select(p => new StoredPenalty(
+                    p.Kind.ToString(), p.UntilHoursBeforeDeparture, p.Allowance.ToString(), p.Fee?.Amount, p.Fee?.Currency.Value))]),
             _options);
 
     public static FlightFare Read(string json)
@@ -116,11 +122,24 @@ internal static class FareSnapshotJson
                     new Money(p.TaxesAndFees, new CurrencyCode(p.Currency))))])
                 : null,
             ValidatingCarrier = stored.ValidatingCarrier,
-            Baggage = stored.Baggage is { } baggage ? new BaggageAllowance(baggage.CheckedBags, baggage.CabinBags, baggage.CheckedBagMaxWeightKg) : null,
+            Baggage = stored.Baggage is { } baggage ? new BaggageAllowance(
+                baggage.CheckedBags, baggage.CabinBags, baggage.CheckedBagMaxWeightKg, baggage.CabinBagMaxWeightKg) : null,
             Conditions = new FareConditions(Enum.Parse<FareAllowance>(stored.Refund), Enum.Parse<FareAllowance>(stored.Change)),
             TicketingDeadline = stored.TicketingDeadline,
+            Family = stored.Family is { } family ? new FareFamily(family.Code, family.Name) : null,
+            SeatSelection = Inclusion(stored.Seat),
+            Meal = Inclusion(stored.Meal),
+            Penalties = stored.Penalties is { Count: > 0 } penalties
+                ? [.. penalties.Select(p => new FarePenalty(
+                    Enum.Parse<FarePenaltyKind>(p.Kind),
+                    p.UntilHours,
+                    Enum.Parse<FareAllowance>(p.Allowance),
+                    p is { Fee: { } fee, Currency: { } currency } ? new Money(fee, new CurrencyCode(currency)) : null))]
+                : [],
         };
     }
+
+    private static FareInclusion Inclusion(string? stored) => stored is null ? FareInclusion.NotStated : Enum.Parse<FareInclusion>(stored);
 
     private sealed record StoredFare(
         int V,
@@ -129,11 +148,19 @@ internal static class FareSnapshotJson
         StoredBaggage? Baggage,
         string Refund,
         string Change,
-        DateTimeOffset? TicketingDeadline);
+        DateTimeOffset? TicketingDeadline,
+        StoredFamily? Family = null,
+        string? Seat = null,
+        string? Meal = null,
+        List<StoredPenalty>? Penalties = null);
+
+    private sealed record StoredFamily(string Code, string Name);
+
+    private sealed record StoredPenalty(string Kind, int? UntilHours, string Allowance, decimal? Fee, string? Currency);
 
     private sealed record StoredPassengerFare(string Type, int Count, decimal BaseFare, decimal TaxesAndFees, string Currency);
 
-    private sealed record StoredBaggage(int CheckedBags, int CabinBags, int? CheckedBagMaxWeightKg);
+    private sealed record StoredBaggage(int CheckedBags, int CabinBags, int? CheckedBagMaxWeightKg, int? CabinBagMaxWeightKg = null);
 }
 
 /// <summary>

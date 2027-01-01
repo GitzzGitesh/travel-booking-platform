@@ -169,6 +169,12 @@ internal sealed class PromoCode
 
     public int MaxUsesPerCustomer { get; private set; }
 
+    /// <summary>
+    /// Shown to customers in the coupon list on their booking (ADR 0054, ADR 0058). Off unless the proposer says so: a code made for one
+    /// partner or one customer stays unknown to everyone else.
+    /// </summary>
+    public bool Listed { get; private set; }
+
     /// <summary>Uses reserved or redeemed now (released ones are given back).</summary>
     public int UsesHeld { get; private set; }
 
@@ -210,28 +216,30 @@ internal sealed class PromoCode
         return text is { Length: >= MinCodeLength and <= MaxCodeLength } && text.All(c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-') ? text : null;
     }
 
-    public static PromoCode Propose(string code, PromoTerms terms, string reason, string staffId, string objectId, string idempotencyKey, string fingerprint, DateTimeOffset at) => new()
-    {
-        Id = Guid.NewGuid(),
-        Code = code,
-        Product = terms.Product,
-        CurrencyCode = terms.Currency.Value,
-        Kind = terms.Kind,
-        Value = terms.Value,
-        MaxDiscount = terms.MaxDiscount,
-        MinimumSpend = terms.MinimumSpend,
-        ValidFrom = terms.ValidFrom,
-        ValidUntil = terms.ValidUntil,
-        MaxUses = terms.MaxUses,
-        MaxUsesPerCustomer = terms.MaxUsesPerCustomer,
-        Status = PromoCodeStatus.Proposed,
-        Reason = reason,
-        ProposedBy = staffId,
-        ProposedByObjectId = objectId,
-        ProposedAt = at,
-        IdempotencyKey = idempotencyKey,
-        RequestFingerprint = fingerprint,
-    };
+    public static PromoCode Propose(string code, PromoTerms terms, string reason, string staffId, string objectId, string idempotencyKey, string fingerprint, DateTimeOffset at,
+        bool listed = false) => new()
+        {
+            Id = Guid.NewGuid(),
+            Code = code,
+            Product = terms.Product,
+            CurrencyCode = terms.Currency.Value,
+            Kind = terms.Kind,
+            Value = terms.Value,
+            MaxDiscount = terms.MaxDiscount,
+            MinimumSpend = terms.MinimumSpend,
+            ValidFrom = terms.ValidFrom,
+            ValidUntil = terms.ValidUntil,
+            MaxUses = terms.MaxUses,
+            MaxUsesPerCustomer = terms.MaxUsesPerCustomer,
+            Listed = listed,
+            Status = PromoCodeStatus.Proposed,
+            Reason = reason,
+            ProposedBy = staffId,
+            ProposedByObjectId = objectId,
+            ProposedAt = at,
+            IdempotencyKey = idempotencyKey,
+            RequestFingerprint = fingerprint,
+        };
 
     public bool IsPastApprovalWindow(DateTimeOffset at) => at - ProposedAt > ApprovalWindow;
 

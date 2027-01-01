@@ -82,12 +82,6 @@
   }
 }
 
-/* The price line by line (ADR 0038), above the pay button. */
-.price-breakdown {
-  display: block;
-  margin-block: var(--space-3);
-}
-
 /* E-ticket numbers (ADR 0036): tabular and lightly tracked, like the booking reference. */
 .tickets {
   overflow-wrap: anywhere;
@@ -151,14 +145,6 @@
 .refund-amount {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-
-/* CUS-22: the saved-traveller picker, above the row it fills. */
-.picker {
-  display: grid;
-  gap: var(--space-1);
-  max-inline-size: 24rem;
-  margin-block-end: var(--space-4);
 }
 
 /* CUS-09: the Latin-letters hint, under the names, across the whole row. */

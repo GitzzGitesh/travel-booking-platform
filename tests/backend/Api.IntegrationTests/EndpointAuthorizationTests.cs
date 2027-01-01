@@ -39,6 +39,7 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
     private static readonly string[] _anonymousRoutes =
     [
         "/api/v1/flights/searches",
+        "/api/v1/flights/date-fares", // SearchFlightDateFares: public prices, as a search (ADR 0056)
         "/api/v1/flights/airports", // SearchAirports: public reference data (CUS-03)
         "/api/v1/flights/selected-offers",
         "/api/v1/flights/selected-offers/{selectedOfferId:guid}/revalidations",

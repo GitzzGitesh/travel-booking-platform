@@ -8,7 +8,7 @@ namespace TravelBooking.Modules.Pricing.Application;
 /// <summary>A promo code proposal as it arrives (amounts as decimals; the endpoint parses the strings).</summary>
 internal sealed record ProposePromoCode(
     string Code, PromoProduct Product, string Currency, PromoDiscountKind Kind, decimal Value, decimal? MaxDiscount, decimal? MinimumSpend,
-    DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxUses, int MaxUsesPerCustomer, string Reason, string IdempotencyKey, PricingActor Actor, AuditSource Source);
+    DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxUses, int MaxUsesPerCustomer, string Reason, string IdempotencyKey, PricingActor Actor, AuditSource Source, bool Listed = false);
 
 internal enum PromoCodeOutcome
 {
@@ -59,7 +59,7 @@ internal sealed partial class PromoCodeHandler(IPromoCodeStore store, TimeProvid
             return (PromoCodeOutcome.Invalid, null);
         }
 
-        var fingerprint = $"{code}|{terms}";
+        var fingerprint = $"{code}|{terms}{(command.Listed ? "|listed" : null)}"; // unlisted reads as before, so old keys still replay
         if (await ReplayAsync(command, fingerprint, cancellationToken) is { } replay)
         {
             return replay;
@@ -80,7 +80,7 @@ internal sealed partial class PromoCodeHandler(IPromoCodeStore store, TimeProvid
             store.Audit(AuditEntry.For(command.Source, now, "system", LapseAction, Target(live), nameof(PromoCodeStatus.Proposed), Summary(live)));
         }
 
-        var proposed = PromoCode.Propose(code, terms, command.Reason, command.Actor.StaffId, command.Actor.ObjectId, command.IdempotencyKey, fingerprint, now);
+        var proposed = PromoCode.Propose(code, terms, command.Reason, command.Actor.StaffId, command.Actor.ObjectId, command.IdempotencyKey, fingerprint, now, command.Listed);
         store.Add(proposed);
         store.Audit(AuditEntry.For(command.Source, now, command.Actor.Audited, ProposeAction, Target(proposed), null, $"{Summary(proposed)}; {command.Reason}"));
         if (await store.TrySaveAsync(cancellationToken))
@@ -160,7 +160,7 @@ internal sealed partial class PromoCodeHandler(IPromoCodeStore store, TimeProvid
 
     private static string Target(PromoCode code) => $"promo-code:{code.Id}";
 
-    private static string Summary(PromoCode code) => $"{code.Status}: {code.Code} {code.Terms}";
+    private static string Summary(PromoCode code) => $"{code.Status}: {code.Code} {code.Terms}{(code.Listed ? " listed" : null)}";
 
     [LoggerMessage(Level = LogLevel.Warning, EventName = "PromoCodeChangeRefused", Message = "Security: staff member {StaffId} was refused a promo code change ({Rule}; promo code {PromoCodeId})")]
     private static partial void LogRefused(ILogger logger, string staffId, string rule, Guid promoCodeId);

@@ -1,0 +1,108 @@
+@if (locked()) {
+  <p class="note">{{ lockedText }}</p>
+} @else if (code(); as code) {
+  <div class="applied">
+    <svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="11" />
+      <path d="m7 12.5 3.5 3.5 6.5-7" pathLength="1" />
+    </svg>
+    <p>
+      <span
+        >Promo code <strong>{{ code }}</strong> applied</span
+      >
+      @if (discount(); as discount) {
+        <span class="saving">You save {{ formatMoney(discount) }}</span>
+      }
+    </p>
+    <button
+      #remove
+      type="button"
+      class="btn btn-ghost btn-sm"
+      [attr.aria-label]="'Remove promo code ' + code"
+      [disabled]="disabled() || working()"
+      (click)="removeCode()"
+    >
+      {{ working() ? 'Removing…' : 'Remove' }}
+    </button>
+  </div>
+} @else {
+  <div class="entry">
+    <label>
+      <span class="field-label">Promo code</span>
+      <input
+        #field
+        class="field-input"
+        placeholder=" "
+        name="promoCode"
+        autocomplete="off"
+        autocapitalize="characters"
+        spellcheck="false"
+        maxlength="20"
+        [value]="typed()"
+        [disabled]="disabled() || working()"
+        [attr.aria-invalid]="!!error()"
+        [attr.aria-describedby]="error() ? 'promo-error' : null"
+        (input)="typed.set($any($event.target).value)"
+        (keydown.enter)="$event.preventDefault(); apply()"
+      />
+    </label>
+    <button
+      type="button"
+      class="btn btn-dark"
+      [disabled]="disabled() || working()"
+      (click)="apply()"
+    >
+      {{ working() ? 'Applying…' : 'Apply' }}
+    </button>
+  </div>
+}
+@if (error(); as error) {
+  <p class="field-error" id="promo-error" role="alert">{{ error }}</p>
+}
+@if (!locked() && !code()) {
+  @let list = offers();
+  <button
+    type="button"
+    class="all"
+    [attr.aria-expanded]="!!list"
+    aria-controls="coupon-list"
+    (click)="toggleOffers()"
+  >
+    {{ list ? 'Hide coupons' : 'View all coupons' }}
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+  </button>
+  <div id="coupon-list" aria-live="polite">
+    @if (list === 'loading') {
+      <p class="note">Looking for coupons…</p>
+    } @else if (list === 'failed') {
+      <p class="note">We could not load the coupons. You can still type a code.</p>
+    } @else if (list && !list.length) {
+      <p class="note">No coupons to show for this booking. If you have a code, type it above.</p>
+    } @else if (list) {
+      <ul>
+        @for (offer of list; track offer.code; let i = $index) {
+          <li [style.--i]="i">
+            <div>
+              <strong class="code">{{ offer.code }}</strong>
+              <span class="saving">Save {{ formatMoney(offer.discount) }}</span>
+              <small>
+                @if (percentText(offer); as percent) {
+                  {{ percent }} ·
+                }
+                Until {{ instantDate(offer.validUntil) }}
+              </small>
+            </div>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              [disabled]="disabled() || working()"
+              (click)="apply(offer.code)"
+            >
+              Apply<span class="visually-hidden"> {{ offer.code }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}

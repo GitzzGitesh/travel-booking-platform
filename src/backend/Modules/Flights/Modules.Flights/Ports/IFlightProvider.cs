@@ -26,6 +26,16 @@ public interface IFlightProvider
     Task<Result<FlightSearchResult, ProviderError>> SearchAsync(FlightSearchCriteria criteria, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The lowest offer on each of these departure dates, everything else as in <paramref name="criteria"/> (ADR 0056): a
+    /// supplier's fare calendar, in ONE supplier call, never one search per date. An idempotent read. A date without a fare
+    /// is left out. Shown as an indication only: choosing a date runs a full search.
+    /// Called only when the provider lists <see cref="ProviderOperation.SearchDateFares"/> as implemented.
+    /// </summary>
+    Task<Result<IReadOnlyList<FlightDateFare>, ProviderError>> SearchDateFaresAsync(
+        FlightSearchCriteria criteria, IReadOnlyList<DateOnly> departureDates, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"Provider {Id} has no fare calendar.");
+
+    /// <summary>
     /// Revalidates a previously returned offer by its opaque reference: the offer as the supplier prices it NOW, with
     /// its current expiry. An idempotent read, so it may be retried on transient failures. The price may differ from
     /// the one searched; the core decides what a difference means and never passes it on silently (booking rules).
@@ -88,6 +98,8 @@ public interface IFlightProvider
     Task<Result<FlightCancellationConfirmation, ProviderError>> CancelBookingAsync(FlightCancellationDetails request, CancellationToken cancellationToken) =>
         throw new NotSupportedException($"Provider {Id} does not cancel bookings.");
 }
+
+public sealed record FlightDateFare(DateOnly DepartureDate, FlightOffer Lowest);
 
 /// <summary>A search result. A wrapper, so that search-level data (partial results, paging) can be added without a port break.</summary>
 public sealed record FlightSearchResult(IReadOnlyList<FlightOffer> Offers);

@@ -110,6 +110,8 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 | CQ-7 (Q32) | The booking site's public domain, for search engines (depends on Q2). (C6) | None: until `PUBLIC_ORIGIN` is set, `robots.txt` keeps every crawler out | Product owner |
 | CQ-8 (Q33) | Promo codes: who proposes and who approves; is a budget limit in money needed besides the limit on uses; may a code combine with another offer; is the discount shown on the travel documents? (C7) | Commercial proposes, Finance approves (ADR 0054); uses are limited, money is not; one code per order, once per customer unless stated; shown on the itinerary PDF | Product owner |
 | CQ-9 (Q34) | The booking form asks every flight traveller for a passport. Should it be stored even when the airline does not require it? | Asked for always; sent and stored only when the airline requires it (ADR 0020) | Product owner, Counsel |
+| CQ-10 (Q35) | Customers can now give a company name, tax (GST) number, address and state. Do we have to issue an official tax invoice, and for which country? | The details are printed on the payment receipt, and the page says it is not an official GST invoice (ADR 0057) | Product owner, Accountant |
+| CQ-11 | The names and contents of the three fares (Saver, Flexi, Refundable Plus), and the fees shown, are invented for testing until the real airline supplier is connected. Which fares should we sell then? | Whatever the supplier returns is shown; nothing is added (ADR 0056) | Product owner |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

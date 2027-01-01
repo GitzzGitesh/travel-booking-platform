@@ -139,6 +139,49 @@ public sealed class PromoCodeApiTests(SqlApiFactory api) : IClassFixture<SqlApiF
     // ---------- Customers ----------
 
     [Fact]
+    public async Task The_coupon_list_names_listed_codes_only_and_only_to_the_orders_owner()
+    {
+        var token = Token();
+        var order = await ReadyOrder(token);
+        var (_, privateCode) = await Approved();
+        var (listed, waiting) = (NewCode(), NewCode());
+        foreach (var (code, approve) in new[] { (listed, true), (waiting, false) })
+        {
+            using var proposed = await Send(HttpMethod.Post, _codes, Commercial(), new
+            {
+                code,
+                product = "Flight",
+                currency = "TND",
+                kind = "Percent",
+                value = "10",
+                listed = true,
+                maxUses = 5,
+                reason = "TICKET-1",
+                validFrom = api.Clock.GetUtcNow().AddDays(-1),
+                validUntil = api.Clock.GetUtcNow().AddDays(30),
+            }, $"promo-{Guid.NewGuid():N}");
+            proposed.StatusCode.ShouldBe(HttpStatusCode.Created, await proposed.Content.ReadAsStringAsync(Ct));
+            if (approve)
+            {
+                (await Decide(Finance(), (await Read(proposed)).GetProperty("promoCodeId").GetGuid(), approve: true)).StatusCode.ShouldBe(HttpStatusCode.OK);
+            }
+        }
+
+        using var mine = await Send(HttpMethod.Get, $"/api/v1/orders/{order}/promo-offers", token);
+        using var other = await Send(HttpMethod.Get, $"/api/v1/orders/{order}/promo-offers", Token());
+        using var anonymous = await Send(HttpMethod.Get, $"/api/v1/orders/{order}/promo-offers", null);
+
+        var text = await mine.Content.ReadAsStringAsync(Ct);
+        mine.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        (text.Contains(privateCode, StringComparison.Ordinal), text.Contains(waiting, StringComparison.Ordinal)).ShouldBe((false, false));
+        var offer = JsonDocument.Parse(text).RootElement.GetProperty("offers").EnumerateArray().Single(o => o.GetProperty("code").GetString() == listed);
+        offer.GetProperty("percent").GetString().ShouldBe("10");
+        decimal.Parse(offer.GetProperty("discount").GetProperty("amount").GetString()!, CultureInfo.InvariantCulture).ShouldBeGreaterThan(0);
+        (await ProblemType(other)).ShouldBe((HttpStatusCode.NotFound, "order-not-found"));
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task The_discounted_total_is_what_is_authorized_captured_and_shown_and_the_use_is_redeemed()
     {
         var (id, code) = await Approved(value: "10");

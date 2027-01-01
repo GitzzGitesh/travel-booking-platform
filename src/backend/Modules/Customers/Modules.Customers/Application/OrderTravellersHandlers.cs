@@ -34,7 +34,7 @@ internal enum TravellersFailure
 }
 
 internal sealed record SaveOrderTravellers(
-    Guid OrderId, string CustomerId, string Email, string Phone, IReadOnlyList<TravellerDetails> Travellers, string? CorrelationId = null)
+    Guid OrderId, string CustomerId, string Email, string Phone, IReadOnlyList<TravellerDetails> Travellers, string? CorrelationId = null, InvoiceDetails? Invoice = null)
 {
     /// <summary>Ids only: the contact and travellers are personal data.</summary>
     public override string ToString() => $"SaveOrderTravellers {{ OrderId = {OrderId}, Travellers = {Travellers.Count} }}";
@@ -70,7 +70,7 @@ internal sealed class SaveOrderTravellersHandler(
         }
 
         var replaced = set.Replace(command.Email, command.Phone, command.Travellers, new PassengerCounts(needs.Adults, needs.Children, needs.Infants),
-            retention.Value.DatesFor(needs.LastTravelDate), now);
+            retention.Value.DatesFor(needs.LastTravelDate), now, command.Invoice);
         if (!replaced.IsSuccess)
         {
             return Failure(replaced.Error switch
@@ -236,7 +236,10 @@ internal sealed class OrderTravellersReadinessQuery(IPersonalDataStore store, Tr
                 details.Surname,
                 details.DateOfBirth,
                 details.Gender is TravellerGender.Male ? TravellerGenderType.Male : TravellerGenderType.Female,
-                document));
+                document)
+            {
+                FrequentFlyer = details.FrequentFlyer is { } member ? new BookingFrequentFlyer(member.Airline, member.Number) : null,
+            });
         }
 
         return new BookingTravellers(email, phone, travellers);
@@ -286,6 +289,15 @@ internal sealed class OrderTravellerNamesQuery(IPersonalDataStore store) : IOrde
             t.Kind switch { PassengerKind.Child => TravellerType.Child, PassengerKind.Infant => TravellerType.Infant, _ => TravellerType.Adult },
             t.Details!.GivenNames, t.Details.Surname))];
     }
+}
+
+/// <summary>The company to name on an order's receipt (ADR 0057); nothing when none was given, or once anonymised.</summary>
+internal sealed class OrderInvoiceQuery(IPersonalDataStore store) : IOrderInvoiceDetails
+{
+    public async Task<OrderInvoiceDetails?> FindAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await store.FindSetAsync(orderId, cancellationToken) is { AnonymisedAt: null, Invoice: { } invoice }
+            ? new OrderInvoiceDetails(invoice.CompanyName, invoice.TaxId, invoice.Address, invoice.Region)
+            : null;
 }
 
 /// <summary>The booker email for an order's customer notices (ADR 0024); nothing once anonymised.</summary>

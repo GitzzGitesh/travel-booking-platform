@@ -5,6 +5,7 @@ export interface PromoCodeProposalRequest {
   code: (string | null);
   currency: (string | null);
   kind: (string | null);
+  listed?: boolean;
   maxDiscount?: (string | null);
   maxUses: (number | null);
   maxUsesPerCustomer?: number;

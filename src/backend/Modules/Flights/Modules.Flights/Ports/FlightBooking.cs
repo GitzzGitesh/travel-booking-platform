@@ -53,6 +53,12 @@ public sealed record FlightPassengerDocument(TravelDocumentType Type, string Num
     public override string ToString() => $"{Type} document";
 }
 
+/// <param name="Airline">The programme's airline (IATA code).</param>
+public sealed record FlightFrequentFlyer(string Airline, string Number)
+{
+    public override string ToString() => $"{Airline} frequent flyer";
+}
+
 /// <summary>The booker's contact for the supplier (Q9). Personal data: <see cref="ToString"/> withholds it.</summary>
 public sealed record FlightBookingContact(string Email, string Phone)
 {
@@ -102,6 +108,12 @@ public sealed record FlightPassenger
     public PassengerGender? Gender { get; }
 
     public FlightPassengerDocument? Document { get; }
+
+    /// <summary>
+    /// The passenger's loyalty membership, when given (ADR 0057). Never a reason to refuse a booking: an adapter whose
+    /// supplier does not take it books without it.
+    /// </summary>
+    public FlightFrequentFlyer? FrequentFlyer { get; init; }
 
     public override string ToString() => $"{Type} passenger";
 

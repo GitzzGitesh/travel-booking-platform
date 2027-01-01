@@ -28,6 +28,7 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
     private static readonly Dictionary<string, string> _routePolicies = new()
     {
         ["/api/v1/flights/searches"] = RateLimitPolicies.SupplierCalls,
+        ["/api/v1/flights/date-fares"] = RateLimitPolicies.SupplierCalls,
         ["/api/v1/flights/airports"] = RateLimitPolicies.Anonymous, // public reference data, no supplier call
         ["/api/v1/flights/selected-offers"] = RateLimitPolicies.Anonymous,
         ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/revalidations"] = RateLimitPolicies.SupplierCalls,

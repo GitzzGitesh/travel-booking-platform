@@ -123,8 +123,84 @@ public sealed class MockFlightProviderTests : FlightProviderSearchContract
         offers.ShouldAllBe(o => o.Fare.PriceBreakdown != null && o.Fare.ValidatingCarrier == "ZZ" && o.Fare.Baggage != null
             && o.Fare.Conditions.Refund != FareAllowance.NotStated && o.Fare.TicketingDeadline == _now.AddDays(1));
         offers.SelectMany(o => o.Slices.SelectMany(s => s.Segments)).ShouldAllBe(s => s.Duration == new TimeSpan(2, 15, 0) && s.FareBasis != null);
-        offers.Select(o => o.Slices[0].Segments[0].OperatingCarrier).ShouldBe([null, "ZY", null]);
-        offers.Select(o => o.Fare.Conditions.Refund).ShouldBe([FareAllowance.NotAllowed, FareAllowance.AllowedWithFee, FareAllowance.Free]);
+        offers.Take(3).Select(o => o.Slices[0].Segments[0].OperatingCarrier).ShouldBe([null, "ZY", null]);
+    }
+
+    // ADR 0056: three departures, each in three fare families that differ in what they include and what changing costs.
+    [Fact]
+    public async Task Every_departure_is_sold_in_three_fare_families_each_dearer_and_more_flexible()
+    {
+        var offers = await SearchOffers(OneWay());
+
+        offers.Count.ShouldBe(9);
+        foreach (var flight in offers.GroupBy(o => o.Slices[0].Segments[0].FlightNumber))
+        {
+            var families = flight.OrderBy(o => o.TotalPrice.Amount).ToList();
+            families.Select(o => o.Fare.Family!.Name).ShouldBe(["Saver", "Flexi", "Refundable Plus"]);
+            families.Select(o => o.TotalPrice.Amount).Distinct().Count().ShouldBe(3);
+            families.Select(o => o.Fare.Conditions.Refund).ShouldBe([FareAllowance.NotAllowed, FareAllowance.AllowedWithFee, FareAllowance.Free]);
+            families.Select(o => o.Fare.Baggage!.CheckedBags).ShouldBe([0, 1, 2]);
+            families.Select(o => o.Fare.Meal).ShouldBe([FareInclusion.ForAFee, FareInclusion.Included, FareInclusion.Included]);
+        }
+    }
+
+    [Fact]
+    public async Task Each_familys_penalties_run_from_booking_to_departure_and_revalidation_keeps_them()
+    {
+        foreach (var offer in await SearchOffers(OneWay()))
+        {
+            foreach (var kind in Enum.GetValues<FarePenaltyKind>())
+            {
+                var periods = offer.Fare.Penalties.Where(p => p.Kind == kind).ToList();
+                periods.ShouldNotBeEmpty();
+                periods[^1].UntilHoursBeforeDeparture.ShouldBeNull(); // what applies to the end is always stated
+                var limits = periods.SkipLast(1).Select(p => p.UntilHoursBeforeDeparture!.Value).ToList();
+                limits.ShouldBe(limits.OrderDescending());
+                periods.ShouldAllBe(p => (p.Allowance == FareAllowance.AllowedWithFee) == (p.Fee != null));
+            }
+
+            var revalidated = (await Provider.RevalidateAsync(offer.Reference, TestContext.Current.CancellationToken)).Value;
+            revalidated.Fare.Penalties.ShouldBe(offer.Fare.Penalties);
+            revalidated.Fare.Family.ShouldBe(offer.Fare.Family);
+        }
+    }
+
+    [Fact]
+    public async Task The_fare_calendar_states_the_price_a_search_on_that_date_finds()
+    {
+        var criteria = OneWay();
+        var dates = Enumerable.Range(0, 3).Select(criteria.DepartureDate.AddDays).ToList();
+
+        var calendar = (await Provider.SearchDateFaresAsync(criteria, dates, TestContext.Current.CancellationToken)).Value;
+
+        calendar.Select(d => d.DepartureDate).ShouldBe(dates);
+        foreach (var date in calendar)
+        {
+            var sameSearch = new FlightSearchCriteria(criteria.Origin, criteria.Destination, date.DepartureDate, null, criteria.Passengers, criteria.Cabin);
+            (await SearchOffers(sameSearch)).Min(o => o.TotalPrice.Amount).ShouldBe(date.Lowest!.TotalPrice.Amount);
+        }
+
+        calendar.Select(d => d.Lowest!.TotalPrice.Amount).Distinct().Count().ShouldBeGreaterThan(1);
+    }
+
+    [Theory]
+    [InlineData("Saver", 0.0, 0.0)]
+    [InlineData("Flexi", 0.8, 0.5)]
+    [InlineData("Refundable Plus", 1.0, 1.0)]
+    public async Task A_cancellation_after_the_issue_day_costs_what_the_booked_fare_stated(string family, double early, double late)
+    {
+        var clock = new FakeTimeProvider(_now);
+        var provider = Create(MockFlightScenario.Success.ToString(), clock: clock);
+        var booked = await BookAndTicket(provider, family);
+        var request = new FlightCancellationDetails(booked.ClientReference, booked.Booking);
+
+        clock.Advance(TimeSpan.FromDays(2));
+        var weeksBefore = await provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+        clock.SetUtcNow(new DateTimeOffset(_now.UtcDateTime.Date.AddDays(30).AddHours(-3), TimeSpan.Zero)); // the evening before the morning flight
+        var hoursBefore = await provider.QuoteCancellationAsync(request, TestContext.Current.CancellationToken);
+
+        weeksBefore.Value.SupplierRefund!.Value.Amount.ShouldBe(booked.TotalPrice.Amount * (decimal)early, 0.01m);
+        hoursBefore.Value.SupplierRefund!.Value.Amount.ShouldBe(booked.TotalPrice.Amount * (decimal)late, 0.01m);
     }
 
     [Fact]
@@ -262,7 +338,7 @@ public sealed class MockFlightProviderTests : FlightProviderSearchContract
         // The first was cancelled a day later too: void is only on the issue day.
         voided.Value.Kind.ShouldBe(FlightCancellationKind.TicketsRefunded);
         refunded.Value.Kind.ShouldBe(FlightCancellationKind.TicketsRefunded);
-        // ADR 0037: refunded after the issue day less the mock's 20% penalty (test data), at the TND's three decimals.
+        // ADR 0037: refunded after the issue day less the Flexi fare's 20% penalty (test data), at the TND's three decimals.
         refunded.Value.SupplierRefund.ShouldBe(later.TotalPrice with { Amount = Math.Round(later.TotalPrice.Amount * 0.8m, 3) });
 
         var today = await BookAndTicket(provider);
@@ -332,10 +408,10 @@ public sealed class MockFlightProviderTests : FlightProviderSearchContract
     private async Task<FlightBookingConfirmation> Lookup(FlightBookingConfirmation booked) =>
         (await Provider.RetrieveBookingAsync(booked.ClientReference, TestContext.Current.CancellationToken)).Value.Booking.ShouldNotBeNull();
 
-    private static async Task<FlightBookingConfirmation> BookAndTicket(IFlightProvider provider)
+    private static async Task<FlightBookingConfirmation> BookAndTicket(IFlightProvider provider, string family = "Flexi")
     {
         var criteria = new FlightSearchCriteria(new AirportCode("LHR"), new AirportCode("JFK"), DateOnly.FromDateTime(_now.UtcDateTime).AddDays(30), null, new PassengerMix(1), CabinClass.Economy);
-        var offer = (await provider.SearchAsync(criteria, TestContext.Current.CancellationToken)).Value.Offers[0];
+        var offer = (await provider.SearchAsync(criteria, TestContext.Current.CancellationToken)).Value.Offers.First(o => o.Fare.Family!.Name == family);
         var current = (await provider.RevalidateAsync(offer.Reference, TestContext.Current.CancellationToken)).Value;
         var booked = (await provider.BookAsync(
             new FlightBookingDetails(NewReference(), current.Reference, current.TotalPrice, [Passenger(PassengerType.Adult, "Traveller")]), TestContext.Current.CancellationToken)).Value;

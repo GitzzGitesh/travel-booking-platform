@@ -1,3 +1,5 @@
+using TravelBooking.BuildingBlocks;
+
 namespace TravelBooking.Modules.Flights.Contracts;
 
 /// <summary>
@@ -12,7 +14,26 @@ public interface IFlightItineraries
 
 /// <param name="Legs">Outbound first, then the return for a round trip.</param>
 /// <param name="Cabin">Economy, PremiumEconomy, Business or First.</param>
-public sealed record FlightItinerary(IReadOnlyList<FlightItineraryLeg> Legs, string Cabin, int Adults, int Children, int Infants);
+public sealed record FlightItinerary(IReadOnlyList<FlightItineraryLeg> Legs, string Cabin, int Adults, int Children, int Infants)
+{
+    /// <summary>What the selected fare includes and what changing it costs, as the supplier last stated it (ADR 0056).</summary>
+    public FlightFareTerms? Fare { get; init; }
+}
+
+/// <param name="Family">The fare family's name ("Flexi"), or null.</param>
+/// <param name="CheckedBags">Per traveller; null with the other baggage facts when the supplier states none.</param>
+/// <param name="SeatSelection">NotStated, NotIncluded, ForAFee or Included; <paramref name="Meal"/> likewise.</param>
+/// <param name="Refund">NotStated, NotAllowed, AllowedWithFee or Free; <paramref name="Change"/> likewise.</param>
+public sealed record FlightFareTerms(
+    string? Family, int? CheckedBags, int? CheckedBagMaxWeightKg, int? CabinBags, int? CabinBagMaxWeightKg, string SeatSelection, string Meal,
+    string Refund, string Change, IReadOnlyList<FlightFarePenalty> Penalties);
+
+/// <param name="Kind">Cancellation or Change.</param>
+/// <param name="Allowance">NotAllowed, AllowedWithFee or Free.</param>
+/// <param name="Fee">For all travellers together; null when nothing is charged or the amount is not stated.</param>
+/// <param name="UntilHoursBeforeDeparture">Null for the last period (after departure).</param>
+/// <param name="UntilLocal">The same moment as a local time at the departure airport; null when its time zone is unknown.</param>
+public sealed record FlightFarePenalty(string Kind, string Allowance, Money? Fee, int? UntilHoursBeforeDeparture, DateTime? UntilLocal);
 
 public sealed record FlightItineraryLeg(IReadOnlyList<FlightItinerarySegment> Segments);
 

@@ -12,7 +12,7 @@
     <div class="toolbar">
       <fieldset class="sort">
         <legend class="field-label">Sort by</legend>
-        <div class="segmented" [style.--seg-i]="sortIndex()">
+        <div class="segmented" [style.--seg-i]="sortIndex()" [style.--seg-n]="sortOrders.length">
           @for (order of sortOrders; track order.value) {
             <label>
               <input
@@ -45,6 +45,21 @@
       </button>
     </div>
 
+    @if (smartFilters().length) {
+      <div class="smart" role="group" aria-label="Quick filters">
+        @for (filter of smartFilters(); track filter.value) {
+          <button
+            type="button"
+            class="smart-chip"
+            [attr.aria-pressed]="filters().fare.includes(filter.value)"
+            (click)="toggleFare(filter.value)"
+          >
+            {{ filter.label }}
+          </button>
+        }
+      </div>
+    }
+
     @if (chips().length) {
       <div class="chips">
         <ul aria-label="Active filters">
@@ -60,7 +75,7 @@
           }
         </ul>
         <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">
-          Clear all
+          Clear All
         </button>
       </div>
     }
@@ -73,7 +88,7 @@
           {{ offers().length }} {{ offers().length === 1 ? 'flight' : 'flights' }}.
         }
       </span>
-      <span class="time-note">Times are local to each airport.</span>
+      <span class="time-note">{{ sortNote() }}. Times are local to each airport.</span>
     </p>
 
     @if (visible().length === 0) {
@@ -86,7 +101,7 @@
 
     <ol class="offers" #offerList>
       @for (offer of visible(); track offer.offerId; let offerIndex = $index) {
-        @let isSelected = selectedOfferId() === offer.offerId;
+        @let isSelected = has(offer, selectedOfferId());
         <li
           class="offer card"
           [class.arrive]="arriving()"
@@ -178,6 +193,9 @@
 
           <div class="fare">
             <div class="price">
+              @if (fareCount(offer) > 1) {
+                <span class="price-note">{{ offer.fare.family }} fare</span>
+              }
               <span class="amount tabular" [id]="'offer-' + offerIndex + '-price'">{{
                 formatMoney(offer.totalPrice)
               }}</span>
@@ -190,15 +208,16 @@
             <button
               type="button"
               class="btn select"
-              [attr.data-offer]="offer.offerId"
+              [attr.data-offer]="optionIds(offer)"
               [class.btn-primary]="!isSelected"
               [class.btn-dark]="isSelected"
               [attr.aria-pressed]="isSelected"
               [attr.aria-describedby]="'offer-' + offerIndex + '-price'"
               [disabled]="savingOfferId() !== null"
-              (click)="select.emit(offer.offerId)"
+              [attr.aria-haspopup]="fareCount(offer) > 1 ? 'dialog' : null"
+              (click)="chooseFare(offer)"
             >
-              @if (savingOfferId() === offer.offerId) {
+              @if (has(offer, savingOfferId())) {
                 Saving…
               } @else if (isSelected) {
                 <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true">
@@ -215,6 +234,8 @@
     </ol>
   </div>
 </div>
+
+<app-fare-dialog (choose)="select.emit($event)" />
 
 <dialog
   #filtersSheet

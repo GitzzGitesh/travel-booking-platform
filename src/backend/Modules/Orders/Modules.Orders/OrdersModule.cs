@@ -131,6 +131,11 @@ public static class OrdersModule
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        group.MapGet("/{orderId:guid}/promo-offers", OrderEndpoints.ListPromoOffers)
+            .WithName("ListPromoOffers")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
         group.MapDelete("/{orderId:guid}/promo-code", OrderEndpoints.RemovePromoCode)
             .WithName("RemovePromoCode")
             .ProducesProblem(StatusCodes.Status401Unauthorized)

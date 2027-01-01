@@ -115,6 +115,86 @@
         }
       }
     },
+    "/api/v1/flights/date-fares": {
+      "post": {
+        "tags": [
+          "Flights"
+        ],
+        "operationId": "SearchFlightDateFares",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlightSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DateFaresResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/flights/airports": {
       "get": {
         "tags": [
@@ -2193,6 +2273,67 @@
         }
       }
     },
+    "/api/v1/orders/{orderId}/promo-offers": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "ListPromoOffers",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoOffersResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orders/{orderId}": {
       "get": {
         "tags": [
@@ -2764,7 +2905,8 @@
         "required": [
           "checkedBags",
           "cabinBags",
-          "checkedBagMaxWeightKg"
+          "checkedBagMaxWeightKg",
+          "cabinBagMaxWeightKg"
         ],
         "type": "object",
         "properties": {
@@ -2777,6 +2919,13 @@
             "format": "int32"
           },
           "checkedBagMaxWeightKg": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "cabinBagMaxWeightKg": {
             "type": [
               "null",
               "integer"
@@ -3222,6 +3371,43 @@
           }
         }
       },
+      "DateFareResponse": {
+        "required": [
+          "departureDate",
+          "fromPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "departureDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "fromPrice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          }
+        }
+      },
+      "DateFaresResponse": {
+        "required": [
+          "dates"
+        ],
+        "type": "object",
+        "properties": {
+          "dates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DateFareResponse"
+            }
+          }
+        }
+      },
       "FareAllowance": {
         "enum": [
           "NotStated",
@@ -3229,6 +3415,209 @@
           "AllowedWithFee",
           "Free"
         ]
+      },
+      "FareInclusion": {
+        "enum": [
+          "NotStated",
+          "NotIncluded",
+          "ForAFee",
+          "Included"
+        ]
+      },
+      "FareOptionResponse": {
+        "required": [
+          "offerId",
+          "totalPrice",
+          "serviceFee",
+          "fare"
+        ],
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "totalPrice": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "serviceFee": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "fare": {
+            "$ref": "#/components/schemas/FlightFareResponse"
+          }
+        }
+      },
+      "FarePenaltyKind": {
+        "enum": [
+          "Cancellation",
+          "Change"
+        ]
+      },
+      "FarePenaltyResponse": {
+        "required": [
+          "kind",
+          "allowance",
+          "fee",
+          "untilHoursBeforeDeparture",
+          "untilLocal"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FarePenaltyKind"
+          },
+          "allowance": {
+            "$ref": "#/components/schemas/FareAllowance"
+          },
+          "fee": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "untilHoursBeforeDeparture": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "untilLocal": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "FareTermsBaggageResponse": {
+        "required": [
+          "checkedBags",
+          "cabinBags",
+          "checkedBagMaxWeightKg",
+          "cabinBagMaxWeightKg"
+        ],
+        "type": "object",
+        "properties": {
+          "checkedBags": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cabinBags": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checkedBagMaxWeightKg": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "cabinBagMaxWeightKg": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "FareTermsPenaltyResponse": {
+        "required": [
+          "kind",
+          "allowance",
+          "fee",
+          "untilHoursBeforeDeparture",
+          "untilLocal"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "allowance": {
+            "type": "string"
+          },
+          "fee": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderAmountResponse"
+              }
+            ]
+          },
+          "untilHoursBeforeDeparture": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "untilLocal": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "FareTermsResponse": {
+        "required": [
+          "family",
+          "baggage",
+          "seatSelection",
+          "meal",
+          "refund",
+          "change",
+          "penalties"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "baggage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FareTermsBaggageResponse"
+              }
+            ]
+          },
+          "seatSelection": {
+            "type": "string"
+          },
+          "meal": {
+            "type": "string"
+          },
+          "refund": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          },
+          "penalties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareTermsPenaltyResponse"
+            }
+          }
+        }
       },
       "FlightFareResponse": {
         "required": [
@@ -3279,6 +3668,24 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "family": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seatSelection": {
+            "$ref": "#/components/schemas/FareInclusion"
+          },
+          "meal": {
+            "$ref": "#/components/schemas/FareInclusion"
+          },
+          "penalties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FarePenaltyResponse"
+            }
           }
         }
       },
@@ -3312,6 +3719,16 @@
           "infants": {
             "type": "integer",
             "format": "int32"
+          },
+          "fare": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FareTermsResponse"
+              }
+            ]
           }
         }
       },
@@ -3416,6 +3833,12 @@
           },
           "serviceFee": {
             "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "fareOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FareOptionResponse"
+            }
           }
         }
       },
@@ -3614,6 +4037,44 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "FrequentFlyerRequest": {
+        "required": [
+          "airline",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "airline": {
+            "pattern": "^[A-Z0-9]{2}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "pattern": "^[A-Za-z0-9]{4,20}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "FrequentFlyerResponse": {
+        "required": [
+          "airline",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "airline": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
           }
         }
       },
@@ -4031,6 +4492,74 @@
           }
         }
       },
+      "InvoiceDetailsRequest": {
+        "required": [
+          "companyName",
+          "taxId",
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "companyName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "taxId": {
+            "maxLength": 30,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "address": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "maxLength": 60,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "InvoiceDetailsResponse": {
+        "required": [
+          "companyName",
+          "taxId",
+          "address",
+          "region"
+        ],
+        "type": "object",
+        "properties": {
+          "companyName": {
+            "type": "string"
+          },
+          "taxId": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "MarketingConsentResponse": {
         "required": [
           "email",
@@ -4298,6 +4827,16 @@
             "items": {
               "$ref": "#/components/schemas/TravellerResponse"
             }
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceDetailsResponse"
+              }
+            ]
           }
         }
       },
@@ -4449,6 +4988,47 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "PromoOfferResponse": {
+        "required": [
+          "code",
+          "discount",
+          "percent",
+          "validUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "discount": {
+            "$ref": "#/components/schemas/OrderAmountResponse"
+          },
+          "percent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PromoOffersResponse": {
+        "required": [
+          "offers"
+        ],
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PromoOfferResponse"
+            }
           }
         }
       },
@@ -4667,6 +5247,16 @@
             "items": {
               "$ref": "#/components/schemas/TravellerRequest"
             }
+          },
+          "invoice": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InvoiceDetailsRequest"
+              }
+            ]
           }
         }
       },
@@ -5082,6 +5672,16 @@
                 "$ref": "#/components/schemas/TravellerGenderType"
               }
             ]
+          },
+          "frequentFlyer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FrequentFlyerRequest"
+              }
+            ]
           }
         }
       },
@@ -5131,6 +5731,16 @@
           },
           "documentProvided": {
             "type": "boolean"
+          },
+          "frequentFlyer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FrequentFlyerResponse"
+              }
+            ]
           }
         }
       },

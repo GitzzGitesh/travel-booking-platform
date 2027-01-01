@@ -53,7 +53,9 @@ const passengerNames: Record<PassengerType, readonly [string, string]> = {
       }
       <div class="line total">
         <dt>Total</dt>
-        <dd>{{ formatMoney(total()) }}</dd>
+        @for (amount of [formatMoney(total())]; track amount) {
+          <dd class="sum">{{ amount }}</dd>
+        }
       </div>
     </dl>
   `,
@@ -88,6 +90,16 @@ const passengerNames: Record<PassengerType, readonly [string, string]> = {
       order: 2;
       text-align: end;
       font-variant-numeric: tabular-nums;
+    }
+    /* A new total arrives rather than switching. */
+    .sum {
+      animation: sum-in var(--duration-modal) var(--ease-smooth);
+    }
+    @keyframes sum-in {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
     }
     .total {
       padding-block-start: var(--space-2);

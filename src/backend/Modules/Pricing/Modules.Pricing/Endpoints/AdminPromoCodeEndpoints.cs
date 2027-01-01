@@ -56,6 +56,9 @@ public sealed class PromoCodeProposalRequest
     [Range(1, PromoCodeLimits.MaxUses)]
     public int MaxUsesPerCustomer { get; init; } = 1;
 
+    /// <summary>Show the code to customers in the coupon list on their booking. Off: only those told the code can use it.</summary>
+    public bool Listed { get; init; }
+
     [Required]
     [StringLength(AuditReasons.MaxLength, MinimumLength = 3)]
     public string? Reason { get; init; }
@@ -137,7 +140,7 @@ internal static class AdminPromoCodeEndpoints
         var (outcome, code) = await handler.ProposeAsync(
             new ProposePromoCode(request.Code!, Enum.Parse<PromoProduct>(request.Product!), request.Currency!, Enum.Parse<PromoDiscountKind>(request.Kind!),
                 value!.Value, maxDiscount, minimumSpend, request.ValidFrom!.Value, request.ValidUntil!.Value, request.MaxUses!.Value, request.MaxUsesPerCustomer,
-                request.Reason!, idempotencyKey ?? string.Empty, actor, AuditSources.From(http)),
+                request.Reason!, idempotencyKey ?? string.Empty, actor, AuditSources.From(http), request.Listed),
             cancellationToken);
         return outcome switch
         {
@@ -199,10 +202,16 @@ internal sealed record PromoCodeResponse(
     DateTimeOffset ValidFrom, DateTimeOffset ValidUntil, int MaxUses, int MaxUsesPerCustomer, int UsesHeld, string Reason, string ProposedBy, DateTimeOffset ProposedAt,
     string? DecidedBy, DateTimeOffset? DecidedAt, string? RetiredBy, DateTimeOffset? RetiredAt)
 {
+    /// <summary>Customers see it in the coupon list on their booking.</summary>
+    public bool Listed { get; init; }
+
     public static PromoCodeResponse From(PromoCode c) => new(
         c.Id, c.Code, c.Status.ToString(), c.Product.ToString(), c.CurrencyCode, c.Kind.ToString(), Text(c.Value)!, Text(c.MaxDiscount), Text(c.MinimumSpend),
         c.ValidFrom, c.ValidUntil, c.MaxUses, c.MaxUsesPerCustomer, c.UsesHeld, c.Reason, Staff(c.ProposedBy)!, c.ProposedAt, Staff(c.DecidedBy), c.DecidedAt,
-        Staff(c.RetiredBy), c.RetiredAt);
+        Staff(c.RetiredBy), c.RetiredAt)
+    {
+        Listed = c.Listed,
+    };
 
     private static string? Text(decimal? amount) => amount?.ToString("0.00##", CultureInfo.InvariantCulture);
 

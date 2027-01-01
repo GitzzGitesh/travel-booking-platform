@@ -11,7 +11,7 @@ import {
   signInCustomerForDevelopment,
   signInStaffForDevelopment,
 } from '../../support/api';
-import { fillSearch, results } from '../../support/flight-search';
+import { continueToPayment, fillSearch, results, selectFlight } from '../../support/flight-search';
 import {
   collectPageErrors,
   expectFitsEveryWidth,
@@ -58,6 +58,7 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
   await proposer.getByLabel('Starts (UTC)').fill(`${daysFromToday(-1)}T00:00`);
   await proposer.getByLabel('Ends (UTC)').fill(`${daysFromToday(30)}T00:00`);
   await proposer.getByLabel('Uses in total').fill('5');
+  await proposer.getByLabel('Show this code to customers').check(); // in their coupon list (ADR 0058)
   await proposer.getByLabel('Ticket reference', { exact: true }).fill('E2E-PROMO');
   await expectNoAccessibilityViolations(proposer);
   await proposer.getByRole('button', { name: 'Propose', exact: true }).click();
@@ -79,7 +80,7 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
   await page.reload();
   await fillSearch(page);
   await page.getByRole('button', { name: 'Search flights' }).click();
-  await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+  await selectFlight(page, results(page).first());
   await page.getByRole('button', { name: 'Confirm price' }).click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Continue to booking' }).click();
   await page.getByLabel('Given names').fill('Ada');
@@ -88,11 +89,10 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
   await fillPassport(page);
   await page.getByLabel('Email').fill('ada.testperson@example.com');
   await page.locator('#contact-phone').fill('20 123 456');
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await continueToPayment(page);
 
   const pay = page.getByRole('button', { name: /^Pay / });
   const full = thousandths(await pay.textContent());
-  await page.getByText('Have a promo code?').click();
   await expectFitsEveryWidth(page);
 
   // Enter applies the code: it never pays. The code is not case sensitive.
@@ -107,9 +107,11 @@ test('a promo code is proposed, approved by someone else, applied and paid with 
   await page.getByRole('button', { name: `Remove promo code ${code}` }).click();
   await expect(page.getByText('Promo code removed.')).toBeVisible();
   expect(thousandths(await pay.textContent())).toBe(full);
-  // The field stays open, so another code can be tried at once.
-  await page.getByLabel('Promo code').fill(code);
-  await page.getByRole('button', { name: 'Apply' }).click();
+  // ADR 0058: staff chose to show this one, so it is also in the coupon list.
+  await page.getByRole('button', { name: 'View all coupons' }).click();
+  await expect(page.locator('#coupon-list')).toContainText(code);
+  await expectFitsEveryWidth(page);
+  await page.getByRole('button', { name: `Apply ${code}` }).click();
   await expect(page.locator('app-price-breakdown')).toContainText(`Discount (${code})`);
 
   await pay.click();
@@ -143,7 +145,7 @@ test('a code that is not usable gets one answer, and the customer can still pay'
   await page.reload();
   await fillSearch(page);
   await page.getByRole('button', { name: 'Search flights' }).click();
-  await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+  await selectFlight(page, results(page).first());
   await page.getByRole('button', { name: 'Confirm price' }).click({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Continue to booking' }).click();
   await page.getByLabel('Given names').fill('Alan');
@@ -152,8 +154,7 @@ test('a code that is not usable gets one answer, and the customer can still pay'
   await fillPassport(page);
   await page.getByLabel('Email').fill('alan.testperson@example.com');
   await page.locator('#contact-phone').fill('20 123 457');
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await page.getByText('Have a promo code?').click();
+  await continueToPayment(page);
   for (const wrong of ['NO-SUCH-CODE', 'x!']) {
     await page.getByLabel('Promo code').fill(wrong);
     await page.getByRole('button', { name: 'Apply' }).click();

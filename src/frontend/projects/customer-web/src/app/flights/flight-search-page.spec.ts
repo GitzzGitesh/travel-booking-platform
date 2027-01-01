@@ -147,7 +147,11 @@ describe('FlightSearchPage', () => {
     await fixture.whenStable();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // The prices on nearby dates are a help beside every search (date-strip.spec.ts); none here.
+    http.match('/api/v1/flights/date-fares').forEach((r) => r.cancelled || r.flush({ dates: [] }));
+    http.verify();
+  });
 
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
     element.querySelector<T>(selector)!;

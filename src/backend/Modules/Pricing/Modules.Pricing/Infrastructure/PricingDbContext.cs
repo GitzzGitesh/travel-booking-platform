@@ -105,6 +105,7 @@ internal sealed class PricingDbContext(DbContextOptions<PricingDbContext> option
         promo.Property(c => c.Value).HasPrecision(19, 4);
         promo.Property(c => c.MaxDiscount).HasPrecision(19, 4);
         promo.Property(c => c.MinimumSpend).HasPrecision(19, 4);
+        promo.Property(c => c.Listed).HasDefaultValue(false); // ADR 0058: older codes stay private
         promo.Property(c => c.Status).HasConversion<string>().HasMaxLength(10).IsUnicode(false);
         promo.Property(c => c.Reason).HasMaxLength(AuditReasons.MaxLength);
         promo.Property(c => c.DecisionReason).HasMaxLength(AuditReasons.MaxLength);

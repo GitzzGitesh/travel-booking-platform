@@ -103,6 +103,11 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
         set.Property(s => s.ContactPhone).HasMaxLength(16).IsUnicode(false);
         set.Property<byte[]>("RowVersion").IsRowVersion();
         set.Ignore(s => s.IsFrozen);
+        set.Ignore(s => s.Invoice);
+        set.Property<string?>("InvoiceCompany").HasMaxLength(InvoiceDetails.MaxCompanyLength);
+        set.Property<string?>("InvoiceTaxId").HasMaxLength(PersonalDataRules.MaxTaxIdLength).IsUnicode(false);
+        set.Property<string?>("InvoiceAddress").HasMaxLength(InvoiceDetails.MaxAddressLength);
+        set.Property<string?>("InvoiceRegion").HasMaxLength(InvoiceDetails.MaxRegionLength);
         set.HasIndex(s => new { s.LegalHold, s.RetainUntil }); // the purge's work list
         set.HasIndex(s => new { s.LegalHold, s.DocumentsRetainUntil });
         set.HasMany(s => s.Travellers).WithOne().HasForeignKey("OrderId").IsRequired().OnDelete(DeleteBehavior.Cascade);
@@ -117,6 +122,9 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
         traveller.Property(t => t.GivenNames).HasMaxLength(OrderTravellerSet.MaxNameLength);
         traveller.Property(t => t.Surname).HasMaxLength(OrderTravellerSet.MaxNameLength);
         traveller.Ignore(t => t.Details);
+        traveller.Ignore(t => t.FrequentFlyer);
+        traveller.Property<string?>("FrequentFlyerAirline").HasMaxLength(2).IsUnicode(false);
+        traveller.Property<string?>("FrequentFlyerNumber").HasMaxLength(PersonalDataRules.MaxFrequentFlyerNumberLength).IsUnicode(false);
         traveller.HasIndex("OrderId", nameof(Traveller.Position)).IsUnique(); // never a traveller outside a set, one per position
         traveller.HasIndex(t => t.Surname).HasFilter("[Surname] IS NOT NULL"); // BO-1: staff search by surname (anonymised travellers drop out)
 

@@ -7,6 +7,7 @@ export interface PromoCodeResponse {
   decidedAt: (string | null);
   decidedBy: (string | null);
   kind: string;
+  listed?: boolean;
   maxDiscount: (string | null);
   maxUses: number;
   maxUsesPerCustomer: number;

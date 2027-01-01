@@ -1,0 +1,157 @@
+/*
+ * The review (trip summary, then the travellers) with the fare summary and coupons beside it: in view on wide screens,
+ * between the trip and the form on small ones, in the same order as they are read.
+ */
+.review,
+.flow {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.review :is(h2),
+.flow h2 {
+  scroll-margin-block-start: 11rem;
+}
+
+.review .leg-line {
+  max-width: none;
+}
+
+.review .legs {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+
+.review .legs dd {
+  margin: 0;
+}
+
+.trip-tag {
+  margin-inline-start: auto;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-brand-soft);
+  color: var(--color-accent-text);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+}
+
+/* A field reached by keyboard is not behind the steps. */
+.flow :is(input, select, button) {
+  scroll-margin-block-start: 8rem;
+}
+
+/* The fare summary: its trip once the form has moved on, the price line by line, and how long it is held. */
+.fare-rail .summary {
+  border-color: #fbd9c2;
+  background: linear-gradient(165deg, #ffe9d9, #fff8f3 55%, #fff);
+}
+
+.fare-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.fare-facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.fare-facts dt {
+  color: var(--color-label);
+}
+
+.fare-facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+}
+
+/* Saved travellers to tick: each fills the first free place of their age. */
+.saved-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.saved-list legend {
+  padding: 0;
+  margin-block-end: var(--space-3);
+  font-weight: 600;
+}
+
+.saved {
+  padding: var(--space-2) var(--space-4);
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: var(--radius-field);
+  transition:
+    border-color var(--duration-quick) var(--ease-out),
+    background-color var(--duration-base) var(--ease-out);
+}
+
+.saved:has(input:checked) {
+  border-color: var(--color-brand);
+  background: var(--color-field-focus);
+}
+
+.saved:has(input:disabled) {
+  cursor: default;
+}
+
+.saved strong,
+.saved small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.saved small {
+  font-size: var(--text-footnote);
+  color: var(--color-label);
+}
+
+/* Fields that open on request: the frequent flyer number and the invoice. */
+.optional {
+  grid-column: 1 / -1;
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.invoice-fields {
+  align-items: start;
+  animation: invoice-in var(--duration-modal) var(--ease-smooth);
+}
+
+@keyframes invoice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .checkout > .col-main > .fare-rail {
+    position: sticky;
+    inset-block-start: calc(var(--header-height) + 7.5rem);
+    grid-row: 2 / span 2;
+    grid-column: 2;
+    max-height: calc(100dvh - var(--header-height) - 8.5rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invoice-fields {
+    animation: none;
+  }
+}

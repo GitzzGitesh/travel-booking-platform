@@ -51,6 +51,7 @@ import { Pop, ShakeTurn } from '../ui/pop';
 import { SearchButton } from '../ui/search-button';
 import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { displayLocale } from '../display-locale';
+import { DateStrip } from './date-strip';
 import { FareFacts } from './fare-facts';
 import { formatMoney, localDate, localTime } from './flight-format';
 import { RouteLine } from './route-line';
@@ -165,6 +166,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     Icon,
     ReactiveFormsModule,
     FlightResults,
+    DateStrip,
     FareFacts,
     RouteLine,
     DateRangePicker,
@@ -403,6 +405,19 @@ export class FlightSearchPage {
     this.focusResults();
   }
 
+  /** A day from the price strip: the search the results are for, on that day, whatever was typed since. */
+  protected searchDate(query: SearchQuery, departureDate: string): Promise<void> {
+    this.form.patchValue({
+      ...query,
+      origin: query.origin ?? '',
+      destination: query.destination ?? '',
+      departureDate,
+      returnDate: query.returnDate ?? '',
+      tripType: query.returnDate ? 'roundTrip' : 'oneWay',
+    });
+    return this.search();
+  }
+
   /** Saves the selected offer server-side. Only ids are sent: the price always comes from the server. */
   protected async selectOffer(offerId: string): Promise<void> {
     const state = this.state();
@@ -559,7 +574,7 @@ export class FlightSearchPage {
   protected returnToOffer(): void {
     const buttons =
       this.outcome()?.nativeElement.querySelectorAll<HTMLButtonElement>('button.select') ?? [];
-    [...buttons].find((b) => b.dataset['offer'] === this.chosenOfferId)?.focus();
+    [...buttons].find((b) => b.dataset['offer']?.split(' ').includes(this.chosenOfferId))?.focus();
   }
 
   /** Shows the selection over the page (a native modal: focus stays inside, Escape closes) and moves focus to it. */

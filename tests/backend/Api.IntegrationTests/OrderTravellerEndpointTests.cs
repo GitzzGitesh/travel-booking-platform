@@ -46,6 +46,36 @@ public sealed class OrderTravellerEndpointTests(SqlApiFactory api) : IClassFixtu
     }
 
     [Fact]
+    public async Task Frequent_flyer_and_invoice_details_are_optional_read_back_by_the_owner_and_cleared_when_left_out()
+    {
+        var token = Token();
+        var order = await NewOrder("JFK", token);
+        Task<HttpResponseMessage> Put(object? member, object? invoice) => SendAsync(api, new HttpRequestMessage(HttpMethod.Put, Travellers(order.Id))
+        {
+            Content = JsonContent.Create(new
+            {
+                contact = new { email = "ada@example.com", phone = "+447700900123" },
+                travellers = new[] { new { type = "Adult", givenNames = "Ada", surname = "Lovelace", dateOfBirth = "1990-12-10", gender = "Female", frequentFlyer = member } },
+                invoice,
+            }),
+        }, token);
+
+        using var saved = await Put(new { airline = "TU", number = "ab123456" }, new { companyName = "Ada Ltd", taxId = "GB123456789", address = "1 Test Street", region = "Kent" });
+        var given = await Read(saved);
+        using var badNumber = await Put(new { airline = "TU", number = "1 2" }, null);
+        using var badTaxId = await Put(null, new { companyName = "Ada Ltd", taxId = "no digits", address = "1 Test Street" });
+        using var cleared = await Put(null, null);
+        var without = await Read(cleared);
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.OK);
+        given.GetProperty("travellers")[0].GetProperty("frequentFlyer").GetProperty("number").GetString().ShouldBe("AB123456");
+        given.GetProperty("invoice").GetProperty("region").GetString().ShouldBe("Kent");
+        badNumber.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        badTaxId.IsSuccessStatusCode.ShouldBeFalse();
+        (without.GetProperty("travellers")[0].GetProperty("frequentFlyer").ValueKind, without.GetProperty("invoice").ValueKind).ShouldBe((JsonValueKind.Null, JsonValueKind.Null));
+    }
+
+    [Fact]
     public async Task Another_customer_can_neither_see_nor_change_the_travellers_and_learns_nothing()
     {
         var owner = Token();
