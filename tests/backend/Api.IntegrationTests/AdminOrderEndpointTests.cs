@@ -584,7 +584,7 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var body = await response.Content.ReadAsStringAsync(Ct);
         body.ShouldNotContain(surname, Case.Insensitive);
-        body.ShouldNotContain("Ada");
+        body.ShouldNotContain(_searchedGivenName, Case.Insensitive);
         var page = JsonDocument.Parse(body).RootElement;
         page.GetProperty("orders").EnumerateArray().Select(o => o.GetProperty("orderId").GetGuid()).ShouldBe([orderId]);
         page.GetProperty("surnameMatchesCapped").GetBoolean().ShouldBeFalse();
@@ -913,6 +913,9 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
     }
 
     // A flight checkout for one adult with this surname (a mock scenario name, or any other name for a plain booking).
+    // Not "Ada": those letters are hexadecimal, so a random id in the response could contain them by chance.
+    private const string _searchedGivenName = "Grizelda";
+
     private async Task<(Guid OrderId, HttpStatusCode Checkout)> CheckoutOrder(string surname)
     {
         var token = TestCustomerTokens.For($"object-{Guid.NewGuid():N}", DateTimeOffset.UtcNow);
@@ -929,7 +932,7 @@ public sealed class AdminOrderEndpointTests(SqlApiFactory api) : IClassFixture<S
         (await Send(HttpMethod.Put, $"/api/v1/orders/{orderId}/travellers", token, new
         {
             contact = new { email = "ada@example.com", phone = "+447700900123" },
-            travellers = new[] { new { type = "Adult", givenNames = "Ada", surname, dateOfBirth = "1990-12-10", gender = "Female" } },
+            travellers = new[] { new { type = "Adult", givenNames = _searchedGivenName, surname, dateOfBirth = "1990-12-10", gender = "Female" } },
         })).Dispose();
         using var checkout = await Send(HttpMethod.Post, $"/api/v1/orders/{orderId}/checkout", token, new { paymentMethodToken = MockPaymentMethods.Approved }, $"pay-{Guid.NewGuid():N}");
         return (orderId, checkout.StatusCode);

@@ -248,7 +248,8 @@ public sealed class AuthorizeOrderPaymentHandlerTests
     [Fact]
     public void Tokens_and_customer_actions_are_never_printed()
     {
-        var request = Request("key-1") with { PaymentMethodToken = "4242424242424242" };
+        // A fixed order id: a random one could contain "4242" by chance.
+        var request = Request("key-1") with { OrderId = Guid.Parse("11111111-1111-1111-1111-111111111111"), PaymentMethodToken = "4242424242424242" };
         var result = new OrderPaymentResult(Guid.NewGuid(), OrderPaymentStatus.ActionRequired, _total, CustomerAction: "secret_live_1");
 
         request.ToString().ShouldNotContain("4242");

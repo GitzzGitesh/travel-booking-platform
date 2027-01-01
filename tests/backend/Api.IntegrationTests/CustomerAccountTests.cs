@@ -116,7 +116,8 @@ public sealed class CustomerAccountTests(SqlApiFactory api) : IClassFixture<SqlA
         var owner = Token();
         var other = Token();
         var id = Guid.NewGuid();
-        (await PutTraveller(owner, id)).StatusCode.ShouldBe(HttpStatusCode.Created);
+        // Not "Ada": those letters are hexadecimal, so the error's random trace id could contain them by chance.
+        (await PutTraveller(owner, id, given: "Grizelda")).StatusCode.ShouldBe(HttpStatusCode.Created);
 
         using var overwrite = await PutTraveller(other, id, given: "Mallory");
         using var delete = await Send(HttpMethod.Delete, $"{_travellers}/{id}", other);
@@ -124,11 +125,11 @@ public sealed class CustomerAccountTests(SqlApiFactory api) : IClassFixture<SqlA
 
         (await Problem(overwrite)).ShouldBe((HttpStatusCode.NotFound, "saved-traveller-not-found"));
         (await Problem(delete)).ShouldBe((HttpStatusCode.NotFound, "saved-traveller-not-found"));
-        (await overwrite.Content.ReadAsStringAsync(Ct)).ShouldNotContain("Ada");
+        (await overwrite.Content.ReadAsStringAsync(Ct)).ShouldNotContain("Grizelda", Case.Insensitive);
         theirs.GetProperty("travellers").GetArrayLength().ShouldBe(0);
         var mine = (await Read(await Send(HttpMethod.Get, _travellers, owner))).GetProperty("travellers");
         mine.GetArrayLength().ShouldBe(1);
-        mine[0].GetProperty("givenNames").GetString().ShouldBe("Ada");
+        mine[0].GetProperty("givenNames").GetString().ShouldBe("Grizelda");
     }
 
     [Fact]

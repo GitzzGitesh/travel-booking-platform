@@ -397,7 +397,8 @@ public sealed class AuthorizeCheckoutHandlerTests
     [Fact]
     public void Tokens_and_customer_actions_are_never_printed()
     {
-        new AuthorizeCheckout(_order.Id, "cust-1", "pay-1", "4242424242424242", null).ToString().ShouldNotContain("4242");
+        // A fixed order id: a random one could contain "4242" by chance.
+        new AuthorizeCheckout(Guid.Parse("11111111-1111-1111-1111-111111111111"), "cust-1", "pay-1", "4242424242424242", null).ToString().ShouldNotContain("4242");
         new CheckoutResult(_order.Id, CheckoutStatus.ActionRequired, Guid.NewGuid(), CustomerAction: "secret_live_1").ToString().ShouldNotContain("secret_live_1");
     }
 
