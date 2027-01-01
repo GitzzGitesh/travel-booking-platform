@@ -17,6 +17,9 @@ export async function expectNoAccessibilityViolations(page: Page): Promise<void>
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
+  // Always from the top: a click that Playwright retries can leave the page scrolled anywhere, and where the sticky
+  // header then half-covers a link, axe measures only the part still showing (target-size).
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const results = await new AxeBuilder({ page }).withTags(wcag22AaTags).analyze();
   const violations = results.violations.map(
     (v) =>

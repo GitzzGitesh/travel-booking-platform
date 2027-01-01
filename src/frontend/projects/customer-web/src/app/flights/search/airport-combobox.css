@@ -55,8 +55,8 @@
   transform: none;
   transform-origin: top left;
   transition:
-    opacity var(--duration-quick) var(--ease-out),
-    transform var(--duration-fill) var(--ease-smooth);
+    opacity var(--duration-dropdown) var(--ease-smooth),
+    transform var(--duration-dropdown) var(--ease-smooth);
 }
 
 .listbox.end {
@@ -80,7 +80,7 @@
 @starting-style {
   .listbox {
     opacity: 0;
-    transform: translateY(8px) scale(0.96);
+    transform: translateY(8px) scale(0.98);
   }
 }
 
