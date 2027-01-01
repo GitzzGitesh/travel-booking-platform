@@ -31,7 +31,8 @@ internal enum TravellerSetError
 /// <summary>
 /// The personal data an order needs (Q9, ADR 0020): the booker's contact and one traveller per passenger (legal name as
 /// on the travel document, date of birth, gender), kept only in the Customers schema, keyed by our internal ids. Nothing
-/// else is collected: no meal or medical requests, frequent-flyer numbers or addresses. It is anonymised after its
+/// else is asked for, and two things are taken only when the customer chooses to give them (ADR 0057): a traveller's
+/// frequent-flyer number, and the company to invoice. Never meal or medical requests. It is anonymised after its
 /// retention date (the last travel date plus the retention period) unless a legal hold stops it; the order and financial
 /// records elsewhere only ever hold the internal ids.
 /// </summary>
@@ -55,6 +56,19 @@ internal sealed class OrderTravellerSet
     public string? ContactEmail { get; private set; }
 
     public string? ContactPhone { get; private set; }
+
+    /// <summary>The company to name on the receipt, only when the customer asked for it (ADR 0057).</summary>
+    public InvoiceDetails? Invoice => InvoiceCompany is { } company && InvoiceTaxId is { } taxId && InvoiceAddress is { } address
+        ? new InvoiceDetails(company, taxId, address, InvoiceRegion)
+        : null;
+
+    private string? InvoiceCompany { get; set; }
+
+    private string? InvoiceTaxId { get; set; }
+
+    private string? InvoiceAddress { get; set; }
+
+    private string? InvoiceRegion { get; set; }
 
     public IReadOnlyList<Traveller> Travellers => _travellers;
 
@@ -96,7 +110,8 @@ internal sealed class OrderTravellerSet
     /// </summary>
     /// <returns>The documents to shred, or an error.</returns>
     public Result<IReadOnlyList<Guid>, TravellerSetError> Replace(
-        string email, string phone, IReadOnlyList<TravellerDetails> travellers, PassengerCounts expected, RetentionDates retention, DateTimeOffset at)
+        string email, string phone, IReadOnlyList<TravellerDetails> travellers, PassengerCounts expected, RetentionDates retention, DateTimeOffset at,
+        InvoiceDetails? invoice = null)
     {
         if (IsFrozen)
         {
@@ -110,7 +125,8 @@ internal sealed class OrderTravellerSet
             return Result<IReadOnlyList<Guid>, TravellerSetError>.Failure(TravellerSetError.WrongPassengers);
         }
 
-        if (!PersonalDataRules.IsValidEmail(email) || !PersonalDataRules.IsValidPhone(phone) || travellers.Any(t => !t.IsValid(retention.LastTravelDate)))
+        if (!PersonalDataRules.IsValidEmail(email) || !PersonalDataRules.IsValidPhone(phone) || travellers.Any(t => !t.IsValid(retention.LastTravelDate))
+            || invoice is { IsValid: false })
         {
             return Result<IReadOnlyList<Guid>, TravellerSetError>.Failure(TravellerSetError.InvalidDetails);
         }
@@ -121,8 +137,9 @@ internal sealed class OrderTravellerSet
         {
             var details = travellers[position];
             var existing = _travellers.SingleOrDefault(t => t.Position == position);
-            if (existing is not null && existing.Details == details)
+            if (existing is not null && existing.Details == details with { FrequentFlyer = existing.FrequentFlyer })
             {
+                existing.FrequentFlyer = details.FrequentFlyer; // not part of who they are: their document still matches
                 next.Add(existing);
                 continue;
             }
@@ -140,6 +157,7 @@ internal sealed class OrderTravellerSet
         _travellers.AddRange(next);
         ContactEmail = email;
         ContactPhone = phone;
+        SetInvoice(invoice);
         ApplyRetention(retention);
         Touch(at);
         return Result<IReadOnlyList<Guid>, TravellerSetError>.Success(dropped);
@@ -218,6 +236,7 @@ internal sealed class OrderTravellerSet
 
         ContactEmail = null;
         ContactPhone = null;
+        SetInvoice(null);
         AnonymisedAt = at;
         Touch(at);
         return documents;
@@ -236,6 +255,9 @@ internal sealed class OrderTravellerSet
 
         Touch(at);
     }
+
+    private void SetInvoice(InvoiceDetails? invoice) =>
+        (InvoiceCompany, InvoiceTaxId, InvoiceAddress, InvoiceRegion) = (invoice?.CompanyName, invoice?.TaxId, invoice?.Address, invoice?.Region);
 
     private void Touch(DateTimeOffset at)
     {
@@ -260,6 +282,7 @@ internal sealed class Traveller
         Surname = details.Surname;
         DateOfBirth = details.DateOfBirth;
         Gender = details.Gender;
+        FrequentFlyer = details.FrequentFlyer;
     }
 
     public Guid Id { get; private set; }
@@ -276,11 +299,21 @@ internal sealed class Traveller
 
     public TravellerGender? Gender { get; private set; }
 
+    public FrequentFlyer? FrequentFlyer
+    {
+        get => FrequentFlyerAirline is { } airline && FrequentFlyerNumber is { } number ? new FrequentFlyer(airline, number) : null;
+        internal set => (FrequentFlyerAirline, FrequentFlyerNumber) = (value?.Airline, value?.Number);
+    }
+
+    private string? FrequentFlyerAirline { get; set; }
+
+    private string? FrequentFlyerNumber { get; set; }
+
     /// <summary>The stored travel document, when the supplier requires one.</summary>
     public Guid? DocumentId { get; internal set; }
 
     public TravellerDetails? Details => GivenNames is not null && Surname is not null && DateOfBirth is { } born && Gender is { } gender
-        ? new TravellerDetails(Kind, GivenNames, Surname, born, gender)
+        ? new TravellerDetails(Kind, GivenNames, Surname, born, gender) { FrequentFlyer = FrequentFlyer }
         : null;
 
     internal void Anonymise()
@@ -289,13 +322,40 @@ internal sealed class Traveller
         Surname = null;
         DateOfBirth = null;
         Gender = null;
+        FrequentFlyer = null;
         DocumentId = null;
     }
+}
+
+/// <summary>An airline's loyalty membership, given by choice (ADR 0057). Personal data: never printed.</summary>
+/// <param name="Airline">The programme's airline, its two-character IATA code.</param>
+internal sealed record FrequentFlyer(string Airline, string Number)
+{
+    public override string ToString() => $"FrequentFlyer {{ Airline = {Airline} }}";
+
+    public bool IsValid => PersonalDataRules.IsFrequentFlyer(Airline, Number);
+}
+
+/// <summary>Who to name on the receipt besides the travellers, given by choice (ADR 0057). Never printed in a log.</summary>
+/// <param name="TaxId">The company's tax registration number (GST, VAT, matricule fiscale), as it gives it.</param>
+/// <param name="Region">The state or region, where the tax office needs one.</param>
+internal sealed record InvoiceDetails(string CompanyName, string TaxId, string Address, string? Region)
+{
+    public const int MaxCompanyLength = 120;
+    public const int MaxAddressLength = 200;
+    public const int MaxRegionLength = 60;
+
+    public override string ToString() => "InvoiceDetails";
+
+    public bool IsValid => PersonalDataRules.IsPrintableLine(CompanyName, MaxCompanyLength) && PersonalDataRules.IsTaxId(TaxId)
+        && PersonalDataRules.IsPrintableLine(Address, MaxAddressLength) && (Region is null || PersonalDataRules.IsPrintableLine(Region, MaxRegionLength));
 }
 
 /// <summary>A traveller's details as airlines need them: the legal name as on the travel document, date of birth, gender.</summary>
 internal sealed record TravellerDetails(PassengerKind Kind, string GivenNames, string Surname, DateOnly DateOfBirth, TravellerGender Gender)
 {
+    public FrequentFlyer? FrequentFlyer { get; init; }
+
     /// <summary>Never the personal data: a record's generated ToString would print it into any log or exception.</summary>
     public override string ToString() => $"TravellerDetails {{ Kind = {Kind} }}";
 
@@ -307,7 +367,7 @@ internal sealed record TravellerDetails(PassengerKind Kind, string GivenNames, s
     public bool IsValid(DateOnly lastTravelDate)
     {
         if (!PersonalDataRules.IsLatinName(GivenNames) || !PersonalDataRules.IsLatinName(Surname) || !Enum.IsDefined(Kind) || !Enum.IsDefined(Gender)
-            || DateOfBirth.Year < 1900 || DateOfBirth > lastTravelDate)
+            || DateOfBirth.Year < 1900 || DateOfBirth > lastTravelDate || FrequentFlyer is { IsValid: false })
         {
             return false;
         }

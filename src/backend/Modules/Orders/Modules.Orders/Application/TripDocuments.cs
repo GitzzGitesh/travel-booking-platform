@@ -90,7 +90,7 @@ internal enum TripDocumentOutcome
 /// contracts, rendered in memory and never stored.
 /// </summary>
 internal sealed class TripDocumentQuery(
-    IOrderStore orders, IFlightItineraries flights, IHotelStays hotels, IOrderTravellerNames travellers, ITripDocumentRenderer renderer,
+    IOrderStore orders, IFlightItineraries flights, IHotelStays hotels, IOrderTravellerNames travellers, IOrderInvoiceDetails invoices, ITripDocumentRenderer renderer,
     IOptions<TripDocumentsOptions> options, TimeProvider timeProvider) : ITripDocuments
 {
     public async Task<TripDocument?> RenderAsync(Guid orderId, CancellationToken cancellationToken) =>
@@ -115,6 +115,7 @@ internal sealed class TripDocumentQuery(
             return (TripDocumentOutcome.Unavailable, null);
         }
 
+        var invoice = await invoices.FindAsync(order.Id, cancellationToken);
         var pages = new List<TripPage>();
         foreach (var item in items)
         {
@@ -125,7 +126,7 @@ internal sealed class TripDocumentQuery(
             }
             else if (await flights.GetItineraryAsync(item.SelectedOfferId, cancellationToken) is { } itinerary)
             {
-                page = TripDocumentModelBuilder.Ticket(item, itinerary, names);
+                page = TripDocumentModelBuilder.Ticket(item, itinerary, names, invoice);
             }
 
             if (page is null)
@@ -155,7 +156,7 @@ internal static class TripDocumentModelBuilder
     public static IReadOnlyList<OrderItem> DocumentedItems(Order order) =>
         [.. order.Items.Where(i => i is { IsChargeable: true, BookedAfterReleaseAt: null, SupplierLocator: not null })];
 
-    public static TripPage Ticket(OrderItem item, FlightItinerary itinerary, IReadOnlyList<OrderTravellerName> names)
+    public static TripPage Ticket(OrderItem item, FlightItinerary itinerary, IReadOnlyList<OrderTravellerName> names, OrderInvoiceDetails? invoice = null)
     {
         var facts = new List<TripFact>();
         if (item.IssuedTicketNumbers.Count > 0)
@@ -172,6 +173,13 @@ internal static class TripDocumentModelBuilder
         }
 
         facts.Add(new("Total", Amount(item.Price.Total)));
+        if (invoice is not null)
+        {
+            // Who the receipt is made out to (ADR 0057). Not a tax invoice: only the issuer's own accounting makes one.
+            facts.Add(new("Billed to", string.Join(", ", new[] { invoice.CompanyName, invoice.Address, invoice.Region }.Where(line => !string.IsNullOrEmpty(line)))));
+            facts.Add(new("Customer tax number", invoice.TaxId));
+        }
+
         return new TripPage(
             "E-ticket itinerary",
             "Booking reference",

@@ -359,6 +359,23 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                     b.Property<DateOnly>("DocumentsRetainUntil")
                         .HasColumnType("date");
 
+                    b.Property<string>("InvoiceAddress")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("InvoiceCompany")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("InvoiceRegion")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("InvoiceTaxId")
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
                     b.Property<DateOnly>("LastTravelDate")
                         .HasColumnType("date");
 
@@ -539,6 +556,16 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
 
                     b.Property<Guid?>("DocumentId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FrequentFlyerAirline")
+                        .HasMaxLength(2)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(2)");
+
+                    b.Property<string>("FrequentFlyerNumber")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
 
                     b.Property<string>("Gender")
                         .HasMaxLength(10)

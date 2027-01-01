@@ -22,6 +22,9 @@ internal interface IPromoCodeStore
     /// <summary>Read-only, newest first; <paramref name="before"/> is the cursor (the last one's time and id).</summary>
     Task<IReadOnlyList<PromoCode>> ListAsync(PromoCodeStatus? status, (DateTimeOffset ProposedAt, Guid Id)? before, int limit, CancellationToken cancellationToken);
 
+    /// <summary>Read-only: the listed codes open at this moment in this currency, soonest to end first.</summary>
+    Task<IReadOnlyList<PromoCode>> ListOpenAsync(string currency, DateTimeOffset at, int limit, CancellationToken cancellationToken);
+
     /// <summary>How many of the code's uses were redeemed (the rest of its held uses are reserved).</summary>
     Task<int> CountRedeemedAsync(Guid promoCodeId, CancellationToken cancellationToken);
 
@@ -47,6 +50,31 @@ internal interface IPromoCodeStore
 internal sealed class PromoCodeReservations(IPromoCodeStore store, TimeProvider timeProvider) : IPromoCodes
 {
     internal const int Attempts = 5;
+    internal const int MaxOffers = 20;
+
+    public async Task<IReadOnlyList<PromoOffer>> ListOffersAsync(PromoOffersRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        try
+        {
+            var offers = new List<PromoOffer>();
+            foreach (var code in await store.ListOpenAsync(request.CustomerTotal.Currency.Value, timeProvider.GetUtcNow(), MaxOffers, cancellationToken))
+            {
+                // Only what would really work on this order: the very computation a reservation makes.
+                if (PromoCalculator.Discount(code.Terms, request.Product, request.CustomerTotal) is { IsSuccess: true } discount
+                    && await store.CountHeldByCustomerAsync(code.Id, request.CustomerId, request.OrderId, cancellationToken) < code.MaxUsesPerCustomer)
+                {
+                    offers.Add(new PromoOffer(code.Code, discount.Value, code.Kind is PromoDiscountKind.Percent ? code.Value : null, code.ValidUntil));
+                }
+            }
+
+            return [.. offers.OrderByDescending(o => o.Discount.Amount)];
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            throw new PricingUnavailableException(exception);
+        }
+    }
 
     public async Task<Result<PromoReservation, PromoRejection>> ReserveAsync(PromoReservationRequest request, CancellationToken cancellationToken)
     {

@@ -93,6 +93,64 @@ describe('PromoCode', () => {
     expect(orders).toHaveLength(0);
   });
 
+  it('lists the coupons the server offers, and applies the one chosen', async () => {
+    const { element, settle } = await render();
+    const all = [...element.querySelectorAll('button')].at(-1)!;
+    expect(all.textContent).toContain('View all coupons');
+    all.click();
+    await settle();
+    http.expectOne('/api/v1/orders/o1/promo-offers').flush({
+      offers: [
+        {
+          code: 'SUMMER10',
+          discount: { amount: '18.100', currency: 'TND' },
+          percent: '10.00',
+          validUntil: '2027-03-01T00:00:00+00:00',
+        },
+      ],
+    });
+    await settle();
+    const offer = element.querySelector('li')!;
+    const text = offer.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('SUMMER10');
+    expect(text).toContain('Save TND 18.100');
+    expect(text).toContain('10% off');
+
+    offer.querySelector('button')!.click();
+    await settle();
+    const sent = http.expectOne(url);
+    expect(sent.request.body).toEqual({ code: 'SUMMER10' });
+    sent.flush({ orderId: 'o1', promoCode: 'SUMMER10' });
+    await settle();
+    expect(element.querySelector('li')).toBeNull();
+  });
+
+  it('says so when there are no coupons, or they cannot be read', async () => {
+    const { element, settle } = await render();
+    const all = [...element.querySelectorAll('button')].at(-1)!;
+    all.click();
+    await settle();
+    http.expectOne('/api/v1/orders/o1/promo-offers').flush({ offers: [] });
+    await settle();
+    expect(element.textContent).toContain('No coupons to show for this booking');
+    all.click();
+    await settle();
+    all.click();
+    await settle();
+    http.expectOne('/api/v1/orders/o1/promo-offers').flush(null, { status: 500, statusText: 'x' });
+    await settle();
+    expect(element.textContent).toContain('We could not load the coupons');
+  });
+
+  it('says what the applied code saves, as the server states it', async () => {
+    const { fixture, element } = await render('SUMMER10');
+    fixture.componentRef.setInput('discount', { amount: '18.100', currency: 'TND' });
+    await fixture.whenStable();
+    expect(element.querySelector('.applied')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      'You save TND 18.100',
+    );
+  });
+
   it('asks for a code before sending an empty one', async () => {
     const { element, settle } = await render();
     (element.querySelector('button') as HTMLButtonElement).click();

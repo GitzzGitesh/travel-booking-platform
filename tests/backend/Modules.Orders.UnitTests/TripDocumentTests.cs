@@ -50,6 +50,21 @@ public sealed class TripDocumentTests
     }
 
     [Fact]
+    public async Task The_receipt_names_the_company_only_when_the_customer_gave_one()
+    {
+        var order = Ticketed();
+        await Query().RenderOwnedAsync(order.Id, order.CustomerId, Ct);
+        _renderer.Last.Pages[0].Facts.ShouldNotContain(f => f.Label == "Billed to");
+
+        _facts.Invoice = new OrderInvoiceDetails("Ada Ltd", "GB123456789", "1 Test Street", null);
+        await Query().RenderOwnedAsync(order.Id, order.CustomerId, Ct);
+
+        var page = _renderer.Last.Pages.ShouldHaveSingleItem();
+        (Fact(page, "Billed to"), Fact(page, "Customer tax number")).ShouldBe(("Ada Ltd, 1 Test Street", "GB123456789"));
+        _facts.Invoice.ToString().ShouldNotContain("Ada"); // never in a log
+    }
+
+    [Fact]
     public void F143_a_voucher_shows_the_stay_and_never_a_price()
     {
         var order = Order.CreateForHotel(
@@ -221,7 +236,7 @@ public sealed class TripDocumentTests
     }
 
     private TripDocumentQuery Query() => new(
-        _orders, _facts, _facts, _facts, _renderer,
+        _orders, _facts, _facts, _facts, _facts, _renderer,
         Options.Create(new TripDocumentsOptions { Issuer = new() { LegalName = "Test Issuer", Address = "1 Test Street", Email = "issuer@example.com" } }), _clock);
 
     private Task<(TripDocumentResendOutcome Outcome, TripDocumentResendRequest? Request)> Resend(Order order, string? key = "key-1", string? customer = null) =>
@@ -270,8 +285,12 @@ public sealed class TripDocumentTests
         }
     }
 
-    private sealed class Facts : IFlightItineraries, IHotelStays, IOrderTravellerNames
+    private sealed class Facts : IFlightItineraries, IHotelStays, IOrderTravellerNames, IOrderInvoiceDetails
     {
+        public OrderInvoiceDetails? Invoice { get; set; }
+
+        public Task<OrderInvoiceDetails?> FindAsync(Guid orderId, CancellationToken cancellationToken) => Task.FromResult(Invoice);
+
         public static readonly IReadOnlyList<OrderTravellerName> TwoTravellers =
             [new(TravellerType.Adult, "Ada", "Lovelace"), new(TravellerType.Child, "Zoé", "Şahin-Łuk")];
 

@@ -4,6 +4,13 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 
 ## Current phase: 4 — Identity & admin foundation, in progress (Phase 3, the first vertical slice, is complete with mock providers: row 5 below)
 
+> **2027-01-01, fare families, review page and coupons (ADR 0056, 0057, 0058):** built on the mock supplier, in the shapes a distribution system returns, so the Amadeus adapter can replace it with no page change.
+> - **Results:** three fares per flight compared in a pop-up, prices on seven nearby dates, five sort orders, quick filters (Refundable, Zero Cancellation, Best Value).
+> - **Review page:** steps that stay in view (Trip Summary, Traveller, Add-ons, Payment), a fare summary and coupons beside the form, cancellation and change timelines, saved travellers to tick, an optional frequent-flyer number and company invoice details, a name check before continuing, and important information.
+> - **API (additive):** `fareOptions`, family, seat, meal and penalties on offers; `POST /api/v1/flights/date-fares`; the fare's terms on an order's flight; `frequentFlyer` and `invoice` on an order's travellers; `GET /api/v1/orders/{orderId}/promo-offers`; admin `listed` on promo codes.
+> - **Migrations** (local databases only): `AddOptionalTravellerAndInvoiceDetails` (customers), `AddListedPromoCodes` (pricing).
+> - **Not built:** buying extra bags, seats or meals (the Add-ons step shows what the fare includes), and an official tax invoice (Q35). Home, the search card and the intro did not change.
+
 > **2027-01-01, warm pages, immersive sign-in and passport fields (customer-web only):** a warm background, skyline bands and a charcoal footer; the sign-in page over one fixed photograph. Every flight traveller must now give a passport number, expiry date and nationality before paying. The server still takes them only when the airline requires documents, so otherwise they are not sent or stored (Q34). No email or password fields on our sign-in page: passwords stay with the identity provider (ADR 0008).
 
 > **2027-01-01, production design system (customer-web, UI only):** one look for results, booking, payment, confirmation, My trips, My account, sign in, help and legal (Inter, duotone icons, page bands with breadcrumbs, 52px fields), scoped so that home and the search section do not change (compared pixel for pixel at 1440, 768 and 390px). My trips has Upcoming, Cancelled and Completed; a booked trip shows its documents, price and help beside it. Not built, as nothing backs them yet: a wishlist page, a profile photo, the airline's own contact details, an invoice and an "amount paid" mark (the order does not say what was charged).

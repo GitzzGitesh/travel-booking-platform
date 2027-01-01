@@ -37,6 +37,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         [
             ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking,
             ProviderOperation.IssueTickets, ProviderOperation.CancelBooking, ProviderOperation.QuoteCancellation,
+            ProviderOperation.SearchDateFares,
         ],
         new Dictionary<FlightCapability, CapabilityDeclaration>
         {
@@ -48,13 +49,13 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             [FlightCapability.CabinSelection] = new(CapabilitySupport.Supported),
             [FlightCapability.Baggage] = new(CapabilitySupport.Supported),
             [FlightCapability.FareConditions] = new(CapabilitySupport.Supported),
-            [FlightCapability.BrandedFares] = new(CapabilitySupport.Unsupported),
+            [FlightCapability.BrandedFares] = new(CapabilitySupport.Supported, "Three fare families on every flight: Saver, Flexi and Refundable Plus"),
             [FlightCapability.Revalidation] = new(CapabilitySupport.Supported),
             [FlightCapability.Booking] = new(CapabilitySupport.Supported),
             [FlightCapability.BookingLookupByOwnReference] = new(CapabilitySupport.Supported),
             [FlightCapability.BookingLookupBySupplierReference] = new(CapabilitySupport.Unsupported),
             [FlightCapability.IdempotentBookingByOwnReference] = new(CapabilitySupport.Supported),
-            [FlightCapability.Cancellation] = new(CapabilitySupport.Supported, "Unticketed: cancelled; ticketed the same UTC day: voided (full refund); later: refunded less a 20% penalty; quoted on request"),
+            [FlightCapability.Cancellation] = new(CapabilitySupport.Supported, "Unticketed: cancelled; ticketed the same UTC day: voided (full refund); later: refunded as the fare's own cancellation penalties say; quoted on request"),
             [FlightCapability.Refunds] = new(CapabilitySupport.Unsupported),
             [FlightCapability.Exchanges] = new(CapabilitySupport.Unsupported),
             [FlightCapability.ScheduleChangeNotifications] = new(CapabilitySupport.Unsupported),
@@ -79,6 +80,27 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         };
 
         return Task.FromResult(result);
+    }
+
+    public Task<Result<IReadOnlyList<FlightDateFare>, ProviderError>> SearchDateFaresAsync(
+        FlightSearchCriteria criteria, IReadOnlyList<DateOnly> departureDates, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (ConfiguredFailure() is { } failure)
+        {
+            return Task.FromResult(Result<IReadOnlyList<FlightDateFare>, ProviderError>.Failure(failure));
+        }
+
+        // The very offers a search for that date returns, so the calendar and the search never disagree.
+        IReadOnlyList<FlightDateFare> fares = options.Value.Scenario is MockFlightScenario.NoResults ? [] :
+        [
+            .. departureDates.Where(date => criteria.ReturnDate is not { } back || date <= back).Select(date => new FlightDateFare(
+                date,
+                CreateOffers(new FlightSearchCriteria(criteria.Origin, criteria.Destination, date, criteria.ReturnDate, criteria.Passengers, criteria.Cabin))
+                    .MinBy(offer => offer.TotalPrice.Amount)!)),
+        ];
+        return Task.FromResult(Result<IReadOnlyList<FlightDateFare>, ProviderError>.Success(fares));
     }
 
     public Task<Result<FlightOffer, ProviderError>> RevalidateAsync(ProviderOfferRef offer, CancellationToken cancellationToken)
@@ -134,7 +156,11 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             TicketingStatus.Pending,
             TicketingDeadline: timeProvider.GetUtcNow() + _ticketingWindow);
         var names = details.Passengers.Select(p => p.FamilyName.ToUpperInvariant()).ToList();
-        var stored = new MockBooking(confirmation, names.FirstOrDefault(MockBookingScenarios.AfterBooking.Contains), details.Passengers.Count, null);
+        var stored = new MockBooking(confirmation, names.FirstOrDefault(MockBookingScenarios.AfterBooking.Contains), details.Passengers.Count, null)
+        {
+            Penalties = current.Value.Fare.Penalties,
+            DepartsAt = new DateTimeOffset(current.Value.Slices[0].Segments[0].DepartureLocal, TimeSpan.Zero), // a mock simplification: no time zones
+        };
         var result = names.FirstOrDefault(MockBookingScenarios.All.Contains) switch
         {
             MockBookingScenarios.RejectedFamilyName => BookingFailure(ProviderErrorKind.Rejected, "Mock booking rejected (scenario)."),
@@ -286,11 +312,8 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         };
     }
 
-    /// <summary>The share of the fare the mock keeps when it refunds tickets after their day of issue (test data only, ADR 0037).</summary>
-    public const decimal RefundPenaltyRate = 0.20m;
-
     // Unticketed: cancelled, nothing charged (no refund stated). Ticketed the same UTC day: voided, refunded in full.
-    // Later: refunded less the penalty (rounded to the TND's three decimals), or with no amount stated (scenario).
+    // Later: refunded as the fare's own cancellation penalties say (ADR 0056), or with no amount stated (scenario).
     private (FlightCancellationKind Kind, Money? SupplierRefund) Terms(MockBooking booking)
     {
         var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
@@ -300,7 +323,19 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             null => (FlightCancellationKind.BookingCancelled, null),
             _ when booking.Scenario is MockBookingScenarios.CancelRefundUnstatedFamilyName => (FlightCancellationKind.TicketsRefunded, null),
             { } issued when issued == today => (FlightCancellationKind.TicketsVoided, total),
-            _ => (FlightCancellationKind.TicketsRefunded, total with { Amount = Math.Round(total.Amount * (1 - RefundPenaltyRate), 3, MidpointRounding.ToEven) }),
+            _ => (FlightCancellationKind.TicketsRefunded, RefundNow(booking, total)),
+        };
+    }
+
+    private Money RefundNow(MockBooking booking, Money total)
+    {
+        var hoursLeft = (booking.DepartsAt - timeProvider.GetUtcNow()).TotalHours;
+        var period = booking.Penalties.First(p => p.Kind is FarePenaltyKind.Cancellation && (p.UntilHoursBeforeDeparture is not { } until || hoursLeft >= until));
+        return period.Allowance switch
+        {
+            FareAllowance.Free => total,
+            FareAllowance.AllowedWithFee => total with { Amount = total.Amount - period.Fee!.Value.Amount },
+            _ => total with { Amount = 0m },
         };
     }
 
@@ -327,6 +362,10 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
     private sealed record MockBooking(FlightBookingConfirmation Confirmation, string? Scenario, int Passengers, DateOnly? IssuedOn)
     {
         public FlightCancellationConfirmation? Cancellation { get; init; }
+
+        public required IReadOnlyList<FarePenalty> Penalties { get; init; }
+
+        public required DateTimeOffset DepartsAt { get; init; }
     }
 
     private ProviderError? ConfiguredFailure() => options.Value.Scenario switch
@@ -343,13 +382,13 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
     private Result<FlightOffer, ProviderError> Reprice(ProviderOfferRef offer, out FlightSearchCriteria? criteria)
     {
         criteria = null;
-        if (offer.ProviderId != ProviderId || !TryParseReference(offer.Value, out var index, out var parsed))
+        if (offer.ProviderId != ProviderId || !TryParseReference(offer.Value, out var parsed))
         {
             return RevalidationFailure(ProviderErrorKind.InvalidRequest, "Unrecognised mock offer reference.");
         }
 
         criteria = parsed;
-        var current = CreateOffers(parsed)[index];
+        var current = CreateOffers(parsed).Single(o => o.Reference == offer);
         return parsed.Destination.Value switch
         {
             MockRevalidationScenarios.OfferExpiredDestination => RevalidationFailure(ProviderErrorKind.OfferExpired, "Mock offer expired (scenario)."),
@@ -382,44 +421,90 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         var routeSeed = StableHash($"{criteria.Origin}{criteria.Destination}");
         var passengers = criteria.Passengers;
 
-        return _departureTimes.Select((time, index) =>
+        // The day's flights at their lowest fare first, then the same flights in each higher fare family.
+        return _families.SelectMany(family => _departureTimes.Select((time, index) =>
         {
             var outbound = Slice(criteria.Origin, criteria.Destination, criteria.DepartureDate, time, routeSeed, index);
             IReadOnlyList<FlightSlice> slices = criteria.ReturnDate is { } returnDate
                 ? [outbound, Slice(criteria.Destination, criteria.Origin, returnDate, time, routeSeed + 500, index)]
                 : [outbound];
 
-            var fare = FarePerSeat(criteria.Cabin, routeSeed, index) * slices.Count;
+            var fare = FarePerSeat(criteria.Cabin, routeSeed, index, criteria.DepartureDate, family) * slices.Count;
             var breakdown = Breakdown(passengers, fare);
 
             // Everything that determines the price is in the reference, so a later revalidate can reprice it statelessly.
             var reference = new ProviderOfferRef(
                 ProviderId,
-                $"mock-{index}-{criteria.Origin}{criteria.Destination}-{criteria.DepartureDate:yyyyMMdd}-{criteria.ReturnDate:yyyyMMdd}-{criteria.Cabin}-{passengers.Adults}A{passengers.Children}C{passengers.Infants}I");
+                $"mock-{index}-{criteria.Origin}{criteria.Destination}-{criteria.DepartureDate:yyyyMMdd}-{criteria.ReturnDate:yyyyMMdd}-{criteria.Cabin}-{passengers.Adults}A{passengers.Children}C{passengers.Infants}I{family.ReferenceSuffix}");
 
-            return new FlightOffer(reference, breakdown.Total, expiresAt, slices)
+            return new FlightOffer(reference, breakdown.Total, expiresAt, [.. slices.Select(slice => WithFareBasis(slice, family, index))])
             {
                 Fare = new FlightFare
                 {
                     PriceBreakdown = breakdown,
                     ValidatingCarrier = _carrier,
-                    Baggage = _baggage[index],
-                    Conditions = _conditions[index],
+                    Family = family.Family,
+                    Baggage = family.Baggage,
+                    SeatSelection = family.Seat,
+                    Meal = family.Meal,
+                    Conditions = family.Conditions,
+                    Penalties = Penalties(family, breakdown),
                     TicketingDeadline = timeProvider.GetUtcNow() + _ticketingWindow,
                 },
             };
-        }).ToList();
+        })).ToList();
     }
 
-    // Per departure of the day: a basic fare, a standard fare and a flexible fare.
-    private static readonly BaggageAllowance[] _baggage = [new(0, 1), new(1, 1, 23), new(2, 1, 23)];
+    /// <summary>One period of a family's rules: until so many hours before departure, a share of the total or an amount per seat.</summary>
+    private sealed record PenaltyRule(FarePenaltyKind Kind, int? UntilHours, FareAllowance Allowance, decimal ShareOfTotal = 0m, decimal PerSeat = 0m);
 
-    private static readonly FareConditions[] _conditions =
+    /// <param name="ReferenceSuffix">In the offer's reference, so it is repriced as the same family; none for the lowest fare.</param>
+    /// <param name="Uplift">Above the lowest fare, per seat and journey, in economy.</param>
+    private sealed record MockFamily(
+        FareFamily Family, string ReferenceSuffix, decimal Uplift, BaggageAllowance Baggage, FareInclusion Seat, FareInclusion Meal,
+        FareConditions Conditions, IReadOnlyList<PenaltyRule> Rules);
+
+    // Fare families as a GDS sells them (ADR 0056). Fictional test data: no airline's real rules.
+    private static readonly MockFamily[] _families =
     [
-        new(FareAllowance.NotAllowed, FareAllowance.AllowedWithFee),
-        new(FareAllowance.AllowedWithFee, FareAllowance.Free),
-        new(FareAllowance.Free, FareAllowance.Free),
+        new(new("SAVER", "Saver"), "", 0m, new(0, 1, null, 7), FareInclusion.ForAFee, FareInclusion.ForAFee, new(FareAllowance.NotAllowed, FareAllowance.AllowedWithFee),
+        [
+            new(FarePenaltyKind.Cancellation, null, FareAllowance.NotAllowed),
+            new(FarePenaltyKind.Change, 72, FareAllowance.AllowedWithFee, PerSeat: 60m),
+            new(FarePenaltyKind.Change, 24, FareAllowance.AllowedWithFee, PerSeat: 120m),
+            new(FarePenaltyKind.Change, null, FareAllowance.NotAllowed),
+        ]),
+        new(new("FLEXI", "Flexi"), "-FLEX", 35m, new(1, 1, 23, 8), FareInclusion.Included, FareInclusion.Included, new(FareAllowance.AllowedWithFee, FareAllowance.AllowedWithFee),
+        [
+            new(FarePenaltyKind.Cancellation, 24, FareAllowance.AllowedWithFee, ShareOfTotal: 0.20m),
+            new(FarePenaltyKind.Cancellation, 3, FareAllowance.AllowedWithFee, ShareOfTotal: 0.50m),
+            new(FarePenaltyKind.Cancellation, null, FareAllowance.NotAllowed),
+            new(FarePenaltyKind.Change, 24, FareAllowance.Free),
+            new(FarePenaltyKind.Change, 3, FareAllowance.AllowedWithFee, PerSeat: 40m),
+            new(FarePenaltyKind.Change, null, FareAllowance.NotAllowed),
+        ]),
+        new(new("PLUS", "Refundable Plus"), "-PLUS", 80m, new(2, 1, 23, 8), FareInclusion.Included, FareInclusion.Included, new(FareAllowance.Free, FareAllowance.Free),
+        [
+            new(FarePenaltyKind.Cancellation, 0, FareAllowance.Free),
+            new(FarePenaltyKind.Cancellation, null, FareAllowance.NotAllowed),
+            new(FarePenaltyKind.Change, 0, FareAllowance.Free),
+            new(FarePenaltyKind.Change, null, FareAllowance.NotAllowed),
+        ]),
     ];
+
+    private static IReadOnlyList<FarePenalty> Penalties(MockFamily family, FlightPriceBreakdown breakdown)
+    {
+        var seats = breakdown.Passengers.Where(p => p.Type is not PassengerType.Infant).Sum(p => p.Count);
+        return
+        [
+            .. family.Rules.Select(rule => new FarePenalty(rule.Kind, rule.UntilHours, rule.Allowance, rule.Allowance is FareAllowance.AllowedWithFee
+                ? new Money(decimal.Round((breakdown.Total.Amount * rule.ShareOfTotal) + (rule.PerSeat * seats), 3), _currency)
+                : null)),
+        ];
+    }
+
+    private static FlightSlice WithFareBasis(FlightSlice slice, MockFamily family, int index) =>
+        new([.. slice.Segments.Select(s => s with { FareBasis = $"{"BMF"[index]}{index}{family.Family.Code}" })]);
 
     // Adults and children pay the seat fare, infants a tenth of it; taxes and fees are 15% of each (rounded to the cent).
     private static FlightPriceBreakdown Breakdown(PassengerMix passengers, decimal seatFare)
@@ -452,7 +537,11 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             p.Count,
             new Money(decimal.Round(p.BaseFare.Amount * factor, 2), p.BaseFare.Currency),
             new Money(decimal.Round(p.TaxesAndFees.Amount * factor, 2), p.TaxesAndFees.Currency)))]);
-        return new FlightOffer(offer.Reference, breakdown.Total, offer.ExpiresAt, offer.Slices) { Fare = offer.Fare with { PriceBreakdown = breakdown } };
+        var penalties = Penalties(_families.Single(f => f.Family == offer.Fare.Family), breakdown);
+        return new FlightOffer(offer.Reference, breakdown.Total, offer.ExpiresAt, offer.Slices)
+        {
+            Fare = offer.Fare with { PriceBreakdown = breakdown, Penalties = penalties },
+        };
     }
 
     private FlightSlice Slice(AirportCode from, AirportCode to, DateOnly date, TimeOnly time, int routeSeed, int index)
@@ -465,13 +554,13 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         {
             OperatingCarrier = index == 1 ? _operatingPartner : null,
             Duration = _flightDuration,
-            FareBasis = $"{"BMF"[index]}{index}MOCK",
         }]);
     }
 
-    private static decimal FarePerSeat(CabinClass cabin, int routeSeed, int index)
+    private static decimal FarePerSeat(CabinClass cabin, int routeSeed, int index, DateOnly departure, MockFamily family)
     {
-        var baseFare = 80m + (routeSeed % 60) + (index * 25m);
+        // Fares differ from day to day, so a fare calendar has something to say.
+        var baseFare = 80m + (routeSeed % 60) + (index * 25m) + (departure.DayNumber * 3 % 7 * 4m) + family.Uplift;
         return baseFare * cabin switch
         {
             CabinClass.PremiumEconomy => 1.6m,
@@ -484,9 +573,8 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
     // string.GetHashCode is randomised per process; this is stable across runs and machines.
     private static int StableHash(string value) => value.Aggregate(17, (hash, c) => unchecked((hash * 31) + c)) & int.MaxValue;
 
-    private static bool TryParseReference(string value, out int index, out FlightSearchCriteria criteria)
+    private static bool TryParseReference(string value, out FlightSearchCriteria criteria)
     {
-        index = 0;
         criteria = null!;
         var match = ReferencePattern().Match(value);
         if (!match.Success || !Enum.TryParse<CabinClass>(match.Groups["cabin"].Value, out var cabin))
@@ -496,7 +584,6 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
 
         try
         {
-            index = int.Parse(match.Groups["index"].Value, CultureInfo.InvariantCulture);
             criteria = new FlightSearchCriteria(
                 new AirportCode(match.Groups["from"].Value),
                 new AirportCode(match.Groups["to"].Value),
@@ -504,7 +591,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
                 match.Groups["back"].Success ? ParseDate(match.Groups["back"].Value) : null,
                 new PassengerMix(Count(match, "a"), Count(match, "c"), Count(match, "i")),
                 cabin);
-            return index < _departureTimes.Length;
+            return Count(match, "index") < _departureTimes.Length;
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException)
         {
@@ -517,7 +604,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
     private static int Count(Match match, string group) => int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
 
     // The reference format written by CreateOffers.
-    [GeneratedRegex(@"^mock-(?<index>\d)-(?<from>[A-Z]{3})(?<to>[A-Z]{3})-(?<out>\d{8})-(?<back>\d{8})?-(?<cabin>[A-Za-z]+)-(?<a>\d)A(?<c>\d)C(?<i>\d)I$")]
+    [GeneratedRegex(@"^mock-(?<index>\d)-(?<from>[A-Z]{3})(?<to>[A-Z]{3})-(?<out>\d{8})-(?<back>\d{8})?-(?<cabin>[A-Za-z]+)-(?<a>\d)A(?<c>\d)C(?<i>\d)I(-FLEX|-PLUS)?$")]
     private static partial Regex ReferencePattern();
 
     private static Result<FlightOffer, ProviderError> RevalidationFailure(ProviderErrorKind kind, string message) =>

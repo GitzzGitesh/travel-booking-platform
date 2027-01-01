@@ -55,7 +55,7 @@
   z-index: -1;
   inset-block: 3px;
   inset-inline-start: 3px;
-  width: calc((100% - 6px - 4px) / 3);
+  width: calc((100% - 6px - (var(--seg-n) - 1) * 2px) / var(--seg-n));
   border-radius: var(--radius-pill);
   background: var(--color-surface);
   box-shadow: var(--shadow-thumb);
@@ -383,8 +383,8 @@
   }
 
   .sort .segmented label {
-    padding-inline: var(--space-1);
-    font-size: var(--text-footnote);
+    padding-inline: 0;
+    font-size: var(--text-xs);
     line-height: 1.2;
   }
 

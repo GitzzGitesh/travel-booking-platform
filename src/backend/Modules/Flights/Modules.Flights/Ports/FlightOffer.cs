@@ -52,6 +52,19 @@ public sealed record FlightFare
 
     public FareConditions Conditions { get; init; } = FareConditions.NotStated;
 
+    /// <summary>The branded fare this offer sells ("Flexi"), when the supplier sells fare families (ADR 0056); null otherwise.</summary>
+    public FareFamily? Family { get; init; }
+
+    public FareInclusion SeatSelection { get; init; }
+
+    public FareInclusion Meal { get; init; }
+
+    /// <summary>
+    /// What cancelling or changing costs and until when, from the fare rules. For each kind the periods follow one another
+    /// in time; empty when the supplier does not state amounts (<see cref="Conditions"/> may still say whether it is allowed).
+    /// </summary>
+    public IReadOnlyList<FarePenalty> Penalties { get; init; } = [];
+
     /// <summary>
     /// The instant by which the booking must be ticketed, or the supplier cancels it (UTC). Null when the supplier
     /// tickets at booking or does not say.
@@ -116,10 +129,38 @@ public sealed record FlightPriceBreakdown
         new(Passengers.Sum(p => part(p).Amount * p.Count), Passengers[0].BaseFare.Currency);
 }
 
-/// <summary>Baggage included per passenger. A weight limit is per checked bag, when the supplier states one.</summary>
+/// <param name="Code">The supplier's own code for the fare brand, opaque to the core.</param>
+/// <param name="Name">As the customer reads it.</param>
+public sealed record FareFamily(string Code, string Name);
+
+/// <summary>Whether something (choosing a seat, a meal) comes with the fare.</summary>
+public enum FareInclusion
+{
+    /// <summary>The supplier did not say: show nothing rather than a guess.</summary>
+    NotStated,
+    NotIncluded,
+    ForAFee,
+    Included,
+}
+
+public enum FarePenaltyKind
+{
+    Cancellation,
+    Change,
+}
+
+/// <summary>
+/// One period of the fare's cancellation or change rules (ADR 0056): it applies from the end of the previous period of its
+/// kind until <paramref name="UntilHoursBeforeDeparture"/> hours before the first departure (0: until departure).
+/// </summary>
+/// <param name="UntilHoursBeforeDeparture">Null for the last period, which has no end (after departure).</param>
+/// <param name="Fee">What the airline keeps, for all the offer's passengers together; null when it is not stated or nothing is charged.</param>
+public sealed record FarePenalty(FarePenaltyKind Kind, int? UntilHoursBeforeDeparture, FareAllowance Allowance, Money? Fee = null);
+
+/// <summary>Baggage included per passenger. A weight limit is per bag, when the supplier states one.</summary>
 public sealed record BaggageAllowance
 {
-    public BaggageAllowance(int checkedBags, int cabinBags, int? checkedBagMaxWeightKg = null)
+    public BaggageAllowance(int checkedBags, int cabinBags, int? checkedBagMaxWeightKg = null, int? cabinBagMaxWeightKg = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(checkedBags);
         ArgumentOutOfRangeException.ThrowIfNegative(cabinBags);
@@ -128,9 +169,15 @@ public sealed record BaggageAllowance
             throw new ArgumentOutOfRangeException(nameof(checkedBagMaxWeightKg), "A weight limit is positive.");
         }
 
+        if (cabinBagMaxWeightKg is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(cabinBagMaxWeightKg), "A weight limit is positive.");
+        }
+
         CheckedBags = checkedBags;
         CabinBags = cabinBags;
         CheckedBagMaxWeightKg = checkedBagMaxWeightKg;
+        CabinBagMaxWeightKg = cabinBagMaxWeightKg;
     }
 
     public int CheckedBags { get; }
@@ -138,9 +185,11 @@ public sealed record BaggageAllowance
     public int CabinBags { get; }
 
     public int? CheckedBagMaxWeightKg { get; }
+
+    public int? CabinBagMaxWeightKg { get; }
 }
 
-/// <summary>Whether the fare can be refunded or changed, and whether at a cost. Penalty amounts come from the fare rules.</summary>
+/// <summary>Whether the fare can be refunded or changed, and whether at a cost. Amounts, when stated: <see cref="FlightFare.Penalties"/>.</summary>
 public sealed record FareConditions(FareAllowance Refund, FareAllowance Change)
 {
     public static readonly FareConditions NotStated = new(FareAllowance.NotStated, FareAllowance.NotStated);

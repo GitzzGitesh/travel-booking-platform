@@ -5,6 +5,8 @@ export type { GetPaymentEntry$Params as GetPaymentEntry$Params } from './fn/paym
 export { getPaymentEntry as getPaymentEntry } from './fn/payments/get-payment-entry';
 export type { SearchFlights$Params as SearchFlights$Params } from './fn/flights/search-flights';
 export { searchFlights as searchFlights } from './fn/flights/search-flights';
+export type { SearchFlightDateFares$Params as SearchFlightDateFares$Params } from './fn/flights/search-flight-date-fares';
+export { searchFlightDateFares as searchFlightDateFares } from './fn/flights/search-flight-date-fares';
 export type { SearchAirports$Params as SearchAirports$Params } from './fn/flights/search-airports';
 export { searchAirports as searchAirports } from './fn/flights/search-airports';
 export type { SelectFlightOffer$Params as SelectFlightOffer$Params } from './fn/flights/select-flight-offer';
@@ -65,6 +67,8 @@ export type { ApplyPromoCode$Params as ApplyPromoCode$Params } from './fn/orders
 export { applyPromoCode as applyPromoCode } from './fn/orders/apply-promo-code';
 export type { RemovePromoCode$Params as RemovePromoCode$Params } from './fn/orders/remove-promo-code';
 export { removePromoCode as removePromoCode } from './fn/orders/remove-promo-code';
+export type { ListPromoOffers$Params as ListPromoOffers$Params } from './fn/orders/list-promo-offers';
+export { listPromoOffers as listPromoOffers } from './fn/orders/list-promo-offers';
 export type { GetOrder$Params as GetOrder$Params } from './fn/orders/get-order';
 export { getOrder as getOrder } from './fn/orders/get-order';
 export type { GetCancellationQuote$Params as GetCancellationQuote$Params } from './fn/orders/get-cancellation-quote';

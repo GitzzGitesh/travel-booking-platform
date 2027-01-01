@@ -320,6 +320,7 @@
                 </button>
               </div>
             } @else {
+              <app-date-strip [query]="current.query" (pick)="searchDate(current.query, $event)" />
               <app-flight-results
                 [offers]="current.offers"
                 [roundTrip]="current.roundTrip"

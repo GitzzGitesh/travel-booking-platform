@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * Fills the search with the keyboard-driven calendar: it opens on today, so 4 weeks and 2 days later is 30 days
@@ -59,3 +59,24 @@ export async function fillSearch(
 }
 
 export const results = (page: Page) => page.locator('.offers > li');
+
+/** Chooses the fare already picked in "Choose your fare" (ADR 0056): the one whose price the result showed. */
+export async function chooseFare(page: Page): Promise<void> {
+  const fares = page.getByRole('dialog', { name: 'Choose your fare' });
+  await fares.getByRole('button', { name: /^Continue/ }).click();
+}
+
+/** Selects a result, and its lowest fare. */
+export async function selectFlight(page: Page, result: Locator): Promise<void> {
+  await result.getByRole('button', { name: 'Select this flight' }).click();
+  await chooseFare(page);
+}
+
+/** From the filled-in travellers of a flight, past the name check and the add-ons, to the payment. */
+export async function continueToPayment(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const names = page.getByRole('dialog', { name: 'Name exactly as on passport?' });
+  await names.getByRole('button', { name: 'Confirm' }).click();
+  await expect(page.getByRole('heading', { name: 'Add-ons' })).toBeFocused();
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+}

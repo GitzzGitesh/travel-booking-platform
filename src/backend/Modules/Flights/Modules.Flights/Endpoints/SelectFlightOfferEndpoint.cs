@@ -63,6 +63,6 @@ internal sealed record SelectedFlightOfferResponse(
         offer.OfferExpiresAt,
         FlightSliceResponse.From(offer.Slices, airports),
         // The fare facts are the latest the supplier stated: after a price change they describe the quoted price.
-        FlightFareResponse.From(offer.Fare, offer.QuotedCharges ?? offer.Charges),
+        FlightFareResponse.From(offer.Fare, offer.QuotedCharges ?? offer.Charges, offer.Slices, airports),
         MoneyResponse.From(offer.Charges.ServiceFee));
 }

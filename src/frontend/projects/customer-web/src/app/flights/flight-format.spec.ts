@@ -61,7 +61,12 @@ describe('flight formatting', () => {
     expect(
       fareSummary({
         ...notStated,
-        baggage: { checkedBags: 1, cabinBags: 1, checkedBagMaxWeightKg: 23 },
+        baggage: {
+          checkedBags: 1,
+          cabinBags: 1,
+          checkedBagMaxWeightKg: 23,
+          cabinBagMaxWeightKg: null,
+        },
         refund: 'AllowedWithFee',
         change: 'Free',
       }),
@@ -69,7 +74,12 @@ describe('flight formatting', () => {
     expect(
       fareSummary({
         ...notStated,
-        baggage: { checkedBags: 0, cabinBags: 1, checkedBagMaxWeightKg: null },
+        baggage: {
+          checkedBags: 0,
+          cabinBags: 1,
+          checkedBagMaxWeightKg: null,
+          cabinBagMaxWeightKg: null,
+        },
         refund: 'NotAllowed',
       }),
     ).toEqual(['No checked bag', 'Non-refundable']);

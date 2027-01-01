@@ -35,6 +35,8 @@ In admin-web, under "Promo codes". The same people as above: Commercial proposes
 - **A customer says a code "isn't valid":** the answer is the same for a code that does not exist, is not approved, ended, has not started or is fully used. Look it up in "Promo codes". Another product, another currency, a low total or a code already used each has its own message.
 - **The warning `PromoRedeemedLate`** in the Worker's log: a booking confirmed after its use was given back (ADR 0040) took it again, which may pass the limit by one. Nothing to do.
 
+**Shown or private (ADR 0058):** a code is private unless the proposer ticks **Show this code to customers**. A shown code appears under "View all coupons" on every booking it fits. This cannot be changed later: retire the code and propose another.
+
 ## Pricing unavailable
 Search, selection and revalidation **fail closed**: if the rules cannot be read, customers get 503 `try-again`, never prices without our charges (F-06).
 1. Check the Api's and the Worker's `Pricing` connection string (user-secrets locally, Key Vault in Azure) and that the database is reachable.

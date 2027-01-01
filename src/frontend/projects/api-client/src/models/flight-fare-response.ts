@@ -3,12 +3,18 @@
 
 import { BaggageAllowanceResponse } from '../models/baggage-allowance-response';
 import { FareAllowance } from '../models/fare-allowance';
+import { FareInclusion } from '../models/fare-inclusion';
+import { FarePenaltyResponse } from '../models/fare-penalty-response';
 import { FlightPriceBreakdownResponse } from '../models/flight-price-breakdown-response';
 export interface FlightFareResponse {
   baggage: (null | BaggageAllowanceResponse);
   change: FareAllowance;
+  family?: (string | null);
+  meal?: FareInclusion;
+  penalties?: Array<FarePenaltyResponse>;
   priceBreakdown: (null | FlightPriceBreakdownResponse);
   refund: FareAllowance;
+  seatSelection?: FareInclusion;
   ticketingDeadline: (string | null);
   validatingCarrier: (string | null);
 }

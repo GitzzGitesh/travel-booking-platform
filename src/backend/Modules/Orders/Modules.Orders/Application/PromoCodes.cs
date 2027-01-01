@@ -82,6 +82,24 @@ internal sealed class PromoCodeHandler(IOrderStore store, IPromoCodes promoCodes
             : new(PromoCodeChange.TryAgain); // checkout asks Pricing again, so order and use agree before any payment
     }
 
+    /// <summary>The coupons this customer could apply to their unpaid order; none once it is paid or ended; null when it is not theirs.</summary>
+    public async Task<IReadOnlyList<PromoOffer>?> ListOffersAsync(Guid orderId, string customerId, CancellationToken cancellationToken)
+    {
+        if (await store.FindOwnedAsync(orderId, customerId, cancellationToken) is not { } order)
+        {
+            return null;
+        }
+
+        if (order.Status is not OrderStatus.AwaitingPayment)
+        {
+            return [];
+        }
+
+        var item = order.Items[0];
+        return await promoCodes.ListOffersAsync(
+            new PromoOffersRequest(order.Id, customerId, item.Product is OrderProduct.Hotel ? PricingProduct.Hotel : PricingProduct.Flight, item.Price.BeforeDiscount), cancellationToken);
+    }
+
     /// <summary>Done, and nothing changes, when no code is applied.</summary>
     public async Task<PromoCodeResult> RemoveAsync(Guid orderId, string customerId, string? correlationId, CancellationToken cancellationToken)
     {

@@ -23,6 +23,7 @@ const code = (proposedBy: string, status = 'Proposed') => ({
   maxUsesPerCustomer: 1,
   usesHeld: 3,
   reason: 'PROMO-1',
+  listed: false,
   proposedBy,
   proposedAt: '2027-01-01T09:00:00+00:00',
   decidedBy: null,
@@ -130,6 +131,19 @@ describe('PromoCodes', () => {
     expect(button(element, 'Retire code')).toBeTruthy();
   });
 
+  it('lists a code in the customers’ coupons only when staff tick the box', async () => {
+    const { fixture, element } = await render(all);
+    button(element, 'Propose a promo code').click();
+    await settle(fixture);
+    element.querySelector<HTMLInputElement>('#promo-listed')!.click();
+    await settle(fixture);
+    fillAndSubmit(form(element), valid);
+    const sent = post();
+    expect(sent.request.body.listed).toBe(true);
+    sent.flush({ type: 'x' }, { status: 400, statusText: 'Bad Request' });
+    await settle(fixture);
+  });
+
   it('proposes with one key kept for a retry and renewed when the proposal changes', async () => {
     const { fixture, element } = await render(all);
     button(element, 'Propose a promo code').click();
@@ -150,6 +164,7 @@ describe('PromoCodes', () => {
       maxUses: 100,
       maxUsesPerCustomer: 1,
       reason: 'PROMO-1',
+      listed: false, // private unless staff tick the box
     });
     const key = first.request.headers.get('Idempotency-Key');
     expect(key).toBeTruthy();

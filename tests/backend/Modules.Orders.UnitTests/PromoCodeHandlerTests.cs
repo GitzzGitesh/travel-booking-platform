@@ -15,6 +15,16 @@ internal sealed class StubPromoCodes : IPromoCodes
 
     public List<PromoReservationRequest> Requests { get; } = [];
 
+    public List<PromoOffersRequest> OfferRequests { get; } = [];
+
+    public IReadOnlyList<PromoOffer> Offers { get; set; } = [];
+
+    public Task<IReadOnlyList<PromoOffer>> ListOffersAsync(PromoOffersRequest request, CancellationToken cancellationToken)
+    {
+        OfferRequests.Add(request);
+        return Task.FromResult(Offers);
+    }
+
     public Task<Result<PromoReservation, PromoRejection>> ReserveAsync(PromoReservationRequest request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
@@ -57,6 +67,18 @@ public sealed class PromoCodeHandlerTests
         _promoCodes.Requests[0].ShouldBe(new PromoReservationRequest(_order.Id, revision, "cust-1", "summer10", PricingProduct.Flight, M(270m)));
         (_order.Total, _order.Items[0].PromoCode).ShouldBe((M(243m), "SUMMER10"));
         _store.Published.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task The_coupon_list_is_for_the_customers_own_unpaid_order_on_the_total_before_any_discount()
+    {
+        _promoCodes.Offers = [new PromoOffer("SUMMER10", M(27m), 10m, OrderTests.Now.AddDays(1))];
+        await Apply();
+
+        (await Handler().ListOffersAsync(_order.Id, "cust-1", TestContext.Current.CancellationToken)).ShouldBe(_promoCodes.Offers);
+        (await Handler().ListOffersAsync(_order.Id, "cust-2", TestContext.Current.CancellationToken)).ShouldBeNull();
+
+        _promoCodes.OfferRequests.ShouldHaveSingleItem().ShouldBe(new PromoOffersRequest(_order.Id, "cust-1", PricingProduct.Flight, M(270m)));
     }
 
     [Fact]

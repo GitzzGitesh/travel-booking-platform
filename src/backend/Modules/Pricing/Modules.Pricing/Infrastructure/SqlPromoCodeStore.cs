@@ -27,6 +27,13 @@ internal sealed class SqlPromoCodeStore(PricingDbContext db) : IPromoCodeStore
             .Take(limit)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<PromoCode>> ListOpenAsync(string currency, DateTimeOffset at, int limit, CancellationToken cancellationToken) =>
+        await db.Set<PromoCode>().AsNoTracking()
+            .Where(c => c.Listed && c.Status == PromoCodeStatus.Active && c.CurrencyCode == currency && c.ValidFrom <= at && c.ValidUntil > at && c.UsesHeld < c.MaxUses)
+            .OrderBy(c => c.ValidUntil).ThenBy(c => c.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
     public Task<int> CountRedeemedAsync(Guid promoCodeId, CancellationToken cancellationToken) =>
         db.Set<PromoRedemption>().CountAsync(r => r.PromoCodeId == promoCodeId && r.Status == PromoRedemptionStatus.Redeemed, cancellationToken);
 

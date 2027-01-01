@@ -62,8 +62,8 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
         (adult["type"]!.GetValue<string>(), adult["count"]!.GetValue<int>()).ShouldBe(("Adult", 1));
         var total = decimal.Parse(offer["totalPrice"]!["amount"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture);
         (Amount(fare["priceBreakdown"]!["baseFare"]!) + Amount(fare["priceBreakdown"]!["taxesAndFees"]!)).ShouldBe(total);
-        (fare["validatingCarrier"]!.GetValue<string>(), fare["refund"]!.GetValue<string>(), fare["change"]!.GetValue<string>()).ShouldBe(("ZZ", "AllowedWithFee", "Free"));
-        fare["baggage"]!["checkedBags"]!.GetValue<int>().ShouldBe(1);
+        (fare["validatingCarrier"]!.GetValue<string>(), fare["refund"]!.GetValue<string>(), fare["change"]!.GetValue<string>()).ShouldBe(("ZZ", "NotAllowed", "AllowedWithFee"));
+        fare["baggage"]!["checkedBags"]!.GetValue<int>().ShouldBe(0);
         fare["ticketingDeadline"].ShouldNotBeNull();
 
         // A codeshare leg, its stated flying time, and the IANA zone of each local time.
@@ -74,6 +74,47 @@ public sealed class FlightSearchTests(WebApplicationFactory<Program> factory) : 
 
         var airports = body["airports"]!.AsArray().Select(a => (a!["code"]!.GetValue<string>(), a["timeZone"]!.GetValue<string>())).ToList();
         airports.ShouldBe([("JFK", "America/New_York"), ("LHR", "Europe/London")]);
+    }
+
+    // ADR 0056: one offer a flight, with its fare families to compare; each option is an offer of its own to select.
+    [Fact]
+    public async Task An_offer_lists_its_flights_fare_families_lowest_first_with_what_each_includes_and_costs_to_change()
+    {
+        using var client = _api.CreateClient();
+
+        using var response = await client.PostAsJsonAsync(_url, new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
+
+        foreach (var offer in (await ReadJson(response))["offers"]!.AsArray())
+        {
+            var options = offer!["fareOptions"]!.AsArray();
+            options.Select(o => o!["fare"]!["family"]!.GetValue<string>()).ShouldBe(["Saver", "Flexi", "Refundable Plus"]);
+            options[0]!["offerId"]!.GetValue<Guid>().ShouldBe(offer["offerId"]!.GetValue<Guid>());
+            options.Select(o => o!["offerId"]!.GetValue<Guid>()).Distinct().Count().ShouldBe(3);
+            var prices = options.Select(o => Amount(o!["totalPrice"]!)).ToList();
+            prices.ShouldBe(prices.Order());
+
+            var flexi = options[1]!["fare"]!["penalties"]!.AsArray().First(p => p!["kind"]!.GetValue<string>() == "Cancellation")!;
+            (flexi["allowance"]!.GetValue<string>(), flexi["untilHoursBeforeDeparture"]!.GetValue<int>()).ShouldBe(("AllowedWithFee", 24));
+            Amount(flexi["fee"]!).ShouldBeGreaterThan(0);
+            flexi["untilLocal"]!.GetValue<string>().ShouldStartWith(DateOnly.Parse(_inThirtyDays, System.Globalization.CultureInfo.InvariantCulture).AddDays(-1).ToString("yyyy-MM-dd"));
+        }
+    }
+
+    [Fact]
+    public async Task The_date_strip_has_seven_days_around_the_departure_and_the_price_a_search_finds()
+    {
+        using var client = _api.CreateClient();
+        var search = new { origin = "LHR", destination = "JFK", departureDate = _inThirtyDays };
+
+        using var strip = await client.PostAsJsonAsync("/api/v1/flights/date-fares", search, TestContext.Current.CancellationToken);
+        using var found = await client.PostAsJsonAsync(_url, search, TestContext.Current.CancellationToken);
+        using var invalid = await client.PostAsJsonAsync("/api/v1/flights/date-fares", new { origin = "LHR", destination = "LHR", departureDate = _inThirtyDays }, TestContext.Current.CancellationToken);
+
+        var dates = (await ReadJson(strip))["dates"]!.AsArray();
+        dates.Count.ShouldBe(7);
+        dates[3]!["departureDate"]!.GetValue<string>().ShouldBe(_inThirtyDays);
+        Amount(dates[3]!["fromPrice"]!).ShouldBe((await ReadJson(found))["offers"]!.AsArray().Min(o => Amount(o!["totalPrice"]!)));
+        invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]

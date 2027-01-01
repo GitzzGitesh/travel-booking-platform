@@ -87,28 +87,6 @@
   gap: var(--space-2);
 }
 
-/* The fare, line by line, folded under the price. */
-.fare summary {
-  width: fit-content;
-  padding-block: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--color-accent-text);
-  cursor: pointer;
-}
-
-.fare[open] > app-price-breakdown {
-  display: block;
-  animation: fare-in var(--duration-modal) var(--ease-smooth);
-}
-
-@keyframes fare-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
-
 @media (min-width: 768px) {
   /* Booked: the whole pass side by side, torn along its height. */
   .booking:not(.checkout) .pass {

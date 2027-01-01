@@ -34,9 +34,22 @@ public sealed record BookingTravellers(string Email, string Phone, IReadOnlyList
 public sealed record BookingTraveller(
     TravellerType Type, string GivenNames, string Surname, DateOnly DateOfBirth, TravellerGenderType Gender, BookingTravelDocument? Document)
 {
+    /// <summary>An airline loyalty membership, when the customer gave one (ADR 0057).</summary>
+    public BookingFrequentFlyer? FrequentFlyer { get; init; }
+
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append($"Type = {Type}");
+        return true;
+    }
+}
+
+/// <summary>Personal data: never printed.</summary>
+public sealed record BookingFrequentFlyer(string Airline, string Number)
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"Airline = {Airline}");
         return true;
     }
 }

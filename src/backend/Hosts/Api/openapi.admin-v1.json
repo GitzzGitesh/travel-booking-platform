@@ -5860,6 +5860,9 @@
             "type": "integer",
             "format": "int32"
           },
+          "listed": {
+            "type": "boolean"
+          },
           "reason": {
             "maxLength": 200,
             "minLength": 3,
@@ -5985,6 +5988,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "listed": {
+            "type": "boolean"
           }
         }
       },

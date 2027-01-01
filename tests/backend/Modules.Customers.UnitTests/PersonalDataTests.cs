@@ -74,6 +74,50 @@ public sealed class PersonalDataTests
         (await Save([Adult()])).Error.ShouldBe(TravellersFailure.NotEditable);
     }
 
+    // ---------- Frequent flyer and invoice, by the customer's choice (ADR 0057) ----------
+
+    [Theory]
+    [InlineData("TU", "123456789", true)]
+    [InlineData("3K", "AB12CD34", true)]
+    [InlineData("tu", "123456789", false)]
+    [InlineData("99", "123456789", false)]
+    [InlineData("TUN", "123456789", false)]
+    [InlineData("TU", "123", false)]
+    [InlineData("TU", "1234 5678", false)]
+    public void A_frequent_flyer_membership_is_an_airline_code_and_letters_and_digits(string airline, string number, bool valid) =>
+        (Adult() with { FrequentFlyer = new FrequentFlyer(airline, number) }).IsValid(_lastTravel).ShouldBe(valid);
+
+    [Theory]
+    [InlineData("Société Ada", "27AAPFU0939F1ZV", "1 Rue de Carthage, Tunis", "Tunis", true)]
+    [InlineData("شركة آدا", "1234567/A/M/000", "تونس", null, true)]
+    [InlineData("Ada Ltd", "no digits", "1 Street", null, false)]
+    [InlineData("Ada Ltd", "GB123456789", "", null, false)]
+    [InlineData("Ada\nLtd", "GB123456789", "1 Street", null, false)]
+    [InlineData("Ada Ltd", "GB123456789", "1 Street", " ", false)]
+    public void Invoice_details_are_printable_lines_and_a_tax_number(string company, string taxId, string address, string? region, bool valid) =>
+        new InvoiceDetails(company, taxId, address, region).IsValid.ShouldBe(valid);
+
+    [Fact]
+    public void Frequent_flyer_and_invoice_details_are_kept_changed_and_cleared_with_the_other_personal_data()
+    {
+        var invoice = new InvoiceDetails("Ada Ltd", "GB123456789", "1 Street", null);
+        var member = new FrequentFlyer("TU", "123456789");
+        var set = OrderTravellerSet.Start(Guid.NewGuid(), "cust-1", _now);
+        var (counts, dates) = (new PassengerCounts(1, 0, 0), new RetentionDates(_lastTravel, _lastTravel, _lastTravel));
+
+        set.Replace("ada@example.com", "+447700900123", [Adult() with { FrequentFlyer = member }], counts, dates, _now, invoice).IsSuccess.ShouldBeTrue();
+        var id = set.Travellers[0].Id;
+        (set.Invoice, set.Travellers[0].FrequentFlyer).ShouldBe((invoice, member));
+        (invoice.ToString(), member.ToString()).ShouldBe(("InvoiceDetails", "FrequentFlyer { Airline = TU }"));
+
+        set.Replace("ada@example.com", "+447700900123", [Adult()], counts, dates, _now).IsSuccess.ShouldBeTrue();
+        (set.Invoice, set.Travellers[0].FrequentFlyer, set.Travellers[0].Id).ShouldBe((null, null, id)); // the same person keeps their document
+
+        set.Replace("ada@example.com", "+447700900123", [Adult() with { FrequentFlyer = member }], counts, dates, _now, invoice);
+        set.Anonymise(_now);
+        (set.Invoice, set.Travellers[0].FrequentFlyer).ShouldBe((null, null));
+    }
+
     // ---------- Documents ----------
 
     [Fact]

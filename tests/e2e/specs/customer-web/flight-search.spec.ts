@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from '../../support/test';
 import { requireDatabase, routeApiToBackend } from '../../support/api';
-import { fillSearch, results } from '../../support/flight-search';
+import { chooseFare, fillSearch, results, selectFlight } from '../../support/flight-search';
 import { collectPageErrors, expectNoAccessibilityViolations } from '../../support/page-checks';
 
 // The customer flight search journey against the production build, the real Api, and the deterministic mock. A real
@@ -79,7 +79,7 @@ test.describe('customer flight search', () => {
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/flights/selected-offers'), {
       timeout: 30_000,
     });
-    await results(page).nth(1).getByRole('button', { name: 'Select this flight' }).click();
+    await selectFlight(page, results(page).nth(1));
     await saved;
 
     await expect(page.getByRole('heading', { name: 'Your selection' })).toBeFocused();
@@ -98,6 +98,7 @@ test.describe('customer flight search', () => {
 
     // Selecting the same offer again returns the stored selection (200), not a second row.
     await selected.click();
+    await chooseFare(page);
     await expect.poll(() => selections).toEqual([201, 200]);
     await expect(modal).toBeVisible();
     await modal.getByRole('button', { name: 'Change flight' }).click();
@@ -125,7 +126,7 @@ test.describe('customer flight search', () => {
 
     await fillSearch(page);
     await page.getByRole('button', { name: 'Search flights' }).click();
-    await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+    await selectFlight(page, results(page).first());
 
     await expect(page.getByRole('heading', { name: 'Offer no longer available' })).toBeFocused();
     await expectNoAccessibilityViolations(page);
@@ -159,7 +160,7 @@ test.describe('customer flight search', () => {
     await page.getByRole('button', { name: 'Search flights' }).click();
     await expect(results(page)).toHaveCount(3);
 
-    await page.getByLabel('Earliest departure').check();
+    await page.getByLabel('Earliest', { exact: true }).check();
     const firstTime = await results(page).first().locator('.time').first().textContent();
     const lastTime = await results(page).last().locator('.time').first().textContent();
     expect(firstTime!.trim() <= lastTime!.trim()).toBe(true);
@@ -172,6 +173,42 @@ test.describe('customer flight search', () => {
 
     await page.getByRole('button', { name: 'Remove filter: Morning' }).click();
     await expect(results(page)).toHaveCount(3);
+  });
+
+  test('compares the fares of a flight, and keeps the one chosen', async ({ page }) => {
+    requireDatabase();
+    const errors = collectPageErrors(page);
+    await routeApiToBackend(page);
+    await page.goto('/');
+    await fillSearch(page);
+    await page.getByRole('button', { name: 'Search flights' }).click();
+    await expect(results(page)).toHaveCount(3);
+
+    // ADR 0056: the prices of nearby dates, and only fares that give money back once asked for.
+    const dates = page.getByRole('region', { name: 'Prices on nearby dates' });
+    await expect(dates.getByRole('button')).toHaveCount(7);
+    await expect(dates.locator('[aria-current="date"]')).toHaveCount(1);
+
+    await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+    const fares = page.getByRole('dialog', { name: 'Choose your fare' });
+    await expect(fares.getByRole('radio')).toHaveCount(3);
+    await expect(fares.getByRole('radio').first()).toBeChecked();
+    await expect(fares).toContainText('Recommended');
+    await expectNoAccessibilityViolations(page);
+    await fares.getByRole('radio').first().press('ArrowRight');
+    await expect(fares.getByRole('radio', { name: /^Flexi/ })).toBeChecked();
+    const price = await fares.locator('.sum strong').textContent();
+    await fares.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByRole('heading', { name: 'Your selection' })).toBeFocused({
+      timeout: 30_000,
+    });
+    await expect(page.locator('.sel-price')).toContainText(price!);
+    await page.keyboard.press('Escape');
+
+    await dates.getByRole('button').nth(4).click();
+    await expect(dates.getByRole('button').nth(3)).toHaveAttribute('aria-current', 'date');
+    await expect(results(page)).toHaveCount(3);
+    expect(errors).toEqual([]);
   });
 
   for (const width of [360, 390]) {
@@ -202,7 +239,7 @@ test.describe('customer flight search', () => {
       await expect(results(page)).toHaveCount(1);
       await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('1');
 
-      await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+      await selectFlight(page, results(page).first());
       await expect(page.getByRole('heading', { name: 'Selection not saved' })).toBeFocused();
       await expectNoHorizontalOverflow(page);
     });
@@ -340,9 +377,11 @@ test.describe('customer flight search', () => {
       await page.getByRole('button', { name: /^Remove filter: Up to/ }).click();
       await expect(results(page)).toHaveCount(3);
 
-      // Fare features show only as the airline states them: the mock states bags and refunds on two of its fares.
+      // Every flight also sells a fare with a checked bag (ADR 0056): asked for, that fare and its price are shown.
+      await expect(results(page).first()).toContainText('Saver fare');
       await sidebar.getByLabel(/^Checked bag included/).check();
-      await expect(results(page)).toHaveCount(2);
+      await expect(results(page)).toHaveCount(3);
+      await expect(results(page).first()).toContainText('Flexi fare');
     });
   });
 
@@ -417,7 +456,7 @@ test.describe('customer flight search', () => {
           timeout: 30_000,
         },
       );
-      await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+      await selectFlight(page, results(page).first());
       await saved;
       await expect(page.getByRole('heading', { name: 'Your selection' })).toBeFocused();
       await page.getByRole('button', { name: 'Confirm price' }).click();

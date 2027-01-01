@@ -1,15 +1,19 @@
 import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/api-client';
+import { fareOptions } from './fare-terms';
 import { airlineName, formatDuration, formatMoney } from './flight-format';
 
 /**
  * Client-side filters and sorting over the offers ALREADY returned by one search. Every facet is derived from
  * the response (segments, local times, carrier codes, price); nothing is invented, and nothing is priced here.
  */
-export type SortOrder = 'price' | 'departure' | 'arrival';
+export type SortOrder = 'popular' | 'price' | 'fastest' | 'departure' | 'nonstop';
 export type Stops = 0 | 1 | 2;
 export type TimeOfDay = 'early' | 'morning' | 'afternoon' | 'evening';
-/** What a fare states it includes: a checked bag, or a refund (free or with a fee). Never assumed when not stated. */
-export type FareFeature = 'checkedBag' | 'refundable';
+/**
+ * What a fare states it includes: a checked bag, a refund (free or with a fee), or cancelling for nothing. Never assumed
+ * when not stated. "Best value" compares these results with each other: bestValueOffers.
+ */
+export type FareFeature = 'checkedBag' | 'refundable' | 'freeCancellation' | 'bestValue';
 
 export interface OfferFilters {
   readonly stops: readonly Stops[];
@@ -54,12 +58,24 @@ export const noFilters: OfferFilters = {
 const fareLabels: Record<FareFeature, string> = {
   checkedBag: 'Checked bag included',
   refundable: 'Refundable (fees may apply)',
+  freeCancellation: 'Zero cancellation fee',
+  bestValue: 'Best value',
 };
 
-export const sortOrders: readonly { value: SortOrder; label: string }[] = [
-  { value: 'price', label: 'Cheapest' },
-  { value: 'departure', label: 'Earliest departure' },
-  { value: 'arrival', label: 'Earliest arrival' },
+/** The filters offered above the results, by their short names. */
+export const smartFilters: readonly { value: FareFeature; label: string }[] = [
+  { value: 'refundable', label: 'Refundable' },
+  { value: 'freeCancellation', label: 'Zero Cancellation' },
+  { value: 'bestValue', label: 'Best Value' },
+];
+
+/** Each order says what it does: "Popular" is our own ordering, not a count of what other people booked. */
+export const sortOrders: readonly { value: SortOrder; label: string; note: string }[] = [
+  { value: 'popular', label: 'Popular', note: 'Best value first, then the lowest price' },
+  { value: 'price', label: 'Cheapest', note: 'Lowest price first' },
+  { value: 'fastest', label: 'Fastest', note: 'Shortest journey first' },
+  { value: 'departure', label: 'Earliest', note: 'Earliest departure first' },
+  { value: 'nonstop', label: 'Non-stop', note: 'Fewest stops first, then the lowest price' },
 ];
 
 const stopLabels: Record<Stops, string> = { 0: 'Nonstop', 1: '1 stop', 2: '2+ stops' };
@@ -92,14 +108,40 @@ export function carriersOf(offer: FlightOfferResponse): string[] {
   ];
 }
 
-/** The fare features an offer STATES: NotStated, or no baggage information, never matches. */
-function fareOf(offer: FlightOfferResponse): FareFeature[] {
+/** The fare features a fare STATES: NotStated, or no baggage information, never matches. */
+function fareOf(fare: FlightOfferResponse['fare']): FareFeature[] {
   const features: FareFeature[] = [];
-  if ((offer.fare.baggage?.checkedBags ?? 0) >= 1) features.push('checkedBag');
-  if (offer.fare.refund === 'Free' || offer.fare.refund === 'AllowedWithFee') {
-    features.push('refundable');
-  }
+  if ((fare.baggage?.checkedBags ?? 0) >= 1) features.push('checkedBag');
+  if (fare.refund === 'Free' || fare.refund === 'AllowedWithFee') features.push('refundable');
+  if (fare.refund === 'Free') features.push('freeCancellation');
   return features;
+}
+
+/** Every feature one of the offer's fares has. */
+function featuresOf(offer: FlightOfferResponse, best: ReadonlySet<string>): FareFeature[] {
+  const features = new Set(fareOptions(offer).flatMap((option) => fareOf(option.fare)));
+  if (best.has(offer.offerId)) features.add('bestValue');
+  return [...features];
+}
+
+/**
+ * The offers that cost no more AND take no longer than the middle of these results: a comparison of what was found,
+ * nothing else. None when prices or journey times cannot be compared, or with fewer than three offers.
+ */
+export function bestValueOffers(offers: readonly FlightOfferResponse[]): ReadonlySet<string> {
+  const minutes = offers.map(journeyOf);
+  const currencies = new Set(offers.map((o) => o.totalPrice.currency));
+  if (offers.length < 3 || currencies.size !== 1 || minutes.some((m) => m === null)) {
+    return new Set();
+  }
+  const middle = Math.floor((offers.length - 1) / 2);
+  const price = offers.map((o) => o.totalPrice.amount).sort(compareDecimal)[middle];
+  const journey = [...(minutes as number[])].sort((a, b) => a - b)[middle];
+  return new Set(
+    offers
+      .filter((o, i) => compareDecimal(o.totalPrice.amount, price) <= 0 && minutes[i]! <= journey)
+      .map((o) => o.offerId),
+  );
 }
 
 /** The offer's longest leg, in minutes; null when any leg's journey time is unknown. */
@@ -145,12 +187,13 @@ export function carrierLabel(code: string, names: ReadonlyMap<string, string>): 
   return name === code ? code : `${name} (${code})`;
 }
 
-const fareOrder: FareFeature[] = ['checkedBag', 'refundable'];
+const fareOrder: FareFeature[] = ['checkedBag', 'refundable', 'freeCancellation', 'bestValue'];
 
 export function facetsOf(
   offers: readonly FlightOfferResponse[],
   airlineNames: ReadonlyMap<string, string> = new Map(),
 ): Facets {
+  const best = bestValueOffers(offers);
   return {
     stops: facet(
       offers.map(stopsOf),
@@ -168,7 +211,7 @@ export function facetsOf(
       (a, b) => a.localeCompare(b),
     ),
     fare: facet(
-      offers.flatMap(fareOf),
+      offers.flatMap((offer) => featuresOf(offer, best)),
       (f) => fareLabels[f],
       (a, b) => fareOrder.indexOf(a) - fareOrder.indexOf(b),
     ),
@@ -177,21 +220,43 @@ export function facetsOf(
   };
 }
 
+/**
+ * The offers that match, each showing its lowest fare that matches: with "Refundable" on, a flight shows the price of
+ * its refundable fare. An offer keeps its own id, so its card keeps its place in the list; the fare shown is found with
+ * shownFare.
+ */
 export function applyFilters(
   offers: readonly FlightOfferResponse[],
   filters: OfferFilters,
 ): FlightOfferResponse[] {
-  return offers.filter(
+  const best = filters.fare.includes('bestValue') ? bestValueOffers(offers) : null;
+  const wanted = filters.fare.filter((feature) => feature !== 'bestValue');
+  const matching = offers.filter(
     (offer) =>
       (!filters.stops.length || filters.stops.includes(stopsOf(offer))) &&
       (!filters.times.length || filters.times.includes(timeOf(offer))) &&
       (!filters.carriers.length || carriersOf(offer).some((c) => filters.carriers.includes(c))) &&
-      filters.fare.every((feature) => fareOf(offer).includes(feature)) &&
-      (filters.maxPrice === null ||
-        compareDecimal(offer.totalPrice.amount, filters.maxPrice) <= 0) &&
+      (!best || best.has(offer.offerId)) &&
       (filters.maxJourneyMinutes === null ||
         (journeyOf(offer) ?? Infinity) <= filters.maxJourneyMinutes),
   );
+  return matching.flatMap((offer) => {
+    const option = fareOptions(offer).find(
+      ({ fare, totalPrice }) =>
+        wanted.every((feature) => fareOf(fare).includes(feature)) &&
+        (filters.maxPrice === null || compareDecimal(totalPrice.amount, filters.maxPrice) <= 0),
+    );
+    if (!option) return [];
+    const { fare, totalPrice, serviceFee } = option;
+    return option.offerId === offer.offerId
+      ? [offer]
+      : [{ ...offer, fare, totalPrice, serviceFee }];
+  });
+}
+
+/** The id of the fare whose price an offer's card shows. */
+export function shownFare(offer: FlightOfferResponse): string {
+  return fareOptions(offer).find((option) => option.fare === offer.fare)?.offerId ?? offer.offerId;
 }
 
 export function activeFilterCount(filters: OfferFilters): number {
@@ -273,15 +338,22 @@ export function sortOffers(
   offers: readonly FlightOfferResponse[],
   order: SortOrder,
 ): FlightOfferResponse[] {
-  const outbound = (o: FlightOfferResponse) => o.slices[0].segments;
-  const compare: Record<SortOrder, (a: FlightOfferResponse, b: FlightOfferResponse) => number> = {
-    price: (a, b) =>
-      a.totalPrice.currency.localeCompare(b.totalPrice.currency) ||
-      compareDecimal(a.totalPrice.amount, b.totalPrice.amount),
-    // Local times at the same origin (or destination) airport compare directly as ISO strings.
-    departure: (a, b) => outbound(a)[0].departureLocal.localeCompare(outbound(b)[0].departureLocal),
-    arrival: (a, b) =>
-      outbound(a).at(-1)!.arrivalLocal.localeCompare(outbound(b).at(-1)!.arrivalLocal),
+  type Compare = (a: FlightOfferResponse, b: FlightOfferResponse) => number;
+  const departs = (o: FlightOfferResponse) => o.slices[0].segments[0].departureLocal;
+  const best = bestValueOffers(offers);
+  const price: Compare = (a, b) =>
+    a.totalPrice.currency.localeCompare(b.totalPrice.currency) ||
+    compareDecimal(a.totalPrice.amount, b.totalPrice.amount);
+  const compare: Record<SortOrder, Compare> = {
+    popular: (a, b) => Number(best.has(b.offerId)) - Number(best.has(a.offerId)) || price(a, b),
+    price,
+    // An unknown journey time goes last.
+    fastest: (a, b) =>
+      (journeyOf(a) ?? Number.MAX_SAFE_INTEGER) - (journeyOf(b) ?? Number.MAX_SAFE_INTEGER) ||
+      price(a, b),
+    // Local times at the same origin airport compare directly as ISO strings.
+    departure: (a, b) => departs(a).localeCompare(departs(b)),
+    nonstop: (a, b) => stopsOf(a) - stopsOf(b) || price(a, b),
   };
   return [...offers].sort(compare[order]);
 }

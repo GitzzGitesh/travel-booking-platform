@@ -2,6 +2,7 @@ import type { FlightOfferResponse } from '@travel-booking/api-client';
 import {
   activeFilterCount,
   applyFilters,
+  bestValueOffers,
   compareDecimal,
   facetsOf,
   filterChips,
@@ -157,11 +158,21 @@ describe('flight filtering', () => {
 
     it('NotStated_never_matches_refundable_or_bag', () => {
       const bag = withFare(nonstopMorning, {
-        baggage: { cabinBags: 1, checkedBags: 1, checkedBagMaxWeightKg: 23 },
+        baggage: {
+          cabinBags: 1,
+          checkedBags: 1,
+          checkedBagMaxWeightKg: 23,
+          cabinBagMaxWeightKg: null,
+        },
         refund: 'AllowedWithFee',
       });
       const noBag = withFare(oneStopEvening, {
-        baggage: { cabinBags: 1, checkedBags: 0, checkedBagMaxWeightKg: null },
+        baggage: {
+          cabinBags: 1,
+          checkedBags: 0,
+          checkedBagMaxWeightKg: null,
+          cabinBagMaxWeightKg: null,
+        },
         refund: 'NotAllowed',
       });
       const offers = [bag, noBag, nonstopEarly];
@@ -177,6 +188,56 @@ describe('flight filtering', () => {
         applyFilters(offers, { ...noFilters, fare: ['checkedBag'] }).map((o) => o.offerId),
       ).toEqual(['a']);
       expect(facetsOf([nonstopEarly]).fare).toEqual([]);
+    });
+
+    it('offers each fare feature any of the flight’s fares states, and shows that fare', () => {
+      const saver = withFare(nonstopMorning, { family: 'Saver', refund: 'NotAllowed' }, [135]);
+      const option = (
+        offerId: string,
+        amount: string,
+        family: string,
+        refund: 'Free' | 'AllowedWithFee',
+      ) => ({
+        offerId,
+        totalPrice: { amount, currency: 'XTS' },
+        serviceFee: saver.serviceFee,
+        expiresAt: saver.expiresAt,
+        fare: { ...saver.fare, family, refund },
+      });
+      const flight: FlightOfferResponse = {
+        ...saver,
+        fareOptions: [
+          { ...saver, fareOptions: undefined } as never,
+          option('a-flexi', '350', 'Flexi', 'AllowedWithFee'),
+          option('a-plus', '444', 'Refundable Plus', 'Free'),
+        ],
+      };
+
+      expect(facetsOf([flight]).fare.map((f) => f.value)).toEqual([
+        'refundable',
+        'freeCancellation',
+      ]);
+      const shown = (fare: ('refundable' | 'freeCancellation')[]) =>
+        applyFilters([flight], { ...noFilters, fare })[0];
+      // The lowest fare that has what was asked: its price is the one shown, never the Saver's.
+      expect(shown(['refundable']).totalPrice.amount).toBe('350');
+      expect(shown(['freeCancellation']).totalPrice.amount).toBe('444');
+      expect(shown([]).totalPrice.amount).toBe('300');
+    });
+
+    it('calls best value only what costs no more and takes no longer than the middle result', () => {
+      const cheapFast = withFare(oneStopEvening, {}, [120]); // 99.99
+      const midSlow = withFare(nonstopMorning, {}, [400]); // 300
+      const dearFast = withFare(nonstopEarly, {}, [130]); // 1000
+      expect([...bestValueOffers([cheapFast, midSlow, dearFast])]).toEqual(['b']);
+      expect(bestValueOffers([cheapFast, midSlow]).size).toBe(0); // too few to compare
+      expect(bestValueOffers([cheapFast, midSlow, nonstopEarly]).size).toBe(0); // a time is unknown
+
+      const ids = (order: 'popular' | 'fastest' | 'nonstop') =>
+        sortOffers([midSlow, dearFast, cheapFast], order).map((o) => o.offerId);
+      expect(ids('popular')).toEqual(['b', 'a', 'c']);
+      expect(ids('fastest')).toEqual(['b', 'c', 'a']);
+      expect(ids('nonstop')).toEqual(['a', 'c', 'b']);
     });
 
     it('Carrier_label_falls_back_to_code', () => {

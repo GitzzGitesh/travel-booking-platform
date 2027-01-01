@@ -856,10 +856,10 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
     [Fact]
     public async Task F41_staff_see_the_suppliers_quote_then_a_later_cancellation_refunds_what_it_states()
     {
-        var (order, price) = await CapturedOrder();
+        var (order, price) = await CapturedOrder(fare: "Flexi");
         var item = (await LoadOrder(order)).Items[0].Id;
-        api.Clock.Advance(TimeSpan.FromDays(1)); // past the issue day: refunded less the mock's penalty, no longer voided
-        var expected = Math.Round(price.Amount * 0.8m /* the mock keeps 20% after the issue day (ADR 0037, test data) */, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        api.Clock.Advance(TimeSpan.FromDays(1)); // past the issue day: refunded less the fare's penalty, no longer voided
+        var expected = Math.Round(price.Amount * 0.8m /* the mock's Flexi fare keeps 20% after the issue day (ADR 0037, test data) */, 3).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         using var quote = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-quote?itemId={item}", Staff(TestStaffTokens.Operations));
         var quoted = await Read(quote);
@@ -1120,9 +1120,9 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
     public async Task F41_customer_quote_for_a_ticketed_flight_matches_the_staff_quote_less_internal_fields()
     {
         var token = Token();
-        var (order, _) = await CapturedOrder(customer: token);
+        var (order, _) = await CapturedOrder(customer: token, fare: "Flexi");
         var item = (await LoadOrder(order)).Items[0].Id;
-        api.Clock.Advance(TimeSpan.FromDays(1)); // past the issue day: refunded less the mock's penalty
+        api.Clock.Advance(TimeSpan.FromDays(1)); // past the issue day: refunded less the fare's penalty
 
         using var staff = await Send(HttpMethod.Get, $"/api/admin/v1/orders/{order}/refund-quote?itemId={item}", Staff(TestStaffTokens.Operations));
         using var customer = await Send(HttpMethod.Get, $"/api/v1/orders/{order}/cancellation-quote", token);
@@ -1174,10 +1174,10 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
         (await Problem(response)).ShouldBe((HttpStatusCode.ServiceUnavailable, "try-again"));
     }
 
-    private async Task<(Guid Order, Money Price)> CapturedOrder(string paymentMethod = MockPaymentMethods.Approved, string? customer = null, string surname = "Lovelace")
+    private async Task<(Guid Order, Money Price)> CapturedOrder(string paymentMethod = MockPaymentMethods.Approved, string? customer = null, string surname = "Lovelace", string fare = "Saver")
     {
         var token = customer ?? Token();
-        var order = await ReadyOrder(token, surname, email: $"booker-{Guid.NewGuid():N}@example.com");
+        var order = await ReadyOrder(token, surname, email: $"booker-{Guid.NewGuid():N}@example.com", fare);
         (await Checkout(token, order, NewKey(), paymentMethod)).Dispose();
         await Run("orders.outbox");
         await Run(ReconcilePaymentAttemptsJob.Name);
@@ -1486,14 +1486,15 @@ public sealed class CheckoutBookingTests(SqlApiFactory api) : IClassFixture<SqlA
     private static string NewKey() => $"pay-{Guid.NewGuid():N}";
 
     // Search, select, revalidate, order, and give one adult traveller with the contact: ready to pay.
-    private async Task<Guid> ReadyOrder(string token, string surname = "Lovelace", string email = "ada@example.com")
+    private async Task<Guid> ReadyOrder(string token, string surname = "Lovelace", string email = "ada@example.com", string fare = "Saver")
     {
         using var client = api.CreateClient();
         var departure = DateOnly.FromDateTime(api.Clock.GetUtcNow().UtcDateTime).AddDays(30).ToString("yyyy-MM-dd");
         using var search = await client.PostAsJsonAsync("/api/v1/flights/searches", new { origin = "LHR", destination = "JFK", departureDate = departure }, Ct);
         var found = await Read(search);
         var searchId = found.GetProperty("searchId").GetGuid();
-        var offerId = found.GetProperty("offers")[0].GetProperty("offerId").GetGuid();
+        var offerId = found.GetProperty("offers")[0].GetProperty("fareOptions").EnumerateArray()
+            .Single(o => o.GetProperty("fare").GetProperty("family").GetString() == fare).GetProperty("offerId").GetGuid();
 
         using var select = await Send(HttpMethod.Post, "/api/v1/flights/selected-offers", token, new { searchId, offerId });
         var selected = (await Read(select)).GetProperty("selectedOfferId").GetGuid();

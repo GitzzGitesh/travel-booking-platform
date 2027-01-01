@@ -17,9 +17,9 @@ public sealed class PromoCodeReservationTests
     private readonly FakeTimeProvider _clock = new(Now);
     private readonly Guid _order = Guid.NewGuid();
 
-    private PromoCode Live(string code = "SUMMER10", PromoTerms? terms = null)
+    private PromoCode Live(string code = "SUMMER10", PromoTerms? terms = null, bool listed = false)
     {
-        var promo = PromoCodeTests.Code(code: code, terms: terms);
+        var promo = PromoCodeTests.Code(code: code, terms: terms, listed: listed);
         _store.Codes.Add(promo);
         return promo;
     }
@@ -190,6 +190,61 @@ public sealed class PromoCodeReservationTests
         _store.SavesFail = true;
 
         await Should.ThrowAsync<InvalidOperationException>(Abandoned);
+    }
+
+    // ---------- The coupon list (ADR 0058) ----------
+
+    private Task<IReadOnlyList<PromoOffer>> Offers(decimal total = 100m) =>
+        new PromoCodeReservations(_store, _clock).ListOffersAsync(new(_order, "cust-1", PricingProduct.Flight, Eur(total)), TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Only_listed_codes_that_would_work_on_the_order_are_offered_largest_discount_first()
+    {
+        Live("PRIVATE50", PromoCodeTests.Terms(value: 50m)); // works, but staff never chose to show it
+        Live("TEN", listed: true);
+        Live("TWENTY", PromoCodeTests.Terms(PromoDiscountKind.Fixed, 20m), listed: true);
+        Live("HOTELS", PromoCodeTests.Terms(product: PromoProduct.Hotel), listed: true);
+        Live("BIGSPEND", PromoCodeTests.Terms(minimum: 500m), listed: true);
+        Live("DINARS", PromoCodeTests.Terms(currency: "TND"), listed: true);
+        _store.Codes.Add(PromoCodeTests.Code(PromoCodeStatus.Proposed, "WAITING", listed: true));
+        _store.Codes.Add(PromoCodeTests.Code(PromoCodeStatus.Retired, "ENDED", listed: true));
+
+        var offers = await Offers();
+
+        offers.Select(o => (o.Code, o.Discount, o.Percent)).ShouldBe([("TWENTY", Eur(20m), null), ("TEN", Eur(10m), 10m)]);
+        _store.SaveAttempts.ShouldBe(0); // a read: nothing is held
+    }
+
+    [Fact]
+    public async Task A_code_the_customer_used_up_on_another_order_is_not_offered_but_their_applied_one_stays()
+    {
+        Live(listed: true);
+        await Reserve();
+        (await Offers()).ShouldHaveSingleItem();
+
+        await Reserve(order: Guid.NewGuid(), customer: "cust-1"); // refused: this order holds the one use
+        _store.Redemptions.Clear();
+        await Reserve(order: Guid.NewGuid());
+
+        (await Offers()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task F150_a_list_that_cannot_be_read_says_so()
+    {
+        _store.ReadFailure = new InvalidOperationException("down");
+
+        await Should.ThrowAsync<PricingUnavailableException>(() => Offers());
+    }
+
+    [Fact]
+    public async Task A_listed_proposal_says_so_in_the_audit_and_is_another_proposal_under_the_same_key()
+    {
+        var proposed = await Propose(Proposal() with { Listed = true });
+
+        proposed.Code!.Listed.ShouldBeTrue();
+        _store.SavedAudit.ShouldHaveSingleItem().After!.ShouldContain(" listed");
+        (await Propose(Proposal())).Outcome.ShouldBe(PromoCodeOutcome.IdempotencyConflict);
     }
 
     // ---------- Staff: propose, decide, withdraw, retire ----------

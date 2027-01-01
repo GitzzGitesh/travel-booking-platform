@@ -361,6 +361,11 @@ namespace TravelBooking.Modules.Pricing.Infrastructure.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(10)");
 
+                    b.Property<bool>("Listed")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<decimal?>("MaxDiscount")
                         .HasPrecision(19, 4)
                         .HasColumnType("decimal(19,4)");

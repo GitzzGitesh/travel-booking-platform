@@ -184,9 +184,22 @@ public sealed record FlightBookingRequest(
 public sealed record FlightBookingPassenger(
     FlightPassengerKind Kind, string GivenNames, string Surname, DateOnly DateOfBirth, FlightPassengerGender Gender, FlightBookingDocument? Document)
 {
+    /// <summary>The airline loyalty membership to put on the booking, when the customer gave one (ADR 0057).</summary>
+    public FlightBookingFrequentFlyer? FrequentFlyer { get; init; }
+
     private bool PrintMembers(StringBuilder builder)
     {
         builder.Append($"Kind = {Kind}, Document = {(Document is null ? "none" : "[redacted]")}");
+        return true;
+    }
+}
+
+/// <summary>Personal data: never printed.</summary>
+public sealed record FlightBookingFrequentFlyer(string Airline, string Number)
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"Airline = {Airline}");
         return true;
     }
 }

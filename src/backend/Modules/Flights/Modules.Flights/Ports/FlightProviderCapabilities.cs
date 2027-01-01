@@ -68,6 +68,9 @@ public enum ProviderOperation
 
     /// <summary>A read-only cancellation quote (ADR 0037): what cancelling now would do and refund.</summary>
     QuoteCancellation,
+
+    /// <summary>A read-only fare calendar (ADR 0056): the lowest fare on each of several departure dates.</summary>
+    SearchDateFares,
 }
 
 /// <param name="Note">Why, or what must be confirmed (e.g. "needs a consolidator agreement for ticketing").</param>

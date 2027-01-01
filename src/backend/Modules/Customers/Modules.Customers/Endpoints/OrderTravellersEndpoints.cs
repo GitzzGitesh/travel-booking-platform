@@ -11,7 +11,7 @@ using TravelBooking.Modules.Customers.Domain;
 namespace TravelBooking.Modules.Customers.Endpoints;
 
 /// <summary>
-/// The booker's contact and one traveller per passenger (Q9). Nothing else is collected. Public because the .NET 10
+/// The booker's contact and one traveller per passenger (Q9), and the company to invoice when the customer asks (ADR 0057). Public because the .NET 10
 /// validation source generator skips internal types (ADR 0003).
 /// </summary>
 public sealed class SaveTravellersRequest
@@ -24,6 +24,42 @@ public sealed class SaveTravellersRequest
     [MaxLength(9)]
     // Not nullable, so the schema is a plain array the client generator follows (a missing list binds empty and fails MinLength).
     public List<TravellerRequest> Travellers { get; init; } = [];
+
+    /// <summary>Only for a receipt in a company's name.</summary>
+    public InvoiceDetailsRequest? Invoice { get; init; }
+}
+
+public sealed class InvoiceDetailsRequest
+{
+    [Required]
+    [StringLength(InvoiceDetails.MaxCompanyLength)]
+    public string? CompanyName { get; init; }
+
+    /// <summary>The company's tax registration number: GST, VAT or matricule fiscale.</summary>
+    [Required]
+    [StringLength(PersonalDataRules.MaxTaxIdLength)]
+    public string? TaxId { get; init; }
+
+    [Required]
+    [StringLength(InvoiceDetails.MaxAddressLength)]
+    public string? Address { get; init; }
+
+    /// <summary>The state or region, when the company's tax office needs one.</summary>
+    [StringLength(InvoiceDetails.MaxRegionLength)]
+    public string? Region { get; init; }
+}
+
+/// <summary>An airline loyalty membership to put on the booking.</summary>
+public sealed class FrequentFlyerRequest
+{
+    /// <summary>The programme's airline: its IATA code, for example TU.</summary>
+    [Required]
+    [RegularExpression("^[A-Z0-9]{2}$")]
+    public string? Airline { get; init; }
+
+    [Required]
+    [RegularExpression("^[A-Za-z0-9]{4,20}$")]
+    public string? Number { get; init; }
 }
 
 public sealed class ContactRequest
@@ -57,6 +93,9 @@ public sealed class TravellerRequest
 
     [Required]
     public TravellerGenderType? Gender { get; init; }
+
+    /// <summary>Optional, by the customer's choice.</summary>
+    public FrequentFlyerRequest? FrequentFlyer { get; init; }
 }
 
 /// <summary>A travel document, only when the supplier requires one (Q9). It is encrypted before it is stored and never returned.</summary>
@@ -93,9 +132,13 @@ internal static class OrderTravellersEndpoints
         Guid orderId, SaveTravellersRequest request, ClaimsPrincipal user, SaveOrderTravellersHandler handler, CancellationToken cancellationToken)
     {
         var travellers = request.Travellers.Select(t => new TravellerDetails(
-            Kind(t.Type!.Value), t.GivenNames!, t.Surname!, t.DateOfBirth!.Value, Gender(t.Gender!.Value))).ToList();
+            Kind(t.Type!.Value), t.GivenNames!, t.Surname!, t.DateOfBirth!.Value, Gender(t.Gender!.Value))
+        {
+            FrequentFlyer = t.FrequentFlyer is { } member ? new FrequentFlyer(member.Airline!, member.Number!.ToUpperInvariant()) : null,
+        }).ToList();
         var result = await handler.HandleAsync(
-            new SaveOrderTravellers(orderId, user.CustomerId()!, request.Contact!.Email!, request.Contact.Phone!, travellers, Activity.Current?.TraceId.ToString()),
+            new SaveOrderTravellers(orderId, user.CustomerId()!, request.Contact!.Email!, request.Contact.Phone!, travellers, Activity.Current?.TraceId.ToString(),
+                request.Invoice is { } i ? new InvoiceDetails(i.CompanyName!.Trim(), i.TaxId!.Trim(), i.Address!.Trim(), string.IsNullOrWhiteSpace(i.Region) ? null : i.Region.Trim()) : null),
             cancellationToken);
         return result.IsSuccess ? TypedResults.Ok(OrderTravellersResponse.From(result.Value)) : Problem(result.Error);
     }
@@ -148,7 +191,7 @@ internal static class OrderTravellersEndpoints
         TravellersFailure.DocumentsNotRequired => Problem(StatusCodes.Status409Conflict, "documents-not-required", "No travel document is needed for this booking."),
         TravellersFailure.WrongPassengers => Problem(StatusCodes.Status422UnprocessableEntity, "travellers-do-not-match", "Give exactly one traveller for each passenger of the booking."),
         TravellersFailure.InvalidDetails => Problem(StatusCodes.Status422UnprocessableEntity, "invalid-traveller-details",
-            "Check the names (Latin letters, as on the travel document), dates of birth for each passenger type, the email and the phone number (e.g. +447700900123)."),
+            "Check the names (Latin letters, as on the travel document), dates of birth for each passenger type, the email, the phone number (e.g. +447700900123), and any frequent-flyer number or invoice details."),
         TravellersFailure.DocumentsUnavailable => Problem(StatusCodes.Status503ServiceUnavailable, "documents-unavailable", "Travel documents cannot be saved right now. Please try again later."),
         _ => throw new InvalidOperationException($"Unmapped travellers failure {failure}."),
     };
@@ -162,9 +205,25 @@ internal sealed record OrderTravellersResponse(ContactResponse Contact, IReadOnl
     public static OrderTravellersResponse From(OrderTravellerSet set) => new(
         new ContactResponse(set.ContactEmail, set.ContactPhone),
         set.Travellers.OrderBy(t => t.Position).Select(t => new TravellerResponse(
-            t.Position, t.Kind.ToString(), t.GivenNames, t.Surname, t.DateOfBirth, t.Gender?.ToString(), t.DocumentId is not null)).ToList());
+            t.Position, t.Kind.ToString(), t.GivenNames, t.Surname, t.DateOfBirth, t.Gender?.ToString(), t.DocumentId is not null)
+        {
+            FrequentFlyer = t.FrequentFlyer is { } member ? new FrequentFlyerResponse(member.Airline, member.Number) : null,
+        }).ToList())
+    {
+        Invoice = set.Invoice is { } i ? new InvoiceDetailsResponse(i.CompanyName, i.TaxId, i.Address, i.Region) : null,
+    };
+
+    /// <summary>The company to name on the receipt, when the customer gave one.</summary>
+    public InvoiceDetailsResponse? Invoice { get; init; }
 }
+
+internal sealed record InvoiceDetailsResponse(string CompanyName, string TaxId, string Address, string? Region);
+
+internal sealed record FrequentFlyerResponse(string Airline, string Number);
 
 internal sealed record ContactResponse(string? Email, string? Phone);
 
-internal sealed record TravellerResponse(int Position, string Type, string? GivenNames, string? Surname, DateOnly? DateOfBirth, string? Gender, bool DocumentProvided);
+internal sealed record TravellerResponse(int Position, string Type, string? GivenNames, string? Surname, DateOnly? DateOfBirth, string? Gender, bool DocumentProvided)
+{
+    public FrequentFlyerResponse? FrequentFlyer { get; init; }
+}

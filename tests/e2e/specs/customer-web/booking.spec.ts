@@ -7,7 +7,7 @@ import {
   routeApiToBackend,
   signInCustomerForDevelopment,
 } from '../../support/api';
-import { fillSearch, results } from '../../support/flight-search';
+import { continueToPayment, fillSearch, results, selectFlight } from '../../support/flight-search';
 import {
   collectPageErrors,
   expectFitsEveryWidth,
@@ -48,7 +48,7 @@ test.describe('customer booking', () => {
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/flights/selected-offers'), {
       timeout: 30_000,
     });
-    await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+    await selectFlight(page, results(page).first());
     await saved;
     await page.getByRole('button', { name: 'Confirm price' }).click();
     await expect(page.getByRole('dialog', { name: 'Your selection' })).toContainText('Price confirmed with the airline');
@@ -67,7 +67,7 @@ test.describe('customer booking', () => {
     // CUS-09: +216 stays preselected; only the national number is typed.
     await expect(page.getByRole('button', { name: 'Country code: Tunisia +216' })).toBeVisible();
     await page.locator('#contact-phone').fill('20 123 456');
-    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await continueToPayment(page);
 
     await expect(page.getByRole('heading', { name: 'Payment' })).toBeFocused();
     await expect(page.getByLabel('Test payment: approved')).toBeChecked();
@@ -135,7 +135,7 @@ test.describe('customer booking', () => {
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/flights/selected-offers'), {
       timeout: 30_000,
     });
-    await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
+    await selectFlight(page, results(page).first());
     await saved;
     await page.getByRole('button', { name: 'Confirm price' }).click();
     await page.getByRole('button', { name: 'Continue to booking' }).click();
@@ -146,7 +146,7 @@ test.describe('customer booking', () => {
     await fillPassport(page);
     await page.getByLabel('Email').fill('alan.testperson@example.com');
     await page.locator('#contact-phone').fill('20 123 457');
-    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await continueToPayment(page);
     await page.getByLabel('Test payment: declined').check();
     await page.getByRole('button', { name: /^Pay / }).click();
 

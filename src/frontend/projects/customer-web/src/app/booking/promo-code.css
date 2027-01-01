@@ -1,0 +1,159 @@
+:host {
+  display: grid;
+  gap: var(--space-2);
+}
+
+p {
+  margin: 0;
+}
+
+.entry {
+  display: flex;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.entry label {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry input {
+  text-transform: uppercase;
+}
+
+.note {
+  font-size: var(--text-sm);
+  color: var(--color-label);
+}
+
+.saving {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-success-text, #11703c);
+}
+
+/* Applied: a green disc whose tick draws itself. */
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid #b7e2c8;
+  border-radius: var(--radius-field);
+  background: #effaf3;
+  overflow-wrap: anywhere;
+  animation: coupon-in var(--duration-modal) var(--ease-smooth);
+}
+
+.applied p {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.tick {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  fill: var(--color-success);
+  animation: tick-pop var(--duration-spring) var(--ease-spring);
+}
+
+.tick path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: tick-draw 320ms var(--ease-smooth) 160ms backwards;
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: fit-content;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.all .icon {
+  width: 1rem;
+  height: 1rem;
+  transition: transform var(--duration-base) var(--ease-smooth);
+}
+
+.all[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+ul {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1.5px dashed var(--color-brand-line);
+  border-radius: var(--radius-field);
+  background: var(--color-field-focus);
+  animation: coupon-in var(--duration-modal) var(--ease-smooth) calc(var(--i) * 50ms) backwards;
+}
+
+li > div {
+  min-width: 0;
+}
+
+.code {
+  overflow-wrap: anywhere;
+  letter-spacing: 0.04em;
+}
+
+small {
+  font-size: var(--text-footnote);
+  color: var(--color-label);
+}
+
+@keyframes coupon-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes tick-pop {
+  from {
+    transform: scale(0.4);
+  }
+}
+
+@keyframes tick-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .applied,
+  .tick,
+  .tick path,
+  li {
+    animation: none;
+  }
+}

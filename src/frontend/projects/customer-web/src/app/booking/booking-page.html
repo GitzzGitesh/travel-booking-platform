@@ -38,38 +38,14 @@
 
   @if (state(); as state) {
     @if (state.kind === 'ready') {
-      <!-- A booking is a real sequence: travellers, then payment, then confirmed. -->
-      @let stage = booked() ? 'confirmed' : payable() ? step() : null;
-      @if (stage) {
-        <div class="journey" [attr.data-stage]="stage">
-          <span class="journey-plane" aria-hidden="true"></span>
-          <ol class="progress" aria-label="Booking progress">
-            <li
-              [class.done]="stage !== 'travellers'"
-              [attr.aria-current]="stage === 'travellers' ? 'step' : null"
-            >
-              Travellers
-              @if (stage !== 'travellers') {
-                <span class="visually-hidden">(done)</span>
-              }
-            </li>
-            <li
-              [class.done]="stage === 'confirmed'"
-              [attr.aria-current]="stage === 'payment' ? 'step' : null"
-            >
-              Payment
-              @if (stage === 'confirmed') {
-                <span class="visually-hidden">(done)</span>
-              }
-            </li>
-            <li
-              [class.done]="stage === 'confirmed'"
-              [attr.aria-current]="stage === 'confirmed' ? 'step' : null"
-            >
-              Confirmed
-            </li>
-          </ol>
-        </div>
+      @if (booked() || payable()) {
+        <app-booking-steps
+          [steps]="steps()"
+          [current]="stage()"
+          [finished]="booked()"
+          [locked]="busy()"
+          (back)="backTo($event)"
+        />
       }
       <div class="col-main">
         @if (booked()) {
@@ -93,48 +69,17 @@
             <p>We have emailed your confirmation.</p>
           </div>
         }
-        @if (item(); as item) {
+        @if (!payable() && item(); as item) {
           <dl class="summary card pass">
             <div class="pass-trip">
               @if (flightLegs().length) {
                 <dt>Flights (each airport’s local time)</dt>
                 @for (leg of flightLegs(); track $index) {
                   <dd class="leg">
-                    <span class="visually-hidden">{{ leg.text }}</span>
-                    <span class="leg-line" aria-hidden="true">
-                      <span class="leg-point">
-                        <span class="leg-time">{{ leg.departs }}</span>
-                        <span class="leg-code">{{ leg.from }}</span>
-                      </span>
-                      <app-route-line />
-                      <span class="leg-point leg-end">
-                        <span class="leg-time">{{ leg.arrives }}</span>
-                        <span class="leg-code">{{ leg.to }}</span>
-                      </span>
-                      <span class="leg-date">{{ leg.date }}</span>
-                      <span class="leg-flights">{{ leg.flights }}</span>
-                    </span>
-                    @if (!payable()) {
-                      <details class="leg-more">
-                        <summary>
-                          Flight details<span class="visually-hidden">
-                            {{ leg.from }} to {{ leg.to }}</span
-                          >
-                          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="m6 9 6 6 6-6" />
-                          </svg>
-                        </summary>
-                        <ol>
-                          @for (segment of leg.segments; track $index) {
-                            <li>
-                              <strong>{{ segment.flight }}</strong>
-                              <span><app-icon name="takeoff" />{{ segment.departs }}</span>
-                              <span><app-icon name="landing" />{{ segment.arrives }}</span>
-                            </li>
-                          }
-                        </ol>
-                      </details>
-                    }
+                    <ng-container
+                      [ngTemplateOutlet]="legView"
+                      [ngTemplateOutletContext]="{ leg }"
+                    />
                   </dd>
                 }
               }
@@ -154,28 +99,6 @@
                   <span appCountUp>{{ formatMoney(price) }}</span>
                 }
               </dd>
-              @if (payable()) {
-                @if (step() === 'travellers' && breakdown(); as breakdown) {
-                  <dd>
-                    <details class="fare">
-                      <summary>Fare details</summary>
-                      <app-price-breakdown
-                        label="Fare details"
-                        [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
-                        [fareTotal]="breakdown.fare"
-                        [serviceFee]="breakdown.serviceFee"
-                        [discount]="breakdown.discount"
-                        [promoCode]="promoCode()"
-                        [total]="breakdown.total"
-                      />
-                    </details>
-                  </dd>
-                }
-                <dt>Price held for</dt>
-                <dd>
-                  <app-hold-timer [until]="item.offerExpiresAt" [since]="state.order.createdAt" />
-                </dd>
-              }
               <dt>Status</dt>
               <dd>
                 {{ statusLabel(state.order.status) }}
@@ -201,15 +124,8 @@
           </dl>
         }
 
-        @if (message(); as message) {
-          <p
-            class="alert"
-            [class.alert-error]="message.tone === 'error'"
-            [class.alert-info]="message.tone !== 'error'"
-            [attr.role]="message.tone === 'error' ? 'alert' : 'status'"
-          >
-            {{ message.text }}
-          </p>
+        @if (!payable()) {
+          <ng-container [ngTemplateOutlet]="messageView" />
         }
 
         @if (nextSteps(); as next) {
@@ -234,16 +150,7 @@
         }
 
         @if (booked()) {
-          <section appReveal class="card step important" aria-labelledby="important-heading">
-            <h2 id="important-heading" class="titled">
-              <span class="tile-icon"><app-icon name="info" /></span>Important information
-            </h2>
-            <ul>
-              @for (line of importantLines(); track line.text) {
-                <li><app-icon [name]="line.icon" />{{ line.text }}</li>
-              }
-            </ul>
-          </section>
+          <ng-container [ngTemplateOutlet]="importantView" />
 
           <section appReveal class="card step cancellation" aria-labelledby="cancellation-heading">
             <h2 id="cancellation-heading" class="titled">
@@ -354,295 +261,432 @@
         }
 
         @if (payable()) {
-          @if (paying()) {
-            <!-- Only drawn: the same words are announced by the page's message and the button. -->
-            <div class="in-flight" aria-hidden="true">
-              <app-route-line [flying]="true" />
-              <span>{{ message()?.text ?? 'Securing your booking…' }}</span>
-              <small>Please keep this page open.</small>
-            </div>
-          }
           @if (step() === 'travellers') {
-            <form
-              #travellersForm
-              class="step arriving"
-              (keydown.enter)="nextField($event)"
-              (submit)="$event.preventDefault(); saveTravellers()"
-              novalidate
-            >
-              <h2 #stepHeading tabindex="-1" class="titled">
-                <span class="tile-icon"><app-icon name="users" /></span>Who is travelling
-              </h2>
-              @if (isHotel()) {
-                <p class="note">
-                  Enter every guest's name in Latin letters, the lead guest (an adult) first. Each
-                  child's age at check-out must match your search.
-                </p>
-              } @else {
-                <p class="note">Enter names exactly as on the travel document, in Latin letters.</p>
-                <div class="sample">
-                  <span class="tile-icon" aria-hidden="true"
-                    ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="4" y="2" width="16" height="20" rx="2" />
-                      <circle cx="12" cy="10" r="3.5" />
-                      <path d="M8 17.5h8" /></svg
-                  ></span>
-                  <dl class="sample-names">
-                    <div>
-                      <dt>Given names</dt>
-                      <dd>AMIRA LEILA</dd>
-                    </div>
-                    <div>
-                      <dt>Surname</dt>
-                      <dd>BEN SALAH</dd>
-                    </div>
-                  </dl>
-                  <p>An example: copy both lines as your passport shows them, middle names too.</p>
-                </div>
-              }
-
-              @for (traveller of travellers.controls; track $index; let i = $index) {
-                <fieldset class="card traveller" [formGroup]="traveller">
-                  @let open = travellerOpen(i);
-                  <legend>
-                    <button
-                      type="button"
-                      class="fold"
-                      [attr.aria-expanded]="open"
-                      [attr.aria-controls]="'traveller-' + i"
-                      (click)="toggleTraveller(i)"
-                    >
-                      @let filled = filledShare(traveller);
-                      <span
-                        class="who-ring"
-                        aria-hidden="true"
-                        [class.started]="filled > 0"
-                        [class.complete]="filled === 1"
-                        [style.--filled]="filled"
-                      >
-                        <svg class="ring" viewBox="0 0 52 52">
-                          <circle cx="26" cy="26" r="24" />
-                          <circle class="done" cx="26" cy="26" r="24" pathLength="1" />
-                        </svg>
-                        @if (initials(traveller); as letters) {
-                          {{ letters }}
-                        } @else {
-                          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                            <circle cx="12" cy="7" r="4" />
-                          </svg>
-                        }
-                        @if (filled === 1) {
-                          <svg class="who-check" viewBox="0 0 24 24">
-                            <path d="M20 6 9 17l-5-5" />
-                          </svg>
-                        }
-                      </span>
-                      <span class="fold-name"
-                        >{{ travellerLabel(traveller.controls.type.value, i) }}
-                        @if (travellerName(traveller); as name) {
-                          <span class="fold-who">{{ name }}</span>
-                        }
-                        @if (filled === 1) {
-                          <span class="visually-hidden">(complete)</span>
-                        }
-                      </span>
-                      <svg class="icon fold-arrow" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="m6 9 6 6 6-6" />
-                      </svg>
-                    </button>
-                  </legend>
-                  <div class="fold-body" [id]="'traveller-' + i" [hidden]="!open">
-                    @let options = pickerOptions(traveller.controls.type.value);
-                    @if (options.length && !allPickedElsewhere(i, options)) {
-                      <!-- CUS-22: fills this row only; nothing is sent until "Continue to payment". -->
-                      <label class="picker">
-                        <span class="field-label">Fill in from a saved traveller</span>
-                        <select
-                          class="field-select"
-                          [id]="'saved-traveller-' + i"
-                          (change)="pick(i, $any($event.target).value)"
-                        >
-                          <option value="" [selected]="!picks()[i]">Choose</option>
-                          @for (saved of options; track saved.travellerId) {
-                            <option
-                              [value]="saved.travellerId"
-                              [selected]="picks()[i] === saved.travellerId"
-                              [disabled]="pickedElsewhere(i, saved.travellerId)"
-                            >
-                              {{ saved.givenNames }} {{ saved.surname }}
-                              @if (pickedElsewhere(i, saved.travellerId)) {
-                                (already chosen)
-                              }
-                            </option>
-                          }
-                        </select>
-                      </label>
-                    } @else if (savedProfiles().length && !options.length) {
-                      <p class="field-hint saved-hint">
-                        None of your saved travellers can be used here.
-                        {{ ageHint(traveller.controls.type.value) }}
-                      </p>
+            <section class="review" aria-labelledby="trip-heading">
+              <div class="card step">
+                <h2 #tripHeading id="trip-heading" tabindex="-1" class="titled">
+                  <span class="tile-icon"><app-icon [name]="isHotel() ? 'bed' : 'plane'" /></span
+                  >Trip summary
+                  @if (fareTerms()?.family; as family) {
+                    <span class="trip-tag">{{ family }} fare</span>
+                  }
+                </h2>
+                <dl class="legs">
+                  @if (flightLegs().length) {
+                    <dt class="note">Flights (each airport’s local time)</dt>
+                    @for (leg of flightLegs(); track $index) {
+                      <dd class="leg">
+                        <ng-container
+                          [ngTemplateOutlet]="legView"
+                          [ngTemplateOutletContext]="{ leg }"
+                        />
+                      </dd>
                     }
-                    <div class="grid">
-                      <label>
-                        <span class="field-label">Given names</span>
-                        <input
-                          class="field-input"
-                          placeholder=" "
-                          formControlName="givenNames"
-                          autocomplete="off"
-                          maxlength="60"
-                          [attr.aria-invalid]="invalid(traveller.controls.givenNames)"
-                          [attr.aria-describedby]="'names-hint-' + i"
-                        />
-                        @if (invalid(traveller.controls.givenNames)) {
-                          <span class="field-error">Enter the given names in Latin letters.</span>
-                        }
-                      </label>
-                      <label>
-                        <span class="field-label">Surname</span>
-                        <input
-                          class="field-input"
-                          placeholder=" "
-                          formControlName="surname"
-                          autocomplete="off"
-                          maxlength="60"
-                          [attr.aria-invalid]="invalid(traveller.controls.surname)"
-                          [attr.aria-describedby]="'names-hint-' + i"
-                        />
-                        @if (invalid(traveller.controls.surname)) {
-                          <span class="field-error">Enter the surname in Latin letters.</span>
-                        }
-                      </label>
-                      <p class="field-hint" [id]="'names-hint-' + i">
-                        Latin letters (A to Z) only. Spaces, hyphens and apostrophes are allowed.
-                      </p>
+                  }
+                  @if (stay(); as stay) {
+                    <dt class="note">Stay</dt>
+                    <dd>{{ stay }}</dd>
+                  }
+                  @if (cancellationTerms(); as terms) {
+                    <dt class="note">If you cancel</dt>
+                    <dd class="cancellation-terms">{{ terms }}</dd>
+                  }
+                </dl>
+                @if (fareTerms(); as fare) {
+                  <app-fare-terms-card [fare]="fare" [departureLocal]="firstDeparture()" />
+                }
+              </div>
+              <ng-container [ngTemplateOutlet]="importantView" />
+            </section>
+          }
+
+          <aside class="rail fare-rail" aria-label="Fare summary and coupons">
+            <section class="card step summary" aria-labelledby="fare-heading">
+              <h2 id="fare-heading" class="titled">
+                <span class="tile-icon"><app-icon name="receipt" /></span>Fare summary
+              </h2>
+              @if (step() !== 'travellers') {
+                @for (leg of flightLegs(); track $index) {
+                  <p class="rail-trip">
+                    <strong>{{ leg.from }} → {{ leg.to }}</strong> {{ leg.date }},
+                    {{ leg.departs }}
+                  </p>
+                }
+                @if (stay(); as stay) {
+                  <p class="rail-trip">{{ stay }}</p>
+                }
+              }
+              @if (totalToCome()) {
+                <p class="note">
+                  Your promo code applies to the new price. If your total changes, we show it before
+                  anything is charged.
+                </p>
+              } @else if (!priceChange() && breakdown(); as breakdown) {
+                <app-price-breakdown
+                  label="What you pay"
+                  [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
+                  [fareTotal]="breakdown.fare"
+                  [serviceFee]="breakdown.serviceFee"
+                  [discount]="breakdown.discount"
+                  [promoCode]="promoCode()"
+                  [total]="breakdown.total"
+                />
+              }
+              <dl class="fare-facts">
+                @if (party(); as party) {
+                  <div>
+                    <dt>{{ isHotel() ? 'Guests' : 'Travellers' }}</dt>
+                    <dd>{{ party }}</dd>
+                  </div>
+                }
+                @if (item(); as item) {
+                  <div>
+                    <dt>Price held for</dt>
+                    <dd>
+                      <app-hold-timer
+                        [until]="item.offerExpiresAt"
+                        [since]="state.order.createdAt"
+                      />
+                    </dd>
+                  </div>
+                }
+                <div>
+                  <dt>Status</dt>
+                  <dd>{{ statusLabel(state.order.status) }}</dd>
+                </div>
+              </dl>
+            </section>
+            @if (!priceChange() && !searchAgain() && !currencyUnavailable()) {
+              <section class="card step" aria-labelledby="coupons-heading">
+                <h2 id="coupons-heading" class="titled">
+                  <span class="tile-icon"><app-icon name="ticket" /></span>Coupons
+                </h2>
+                <app-promo-code
+                  [orderId]="orderId"
+                  [code]="promoCode()"
+                  [discount]="totalToCome() ? null : breakdown()?.discount"
+                  [disabled]="busy()"
+                  [(locked)]="promoLocked"
+                  [(working)]="promoBusy"
+                  (changed)="promoChanged($event)"
+                />
+              </section>
+            }
+          </aside>
+
+          <div class="flow">
+            <ng-container [ngTemplateOutlet]="messageView" />
+            @if (paying()) {
+              <!-- Only drawn: the same words are announced by the page's message and the button. -->
+              <div class="in-flight" aria-hidden="true">
+                <app-route-line [flying]="true" />
+                <span>{{ message()?.text ?? 'Securing your booking…' }}</span>
+                <small>Please keep this page open.</small>
+              </div>
+            }
+            @if (step() === 'travellers') {
+              <form
+                #travellersForm
+                class="step arriving"
+                (keydown.enter)="nextField($event)"
+                (submit)="$event.preventDefault(); continueFromTravellers()"
+                novalidate
+              >
+                <h2 #stepHeading tabindex="-1" class="titled">
+                  <span class="tile-icon"><app-icon name="users" /></span>Who is travelling
+                </h2>
+                @if (isHotel()) {
+                  <p class="note">
+                    Enter every guest's name in Latin letters, the lead guest (an adult) first. Each
+                    child's age at check-out must match your search.
+                  </p>
+                } @else {
+                  <p class="note">
+                    Enter names exactly as on the travel document, in Latin letters.
+                  </p>
+                  <div class="sample">
+                    <span class="tile-icon" aria-hidden="true"
+                      ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="4" y="2" width="16" height="20" rx="2" />
+                        <circle cx="12" cy="10" r="3.5" />
+                        <path d="M8 17.5h8" /></svg
+                    ></span>
+                    <dl class="sample-names">
                       <div>
-                        <app-date-field
-                          label="Date of birth"
-                          formControlName="dateOfBirth"
-                          [invalid]="invalid(traveller.controls.dateOfBirth)"
-                          [describedBy]="
-                            traveller.controls.dateOfBirth.hasError('ageForType') &&
-                            invalid(traveller.controls.dateOfBirth)
-                              ? 'age-hint-' + i
-                              : ''
+                        <dt>Given names</dt>
+                        <dd>AMIRA LEILA</dd>
+                      </div>
+                      <div>
+                        <dt>Surname</dt>
+                        <dd>BEN SALAH</dd>
+                      </div>
+                    </dl>
+                    <p>
+                      An example: copy both lines as your passport shows them, middle names too.
+                    </p>
+                  </div>
+                }
+
+                @if (savedProfiles().length) {
+                  <!-- CUS-22: fills a traveller's fields only; nothing is sent until the customer continues. -->
+                  <fieldset class="saved-list">
+                    <legend>Your saved travellers</legend>
+                    @for (choice of savedChoices(); track choice.saved.travellerId) {
+                      <label class="checkbox saved">
+                        <input
+                          type="checkbox"
+                          [checked]="choice.picked"
+                          [disabled]="choice.row === -1"
+                          (change)="
+                            toggleSaved(choice.saved.travellerId, $any($event.target).checked)
                           "
                         />
-                        @if (
-                          traveller.controls.dateOfBirth.hasError('ageForType') &&
-                          invalid(traveller.controls.dateOfBirth)
-                        ) {
-                          <span class="field-error" [id]="'age-hint-' + i">{{
-                            ageHint(traveller.controls.type.value)
-                          }}</span>
-                        } @else {
-                          <span class="age" aria-live="polite">
-                            @if (ageText(traveller); as age) {
-                              <span>{{ age }} <span aria-hidden="true">✓</span></span>
-                            }
-                          </span>
-                        }
-                      </div>
-                      <div
-                        class="choice-group"
-                        role="radiogroup"
-                        [attr.aria-labelledby]="'gender-label-' + i"
-                        [attr.aria-invalid]="invalid(traveller.controls.gender)"
+                        <span>
+                          <strong>{{ choice.saved.givenNames }} {{ choice.saved.surname }}</strong>
+                          <small>{{ choice.note }}</small>
+                        </span>
+                      </label>
+                    }
+                  </fieldset>
+                }
+
+                @for (traveller of travellers.controls; track $index; let i = $index) {
+                  <fieldset class="card traveller" [formGroup]="traveller">
+                    @let open = travellerOpen(i);
+                    <legend>
+                      <button
+                        type="button"
+                        class="fold"
+                        [attr.aria-expanded]="open"
+                        [attr.aria-controls]="'traveller-' + i"
+                        (click)="toggleTraveller(i)"
                       >
-                        <span class="field-label" [id]="'gender-label-' + i"
-                          >Gender (as on the document)</span
+                        @let filled = filledShare(traveller);
+                        <span
+                          class="who-ring"
+                          aria-hidden="true"
+                          [class.started]="filled > 0"
+                          [class.complete]="filled === 1"
+                          [style.--filled]="filled"
                         >
-                        <div class="choices">
-                          @for (option of genders; track option.value) {
-                            <label class="pick" [class.wrong]="invalid(traveller.controls.gender)">
-                              <input
-                                type="radio"
-                                formControlName="gender"
-                                [attr.name]="'gender-' + i"
-                                [value]="option.value"
-                                [attr.value]="option.value"
-                              />
-                              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                                <path [attr.d]="option.icon" />
-                              </svg>
-                              {{ option.value }}
-                              <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M20 6 9 17l-5-5" />
-                              </svg>
-                            </label>
+                          <svg class="ring" viewBox="0 0 52 52">
+                            <circle cx="26" cy="26" r="24" />
+                            <circle class="done" cx="26" cy="26" r="24" pathLength="1" />
+                          </svg>
+                          @if (initials(traveller); as letters) {
+                            {{ letters }}
+                          } @else {
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                              <circle cx="12" cy="7" r="4" />
+                            </svg>
                           }
-                        </div>
-                      </div>
-                      @if (passports()) {
-                        @let doc = traveller.controls;
-                        @let paper =
-                          doc.documentType.value === 'IdentityCard' ? 'Identity card' : 'Passport';
-                        <h3 class="paper titled">
-                          <span class="tile-icon"><app-icon name="passport" /></span>{{ paper }}
-                        </h3>
-                        @if (documentsRequired()) {
-                          <label>
-                            <span class="field-label">Document</span>
-                            <select class="field-select" formControlName="documentType">
-                              <option value="Passport">Passport</option>
-                              <option value="IdentityCard">Identity card</option>
-                            </select>
-                          </label>
-                        }
-                        <div class="paper-field">
-                          <label>
-                            <span class="field-label">{{ paper }} number</span>
-                            <input
-                              class="field-input paper-number"
-                              placeholder=" "
-                              formControlName="documentNumber"
-                              autocomplete="off"
-                              autocapitalize="characters"
-                              spellcheck="false"
-                              maxlength="20"
-                              (input)="formatNumber(traveller, $event)"
-                              [attr.aria-invalid]="invalid(doc.documentNumber)"
-                              [attr.aria-describedby]="'number-hint-' + i"
-                            />
-                          </label>
-                          <span
-                            [class]="invalid(doc.documentNumber) ? 'field-error' : 'field-hint'"
-                            [id]="'number-hint-' + i"
-                            >{{
-                              invalid(doc.documentNumber)
-                                ? 'Enter the ' +
-                                  paper.toLowerCase() +
-                                  ' number: letters and digits only.'
-                                : 'Exactly as printed on ' + paper.toLowerCase()
-                            }}</span
-                          >
-                        </div>
+                          @if (filled === 1) {
+                            <svg class="who-check" viewBox="0 0 24 24">
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          }
+                        </span>
+                        <span class="fold-name"
+                          >{{ travellerLabel(traveller.controls.type.value, i) }}
+                          @if (travellerName(traveller); as name) {
+                            <span class="fold-who">{{ name }}</span>
+                          }
+                          @if (filled === 1) {
+                            <span class="visually-hidden">(complete)</span>
+                          }
+                        </span>
+                        <svg class="icon fold-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </button>
+                    </legend>
+                    <div class="fold-body" [id]="'traveller-' + i" [hidden]="!open">
+                      @let options = pickerOptions(traveller.controls.type.value);
+                      @if (savedProfiles().length && !options.length) {
+                        <p class="field-hint saved-hint">
+                          None of your saved travellers can be used here.
+                          {{ ageHint(traveller.controls.type.value) }}
+                        </p>
+                      }
+                      <div class="grid">
+                        <label>
+                          <span class="field-label">Given names</span>
+                          <input
+                            class="field-input"
+                            placeholder=" "
+                            formControlName="givenNames"
+                            autocomplete="off"
+                            maxlength="60"
+                            [attr.aria-invalid]="invalid(traveller.controls.givenNames)"
+                            [attr.aria-describedby]="'names-hint-' + i"
+                          />
+                          @if (invalid(traveller.controls.givenNames)) {
+                            <span class="field-error">Enter the given names in Latin letters.</span>
+                          }
+                        </label>
+                        <label>
+                          <span class="field-label">Surname</span>
+                          <input
+                            class="field-input"
+                            placeholder=" "
+                            formControlName="surname"
+                            autocomplete="off"
+                            maxlength="60"
+                            [attr.aria-invalid]="invalid(traveller.controls.surname)"
+                            [attr.aria-describedby]="'names-hint-' + i"
+                          />
+                          @if (invalid(traveller.controls.surname)) {
+                            <span class="field-error">Enter the surname in Latin letters.</span>
+                          }
+                        </label>
+                        <p class="field-hint" [id]="'names-hint-' + i">
+                          Latin letters (A to Z) only. Spaces, hyphens and apostrophes are allowed.
+                        </p>
                         <div>
                           <app-date-field
-                            [label]="paper + ' expiry date'"
-                            formControlName="expiryDate"
-                            [invalid]="invalid(doc.expiryDate)"
+                            label="Date of birth"
+                            formControlName="dateOfBirth"
+                            [invalid]="invalid(traveller.controls.dateOfBirth)"
                             [describedBy]="
-                              doc.expiryDate.hasError('expired') && invalid(doc.expiryDate)
-                                ? 'expiry-hint-' + i
+                              traveller.controls.dateOfBirth.hasError('ageForType') &&
+                              invalid(traveller.controls.dateOfBirth)
+                                ? 'age-hint-' + i
                                 : ''
                             "
                           />
-                          @if (doc.expiryDate.hasError('expired') && invalid(doc.expiryDate)) {
-                            <span class="field-error" [id]="'expiry-hint-' + i"
-                              >It must be valid until the end of the trip.</span
-                            >
+                          @if (
+                            traveller.controls.dateOfBirth.hasError('ageForType') &&
+                            invalid(traveller.controls.dateOfBirth)
+                          ) {
+                            <span class="field-error" [id]="'age-hint-' + i">{{
+                              ageHint(traveller.controls.type.value)
+                            }}</span>
+                          } @else {
+                            <span class="age" aria-live="polite">
+                              @if (ageText(traveller); as age) {
+                                <span>{{ age }} <span aria-hidden="true">✓</span></span>
+                              }
+                            </span>
                           }
                         </div>
-                        @if (documentsRequired()) {
+                        <div
+                          class="choice-group"
+                          role="radiogroup"
+                          [attr.aria-labelledby]="'gender-label-' + i"
+                          [attr.aria-invalid]="invalid(traveller.controls.gender)"
+                        >
+                          <span class="field-label" [id]="'gender-label-' + i"
+                            >Gender (as on the document)</span
+                          >
+                          <div class="choices">
+                            @for (option of genders; track option.value) {
+                              <label
+                                class="pick"
+                                [class.wrong]="invalid(traveller.controls.gender)"
+                              >
+                                <input
+                                  type="radio"
+                                  formControlName="gender"
+                                  [attr.name]="'gender-' + i"
+                                  [value]="option.value"
+                                  [attr.value]="option.value"
+                                />
+                                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path [attr.d]="option.icon" />
+                                </svg>
+                                {{ option.value }}
+                                <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true">
+                                  <path d="M20 6 9 17l-5-5" />
+                                </svg>
+                              </label>
+                            }
+                          </div>
+                        </div>
+                        @if (passports()) {
+                          @let doc = traveller.controls;
+                          @let paper =
+                            doc.documentType.value === 'IdentityCard'
+                              ? 'Identity card'
+                              : 'Passport';
+                          <h3 class="paper titled">
+                            <span class="tile-icon"><app-icon name="passport" /></span>{{ paper }}
+                          </h3>
+                          @if (documentsRequired()) {
+                            <label>
+                              <span class="field-label">Document</span>
+                              <select class="field-select" formControlName="documentType">
+                                <option value="Passport">Passport</option>
+                                <option value="IdentityCard">Identity card</option>
+                              </select>
+                            </label>
+                          }
+                          <div class="paper-field">
+                            <label>
+                              <span class="field-label">{{ paper }} number</span>
+                              <input
+                                class="field-input paper-number"
+                                placeholder=" "
+                                formControlName="documentNumber"
+                                autocomplete="off"
+                                autocapitalize="characters"
+                                spellcheck="false"
+                                maxlength="20"
+                                (input)="formatNumber(traveller, $event)"
+                                [attr.aria-invalid]="invalid(doc.documentNumber)"
+                                [attr.aria-describedby]="'number-hint-' + i"
+                              />
+                            </label>
+                            <span
+                              [class]="invalid(doc.documentNumber) ? 'field-error' : 'field-hint'"
+                              [id]="'number-hint-' + i"
+                              >{{
+                                invalid(doc.documentNumber)
+                                  ? 'Enter the ' +
+                                    paper.toLowerCase() +
+                                    ' number: letters and digits only.'
+                                  : 'Exactly as printed on ' + paper.toLowerCase()
+                              }}</span
+                            >
+                          </div>
+                          <div>
+                            <app-date-field
+                              [label]="paper + ' expiry date'"
+                              formControlName="expiryDate"
+                              [invalid]="invalid(doc.expiryDate)"
+                              [describedBy]="
+                                doc.expiryDate.hasError('expired') && invalid(doc.expiryDate)
+                                  ? 'expiry-hint-' + i
+                                  : ''
+                              "
+                            />
+                            @if (doc.expiryDate.hasError('expired') && invalid(doc.expiryDate)) {
+                              <span class="field-error" [id]="'expiry-hint-' + i"
+                                >It must be valid until the end of the trip.</span
+                              >
+                            }
+                          </div>
+                          @if (documentsRequired()) {
+                            <label>
+                              <span class="field-label">Issuing country</span>
+                              <select
+                                class="field-select"
+                                formControlName="issuingCountry"
+                                [attr.aria-invalid]="invalid(doc.issuingCountry)"
+                              >
+                                <option value="" disabled>Choose</option>
+                                @for (option of countries; track option.code) {
+                                  <option [value]="option.code">{{ option.name }}</option>
+                                }
+                              </select>
+                            </label>
+                          }
                           <label>
-                            <span class="field-label">Issuing country</span>
+                            <span class="field-label">Nationality</span>
                             <select
                               class="field-select"
-                              formControlName="issuingCountry"
-                              [attr.aria-invalid]="invalid(doc.issuingCountry)"
+                              formControlName="nationality"
+                              [attr.aria-invalid]="invalid(doc.nationality)"
                             >
                               <option value="" disabled>Choose</option>
                               @for (option of countries; track option.code) {
@@ -651,249 +695,372 @@
                             </select>
                           </label>
                         }
-                        <label>
-                          <span class="field-label">Nationality</span>
-                          <select
-                            class="field-select"
-                            formControlName="nationality"
-                            [attr.aria-invalid]="invalid(doc.nationality)"
-                          >
-                            <option value="" disabled>Choose</option>
-                            @for (option of countries; track option.code) {
-                              <option [value]="option.code">{{ option.name }}</option>
-                            }
-                          </select>
-                        </label>
+                        @if (!isHotel()) {
+                          @let ff = traveller.controls;
+                          @let half = frequentFlyerIncomplete(traveller);
+                          <h3 class="optional titled">
+                            <span class="tile-icon"><app-icon name="plane" /></span>Frequent flyer
+                            (optional)
+                          </h3>
+                          <div>
+                            <label>
+                              <span class="field-label">Frequent flyer airline</span>
+                              <input
+                                class="field-input paper-number"
+                                placeholder=" "
+                                formControlName="frequentFlyerAirline"
+                                autocomplete="off"
+                                autocapitalize="characters"
+                                spellcheck="false"
+                                maxlength="2"
+                                [attr.aria-invalid]="
+                                  invalid(ff.frequentFlyerAirline) ||
+                                  (half && !ff.frequentFlyerAirline.value)
+                                "
+                                [attr.aria-describedby]="'flyer-airline-' + i"
+                              />
+                            </label>
+                            <span
+                              [class]="
+                                invalid(ff.frequentFlyerAirline) ||
+                                (half && !ff.frequentFlyerAirline.value)
+                                  ? 'field-error'
+                                  : 'field-hint'
+                              "
+                              [id]="'flyer-airline-' + i"
+                              >The airline’s two-character code, such as TU.</span
+                            >
+                          </div>
+                          <div>
+                            <label>
+                              <span class="field-label">Frequent flyer number</span>
+                              <input
+                                class="field-input paper-number"
+                                placeholder=" "
+                                formControlName="frequentFlyerNumber"
+                                autocomplete="off"
+                                autocapitalize="characters"
+                                spellcheck="false"
+                                maxlength="20"
+                                [attr.aria-invalid]="
+                                  invalid(ff.frequentFlyerNumber) ||
+                                  (half && !ff.frequentFlyerNumber.value)
+                                "
+                                [attr.aria-describedby]="'flyer-number-' + i"
+                              />
+                            </label>
+                            <span
+                              [class]="
+                                invalid(ff.frequentFlyerNumber) ||
+                                (half && !ff.frequentFlyerNumber.value)
+                                  ? 'field-error'
+                                  : 'field-hint'
+                              "
+                              [id]="'flyer-number-' + i"
+                              >4 to 20 letters and digits. We pass it to the airline.</span
+                            >
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  </fieldset>
+                }
+
+                <fieldset class="card traveller" [formGroup]="contact">
+                  <legend>
+                    <span class="tile-icon" aria-hidden="true"
+                      ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="2" y="4" width="20" height="16" rx="2" />
+                        <path d="m22 7-10 6L2 7" /></svg></span
+                    >Contact for this booking
+                  </legend>
+                  <div class="grid">
+                    <label>
+                      <span class="field-label">Email</span>
+                      <input
+                        class="field-input"
+                        placeholder=" "
+                        type="email"
+                        formControlName="email"
+                        autocomplete="email"
+                        maxlength="254"
+                        [attr.aria-invalid]="invalid(contact.controls.email)"
+                        [attr.aria-describedby]="
+                          invalid(contact.controls.email) ? 'contact-email-error' : null
+                        "
+                      />
+                      @if (invalid(contact.controls.email)) {
+                        <span id="contact-email-error" class="field-error"
+                          >Enter an email address, such as name@example.com.</span
+                        >
+                      }
+                    </label>
+                    <div class="phone-group">
+                      <app-phone-field
+                        formControlName="phone"
+                        label="Mobile phone"
+                        inputId="contact-phone"
+                        [invalid]="invalid(contact.controls.phone)"
+                        [describedBy]="invalid(contact.controls.phone) ? 'contact-phone-error' : ''"
+                      />
+                      @if (invalid(contact.controls.phone)) {
+                        <span id="contact-phone-error" class="field-error"
+                          >Enter the mobile number without the country code, such as 20 123
+                          456.</span
+                        >
                       }
                     </div>
                   </div>
                 </fieldset>
-              }
 
-              <fieldset class="card traveller" [formGroup]="contact">
-                <legend>
-                  <span class="tile-icon" aria-hidden="true"
-                    ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="2" y="4" width="20" height="16" rx="2" />
-                      <path d="m22 7-10 6L2 7" /></svg></span
-                  >Contact for this booking
-                </legend>
-                <div class="grid">
-                  <label>
-                    <span class="field-label">Email</span>
-                    <input
-                      class="field-input"
-                      placeholder=" "
-                      type="email"
-                      formControlName="email"
-                      autocomplete="email"
-                      maxlength="254"
-                      [attr.aria-invalid]="invalid(contact.controls.email)"
-                      [attr.aria-describedby]="
-                        invalid(contact.controls.email) ? 'contact-email-error' : null
-                      "
-                    />
-                    @if (invalid(contact.controls.email)) {
-                      <span id="contact-email-error" class="field-error"
-                        >Enter an email address, such as name@example.com.</span
-                      >
-                    }
+                <div class="card traveller">
+                  <label class="checkbox">
+                    <input type="checkbox" [formControl]="invoiceWanted" />
+                    I need a GST / tax invoice
                   </label>
-                  <div class="phone-group">
-                    <app-phone-field
-                      formControlName="phone"
-                      label="Mobile phone"
-                      inputId="contact-phone"
-                      [invalid]="invalid(contact.controls.phone)"
-                      [describedBy]="invalid(contact.controls.phone) ? 'contact-phone-error' : ''"
-                    />
-                    @if (invalid(contact.controls.phone)) {
-                      <span id="contact-phone-error" class="field-error"
-                        >Enter the mobile number without the country code, such as 20 123 456.</span
-                      >
-                    }
-                  </div>
+                  @if (invoiceWanted.value) {
+                    <div class="grid invoice-fields" [formGroup]="invoice">
+                      <label>
+                        <span class="field-label">Company name</span>
+                        <input
+                          class="field-input"
+                          placeholder=" "
+                          formControlName="companyName"
+                          autocomplete="organization"
+                          maxlength="120"
+                          [attr.aria-invalid]="invalid(invoice.controls.companyName)"
+                        />
+                        @if (invalid(invoice.controls.companyName)) {
+                          <span class="field-error">Enter the company’s name.</span>
+                        }
+                      </label>
+                      <label>
+                        <span class="field-label">GST / tax number</span>
+                        <input
+                          class="field-input"
+                          placeholder=" "
+                          formControlName="taxId"
+                          autocomplete="off"
+                          maxlength="30"
+                          [attr.aria-invalid]="invalid(invoice.controls.taxId)"
+                        />
+                        @if (invalid(invoice.controls.taxId)) {
+                          <span class="field-error"
+                            >Enter the number as registered: letters, digits, / . and - only.</span
+                          >
+                        }
+                      </label>
+                      <label>
+                        <span class="field-label">Company address</span>
+                        <input
+                          class="field-input"
+                          placeholder=" "
+                          formControlName="address"
+                          autocomplete="street-address"
+                          maxlength="200"
+                          [attr.aria-invalid]="invalid(invoice.controls.address)"
+                        />
+                        @if (invalid(invoice.controls.address)) {
+                          <span class="field-error">Enter the company’s address.</span>
+                        }
+                      </label>
+                      <label>
+                        <span class="field-label">State or region (optional)</span>
+                        <input
+                          class="field-input"
+                          placeholder=" "
+                          formControlName="region"
+                          autocomplete="address-level1"
+                          maxlength="60"
+                        />
+                      </label>
+                      <p class="field-hint">
+                        We print these details on your payment receipt. It names your company; it is
+                        not an official GST invoice.
+                      </p>
+                    </div>
+                  }
                 </div>
-              </fieldset>
 
-              <div class="go-bar">
-                @if (!totalToCome() && price(); as total) {
-                  <span class="go-total"><small>Total</small>{{ formatMoney(total) }}</span>
+                <div class="go-bar">
+                  @if (!totalToCome() && price(); as total) {
+                    <span class="go-total"><small>Total</small>{{ formatMoney(total) }}</span>
+                  }
+                  <button
+                    type="submit"
+                    class="btn btn-primary btn-lg gated"
+                    [class.unready]="detailsMissing()"
+                    [attr.data-morph]="busy() ? 'busy' : null"
+                    [disabled]="busy()"
+                  >
+                    <span class="ready" aria-hidden="true"></span>
+                    {{ busy() ? 'Saving…' : fareTerms() ? 'Continue' : 'Continue to payment' }}
+                  </button>
+                </div>
+              </form>
+              <app-name-check (confirmed)="saveTravellers()" (editing)="editNames()" />
+            } @else if (step() === 'addons') {
+              <form
+                class="step arriving paying-step"
+                (submit)="$event.preventDefault(); toPayment()"
+                novalidate
+              >
+                <h2 #stepHeading tabindex="-1" class="titled">
+                  <span class="tile-icon"><app-icon name="suitcase" /></span>Add-ons
+                </h2>
+                @if (fareTerms(); as fare) {
+                  <div class="card step">
+                    <h3>
+                      Already in your {{ fare.family ? fare.family + ' fare' : 'fare' }}, for each
+                      traveller
+                    </h3>
+                    <app-fare-terms-card [fare]="fare" />
+                    <p class="note">
+                      Extra bags, seats and meals cannot be bought here yet. You can ask the airline
+                      for them once you are booked, with your booking reference.
+                    </p>
+                  </div>
+                }
+                <div class="go-bar">
+                  @if (!totalToCome() && price(); as total) {
+                    <span class="go-total"><small>Total</small>{{ formatMoney(total) }}</span>
+                  }
+                  <button type="submit" class="btn btn-primary btn-lg">Continue to payment</button>
+                </div>
+              </form>
+            } @else {
+              <form
+                class="step arriving paying-step"
+                (submit)="$event.preventDefault(); pay()"
+                novalidate
+              >
+                <h2 #stepHeading tabindex="-1" class="titled">
+                  <span class="tile-icon"><app-icon name="wallet" /></span>Payment
+                </h2>
+                @if (entry(); as entry) {
+                  @if (entry.mode === 'Test' || entry.mode === 'Card') {
+                    @if (entry.mode === 'Test') {
+                      <fieldset class="card traveller">
+                        <legend>
+                          <span class="tile-icon" aria-hidden="true"
+                            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="2" y="5" width="20" height="14" rx="2" />
+                              <path d="M2 10h20" /></svg></span
+                          >Test payment (no real card is charged)
+                        </legend>
+                        @for (method of entry.testMethods; track method.token) {
+                          <label class="checkbox method">
+                            <input
+                              type="radio"
+                              name="paymentMethod"
+                              [value]="method.token"
+                              [formControl]="paymentMethod"
+                            />
+                            {{ method.label }}
+                          </label>
+                        }
+                      </fieldset>
+                    } @else {
+                      <fieldset class="card traveller">
+                        <legend>
+                          <span class="tile-icon" aria-hidden="true"
+                            ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="2" y="5" width="20" height="14" rx="2" />
+                              <path d="M2 10h20" /></svg></span
+                          >Card
+                        </legend>
+                        <!-- Stripe's Payment Element (ADR 0006): card data goes to Stripe only. -->
+                        <div #cardElement class="card-element"></div>
+                      </fieldset>
+                    }
+                    @if (priceChange(); as change) {
+                      <div class="alert alert-warning" role="alert">
+                        <p>
+                          The price has changed to {{ formatMoney(change.next) }}
+                          @if (change.previous; as previous) {
+                            (was {{ formatMoney(previous) }})
+                          }
+                          . Accept it to pay, or search again.
+                        </p>
+                        @if (
+                          chargesServiceFee(change.nextFee) || chargesServiceFee(change.previousFee)
+                        ) {
+                          <p class="tabular">
+                            Service fee:
+                            {{ change.nextFee ? formatMoney(change.nextFee) : 'none' }}
+                            @if (change.previousFee; as previousFee) {
+                              (was {{ formatMoney(previousFee) }})
+                            }
+                            , included in the total.
+                          </p>
+                        }
+                        <button
+                          type="button"
+                          class="btn btn-dark"
+                          [disabled]="busy()"
+                          (click)="acceptPrice()"
+                        >
+                          Accept {{ formatMoney(change.next) }}
+                        </button>
+                      </div>
+                    } @else if (currencyUnavailable()) {
+                      <p class="alert alert-info" role="status">
+                        Payment in {{ price()?.currency }} is not available yet. Nothing has been
+                        charged.
+                      </p>
+                      <button type="submit" class="btn btn-primary" disabled>Pay</button>
+                    } @else if (price(); as price) {
+                      <div class="go-bar">
+                        <button
+                          type="submit"
+                          class="btn btn-primary btn-lg"
+                          [disabled]="busy() || promoBusy() || searchAgain()"
+                        >
+                          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="4" y="11" width="16" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                          </svg>
+                          <span class="shine" aria-hidden="true"></span>
+                          {{
+                            busy()
+                              ? 'Paying…'
+                              : totalToCome()
+                                ? 'Continue'
+                                : 'Pay ' + formatMoney(price)
+                          }}
+                        </button>
+                      </div>
+                    }
+                    <p class="note held">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3 8 3z" />
+                        <path d="m9 12 2 2 4-4" />
+                      </svg>
+                      <span
+                        >The amount is held on your card and charged only once the
+                        {{ supplier() }} confirms.</span
+                      >
+                    </p>
+                  } @else {
+                    <p class="alert alert-info" role="status">
+                      Card payment is not available yet. Nothing has been charged.
+                    </p>
+                  }
+                }
+                @if (searchAgain()) {
+                  <p><a routerLink="/">Search again</a></p>
                 }
                 <button
-                  type="submit"
-                  class="btn btn-primary btn-lg gated"
-                  [class.unready]="travellers.invalid || contact.invalid"
-                  [attr.data-morph]="busy() ? 'busy' : null"
+                  type="button"
+                  class="btn btn-ghost"
                   [disabled]="busy()"
+                  (click)="backTo('travellers')"
                 >
-                  <span class="ready" aria-hidden="true"></span>
-                  {{ busy() ? 'Saving…' : 'Continue to payment' }}
+                  Change traveller details
                 </button>
-              </div>
-            </form>
-          } @else {
-            <form
-              class="step arriving paying-step"
-              (submit)="$event.preventDefault(); pay()"
-              novalidate
-            >
-              <h2 #stepHeading tabindex="-1" class="titled">
-                <span class="tile-icon"><app-icon name="wallet" /></span>Payment
-              </h2>
-              @if (entry(); as entry) {
-                @if (entry.mode === 'Test' || entry.mode === 'Card') {
-                  @if (entry.mode === 'Test') {
-                    <fieldset class="card traveller">
-                      <legend>
-                        <span class="tile-icon" aria-hidden="true"
-                          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                            <rect x="2" y="5" width="20" height="14" rx="2" />
-                            <path d="M2 10h20" /></svg></span
-                        >Test payment (no real card is charged)
-                      </legend>
-                      @for (method of entry.testMethods; track method.token) {
-                        <label class="checkbox method">
-                          <input
-                            type="radio"
-                            name="paymentMethod"
-                            [value]="method.token"
-                            [formControl]="paymentMethod"
-                          />
-                          {{ method.label }}
-                        </label>
-                      }
-                    </fieldset>
-                  } @else {
-                    <fieldset class="card traveller">
-                      <legend>
-                        <span class="tile-icon" aria-hidden="true"
-                          ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                            <rect x="2" y="5" width="20" height="14" rx="2" />
-                            <path d="M2 10h20" /></svg></span
-                        >Card
-                      </legend>
-                      <!-- Stripe's Payment Element (ADR 0006): card data goes to Stripe only. -->
-                      <div #cardElement class="card-element"></div>
-                    </fieldset>
-                  }
-                  @if (!priceChange()) {
-                    @if (!totalToCome() && breakdown(); as breakdown) {
-                      <app-price-breakdown
-                        class="price-breakdown card"
-                        label="What you pay"
-                        [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
-                        [fareTotal]="breakdown.fare"
-                        [serviceFee]="breakdown.serviceFee"
-                        [discount]="breakdown.discount"
-                        [promoCode]="promoCode()"
-                        [total]="breakdown.total"
-                      />
-                    }
-                  }
-                  @if (!priceChange() && !searchAgain() && !currencyUnavailable()) {
-                    <app-promo-code
-                      [orderId]="orderId"
-                      [code]="promoCode()"
-                      [disabled]="busy()"
-                      [(locked)]="promoLocked"
-                      [(working)]="promoBusy"
-                      (changed)="promoChanged($event)"
-                    />
-                  }
-                  @if (priceChange(); as change) {
-                    <div class="alert alert-warning" role="alert">
-                      <p>
-                        The price has changed to {{ formatMoney(change.next) }}
-                        @if (change.previous; as previous) {
-                          (was {{ formatMoney(previous) }})
-                        }
-                        . Accept it to pay, or search again.
-                      </p>
-                      @if (
-                        chargesServiceFee(change.nextFee) || chargesServiceFee(change.previousFee)
-                      ) {
-                        <p class="tabular">
-                          Service fee:
-                          {{ change.nextFee ? formatMoney(change.nextFee) : 'none' }}
-                          @if (change.previousFee; as previousFee) {
-                            (was {{ formatMoney(previousFee) }})
-                          }
-                          , included in the total.
-                        </p>
-                      }
-                      <button
-                        type="button"
-                        class="btn btn-dark"
-                        [disabled]="busy()"
-                        (click)="acceptPrice()"
-                      >
-                        Accept {{ formatMoney(change.next) }}
-                      </button>
-                    </div>
-                  } @else if (currencyUnavailable()) {
-                    <p class="alert alert-info" role="status">
-                      Payment in {{ price()?.currency }} is not available yet. Nothing has been
-                      charged.
-                    </p>
-                    <button type="submit" class="btn btn-primary" disabled>Pay</button>
-                  } @else if (price(); as price) {
-                    @if (totalToCome()) {
-                      <p class="note">
-                        Your promo code applies to the new price. If your total changes, we show it
-                        before anything is charged.
-                      </p>
-                    }
-                    <div class="go-bar">
-                      <button
-                        type="submit"
-                        class="btn btn-primary btn-lg"
-                        [disabled]="busy() || promoBusy() || searchAgain()"
-                      >
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                          <rect x="4" y="11" width="16" height="10" rx="2" />
-                          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                        </svg>
-                        <span class="shine" aria-hidden="true"></span>
-                        {{
-                          busy()
-                            ? 'Paying…'
-                            : totalToCome()
-                              ? 'Continue'
-                              : 'Pay ' + formatMoney(price)
-                        }}
-                      </button>
-                    </div>
-                  }
-                  <p class="note held">
-                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V6l8-3 8 3z" />
-                      <path d="m9 12 2 2 4-4" />
-                    </svg>
-                    <span
-                      >The amount is held on your card and charged only once the
-                      {{ supplier() }} confirms.</span
-                    >
-                  </p>
-                } @else {
-                  <p class="alert alert-info" role="status">
-                    Card payment is not available yet. Nothing has been charged.
-                  </p>
-                }
-              }
-              @if (searchAgain()) {
-                <p><a routerLink="/">Search again</a></p>
-              }
-              <button
-                type="button"
-                class="btn btn-ghost"
-                [disabled]="busy()"
-                (click)="editTravellers()"
-              >
-                Change traveller details
-              </button>
-            </form>
-          }
+              </form>
+            }
+          </div>
         }
       </div>
       @if (booked()) {
@@ -954,3 +1121,71 @@
     }
   }
 </div>
+
+<ng-template #legView let-leg="leg">
+  <span class="visually-hidden">{{ leg.text }}</span>
+  <span class="leg-line" aria-hidden="true">
+    <span class="leg-point">
+      <span class="leg-time">{{ leg.departs }}</span>
+      <span class="leg-code">{{ leg.from }}</span>
+    </span>
+    <app-route-line />
+    <span class="leg-point leg-end">
+      <span class="leg-time">{{ leg.arrives }}</span>
+      <span class="leg-code">{{ leg.to }}</span>
+    </span>
+    <span class="leg-date">{{ leg.date }}</span>
+    <span class="leg-flights">{{ leg.flights }}</span>
+  </span>
+  <details class="leg-more">
+    <summary>
+      Flight details<span class="visually-hidden"> {{ leg.from }} to {{ leg.to }}</span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </summary>
+    <ol>
+      @for (segment of leg.segments; track $index) {
+        <li>
+          <strong>{{ segment.flight }}</strong>
+          <span><app-icon name="takeoff" />{{ segment.departs }}</span>
+          <span><app-icon name="landing" />{{ segment.arrives }}</span>
+        </li>
+      }
+    </ol>
+  </details>
+</ng-template>
+
+<ng-template #messageView>
+  @if (message(); as message) {
+    <p
+      class="alert"
+      [class.alert-error]="message.tone === 'error'"
+      [class.alert-info]="message.tone !== 'error'"
+      [attr.role]="message.tone === 'error' ? 'alert' : 'status'"
+    >
+      {{ message.text }}
+    </p>
+  }
+</ng-template>
+
+<ng-template #importantView>
+  <section appReveal class="card step important" aria-labelledby="important-heading">
+    <h2 id="important-heading" class="titled">
+      <span class="tile-icon"><app-icon name="info" /></span>Important information
+    </h2>
+    <ul>
+      @for (line of importantLines(); track line.text) {
+        <li>
+          <app-icon [name]="line.icon" />
+          <span>
+            @if (line.title) {
+              <strong>{{ line.title }}</strong>
+            }
+            {{ line.text }}</span
+          >
+        </li>
+      }
+    </ul>
+  </section>
+</ng-template>

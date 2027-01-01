@@ -26,6 +26,14 @@ public sealed record PromoReservationRequest(Guid OrderId, int OrderRevision, st
 /// <param name="Discount">Above zero, below the customer total, in its currency and minor units.</param>
 public sealed record PromoReservation(Guid RedemptionId, string Code, Money Discount);
 
+/// <param name="CustomerTotal">What the customer would pay without any code (server-side).</param>
+public sealed record PromoOffersRequest(Guid OrderId, string CustomerId, PricingProduct Product, Money CustomerTotal);
+
+/// <summary>A code the customer could apply to this order now.</summary>
+/// <param name="Discount">What it would take off this order's total.</param>
+/// <param name="Percent">For a percent discount; null for a fixed amount.</param>
+public sealed record PromoOffer(string Code, Money Discount, decimal? Percent, DateTimeOffset ValidUntil);
+
 /// <summary>
 /// Promo codes at checkout (ADR 0054): a synchronous command under ADR 0015's conditions. Only Orders may call it: it
 /// trusts the caller's ownership check and server-side total.
@@ -40,4 +48,10 @@ public interface IPromoCodes
     /// <see cref="PricingUnavailableException"/> when the codes cannot be read or keep changing (the Api answers 503).
     /// </summary>
     Task<Result<PromoReservation, PromoRejection>> ReserveAsync(PromoReservationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The codes staff chose to show customers that would work on this order now, the largest discount first (a read: nothing
+    /// is held). A code that is not listed is never named here, so private codes stay private.
+    /// </summary>
+    Task<IReadOnlyList<PromoOffer>> ListOffersAsync(PromoOffersRequest request, CancellationToken cancellationToken);
 }

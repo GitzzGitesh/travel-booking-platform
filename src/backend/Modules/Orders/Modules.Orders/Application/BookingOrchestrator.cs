@@ -460,7 +460,10 @@ internal sealed partial class BookingOrchestrator
             ? new FlightBookingDocument(
                 document.Kind is TravelDocumentKind.IdentityCard ? FlightTravelDocumentKind.IdentityCard : FlightTravelDocumentKind.Passport,
                 document.Number, document.IssuingCountry, document.Nationality, document.ExpiryDate)
-            : null);
+            : null)
+    {
+        FrequentFlyer = traveller.FrequentFlyer is { } member ? new FlightBookingFrequentFlyer(member.Airline, member.Number) : null,
+    };
 
     // Our ids only: never passenger data or supplier messages (security rules).
     [LoggerMessage(Level = LogLevel.Warning, Message = "Booking call for order {OrderId} item {ItemId} failed ({ExceptionType}); outcome unknown, it will be looked up, never resubmitted")]

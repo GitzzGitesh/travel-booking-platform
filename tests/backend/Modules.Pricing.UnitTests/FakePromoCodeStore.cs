@@ -34,6 +34,10 @@ internal sealed class FakePromoCodeStore : IPromoCodeStore
     public Task<IReadOnlyList<PromoCode>> ListAsync(PromoCodeStatus? status, (DateTimeOffset ProposedAt, Guid Id)? before, int limit, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
+    public Task<IReadOnlyList<PromoCode>> ListOpenAsync(string currency, DateTimeOffset at, int limit, CancellationToken cancellationToken) => ReadFailure is { } failure
+        ? throw failure
+        : Task.FromResult<IReadOnlyList<PromoCode>>([.. Codes.Where(c => c.Listed && c.IsOpen(at) && c.CurrencyCode == currency).OrderBy(c => c.ValidUntil).Take(limit)]);
+
     public Task<int> CountRedeemedAsync(Guid promoCodeId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<PromoRedemption?> FindHeldAsync(Guid orderId, CancellationToken cancellationToken) => ReadFailure is { } failure

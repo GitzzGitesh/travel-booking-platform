@@ -130,6 +130,14 @@ internal static class OrderEndpoints
         Guid orderId, ApplyPromoCodeRequest request, ClaimsPrincipal user, HttpContext http, PromoCodeHandler handler, CancellationToken cancellationToken) =>
         PromoAnswer(await handler.ApplyAsync(orderId, user.CustomerId()!, request.Code!, CorrelationId(http), cancellationToken));
 
+    public static async Task<Results<Ok<PromoOffersResponse>, ProblemHttpResult>> ListPromoOffers(
+        Guid orderId, ClaimsPrincipal user, PromoCodeHandler handler, CancellationToken cancellationToken) =>
+        await handler.ListOffersAsync(orderId, user.CustomerId()!, cancellationToken) is { } offers
+            ? TypedResults.Ok(new PromoOffersResponse([.. offers.Select(o => new PromoOfferResponse(
+                o.Code, new OrderAmountResponse(o.Discount.Amount.ToString(CultureInfo.InvariantCulture), o.Discount.Currency.Value),
+                o.Percent?.ToString("0.##", CultureInfo.InvariantCulture), o.ValidUntil))]))
+            : Problem(StatusCodes.Status404NotFound, "order-not-found", "This order was not found.");
+
     public static async Task<Results<Ok<OrderResponse>, ProblemHttpResult>> RemovePromoCode(
         Guid orderId, ClaimsPrincipal user, HttpContext http, PromoCodeHandler handler, CancellationToken cancellationToken) =>
         PromoAnswer(await handler.RemoveAsync(orderId, user.CustomerId()!, CorrelationId(http), cancellationToken));
@@ -284,6 +292,13 @@ internal sealed record OrderResponse(
     };
 }
 
+/// <summary>The coupons the customer could apply to this order, the largest discount first.</summary>
+internal sealed record PromoOffersResponse(IReadOnlyList<PromoOfferResponse> Offers);
+
+/// <param name="Discount">What the code takes off this order's total now.</param>
+/// <param name="Percent">For a percent discount, for example "10"; null for a fixed amount.</param>
+internal sealed record PromoOfferResponse(string Code, OrderAmountResponse Discount, string? Percent, DateTimeOffset ValidUntil);
+
 /// <param name="PriceChangeAccepted">The customer accepted a changed price for this item before ordering (F-01).</param>
 /// <param name="Travellers">The travellers to give before payment (Q9); null for an order made before this was recorded.</param>
 /// <param name="Product">Flight or Hotel.</param>
@@ -385,8 +400,37 @@ internal sealed record FlightItineraryResponse(IReadOnlyList<FlightLegResponse> 
         [.. itinerary.Legs.Select(leg => new FlightLegResponse([.. leg.Segments.Select(s => new FlightLegSegmentResponse(
             s.MarketingCarrier, s.FlightNumber, s.Origin, s.Destination, s.DepartureLocal, s.ArrivalLocal,
             s.OriginTimeZone, s.DestinationTimeZone, s.MarketingCarrierName))]))],
-        itinerary.Cabin, itinerary.Adults, itinerary.Children, itinerary.Infants);
+        itinerary.Cabin, itinerary.Adults, itinerary.Children, itinerary.Infants)
+    {
+        Fare = itinerary.Fare is { } fare ? FareTermsResponse.From(fare) : null,
+    };
+
+    /// <summary>What the booked fare includes and what cancelling or changing it costs (ADR 0056); null when it is not known.</summary>
+    public FareTermsResponse? Fare { get; init; }
 }
+
+/// <summary>The fare as the supplier stated it, in search's vocabulary: "NotStated" and null mean it did not say.</summary>
+internal sealed record FareTermsResponse(
+    string? Family, FareTermsBaggageResponse? Baggage, string SeatSelection, string Meal, string Refund, string Change, IReadOnlyList<FareTermsPenaltyResponse> Penalties)
+{
+    public static FareTermsResponse From(FlightFareTerms fare) => new(
+        fare.Family,
+        fare is { CheckedBags: { } checkedBags, CabinBags: { } cabinBags }
+            ? new FareTermsBaggageResponse(checkedBags, cabinBags, fare.CheckedBagMaxWeightKg, fare.CabinBagMaxWeightKg)
+            : null,
+        fare.SeatSelection, fare.Meal, fare.Refund, fare.Change,
+        [.. fare.Penalties.Select(p => new FareTermsPenaltyResponse(
+            p.Kind, p.Allowance, p.Fee is { } fee ? new OrderAmountResponse(fee.Amount.ToString(CultureInfo.InvariantCulture), fee.Currency.Value) : null,
+            p.UntilHoursBeforeDeparture, p.UntilLocal))]);
+}
+
+/// <summary>Per traveller; weights per bag, when stated.</summary>
+internal sealed record FareTermsBaggageResponse(int CheckedBags, int CabinBags, int? CheckedBagMaxWeightKg, int? CabinBagMaxWeightKg);
+
+/// <param name="Kind">Cancellation or Change.</param>
+/// <param name="Fee">What the airline keeps, for all travellers together; null when nothing is charged or it is not stated.</param>
+/// <param name="UntilLocal">When the period ends, local time at the departure airport; null for the last one, or without a known time zone.</param>
+internal sealed record FareTermsPenaltyResponse(string Kind, string Allowance, OrderAmountResponse? Fee, int? UntilHoursBeforeDeparture, DateTime? UntilLocal);
 
 internal sealed record FlightLegResponse(IReadOnlyList<FlightLegSegmentResponse> Segments);
 

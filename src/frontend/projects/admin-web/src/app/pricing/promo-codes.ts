@@ -204,6 +204,22 @@ const promoProblems: Record<string, string> = {
               [value]="maxUsesPerCustomer()"
               (input)="edit(maxUsesPerCustomer, $any($event.target).value)"
             />
+            <label class="check" for="promo-listed">
+              <input
+                id="promo-listed"
+                name="listed"
+                type="checkbox"
+                aria-describedby="promo-listed-hint"
+                [disabled]="busy()"
+                [checked]="listed()"
+                (change)="list($any($event.target).checked)"
+              />
+              Show this code to customers
+            </label>
+            <span class="hint" id="promo-listed-hint"
+              >Customers see it in the coupon list while they book. Leave it off for a code meant
+              for particular people.</span
+            >
             <label for="promo-reason">Ticket reference</label>
             <input
               id="promo-reason"
@@ -326,6 +342,8 @@ const promoProblems: Record<string, string> = {
           <dd>{{ productText(item) }}</dd>
           <dt>Minimum spend</dt>
           <dd>{{ item.minimumSpend ? amount(item.minimumSpend, item.currency) : 'None' }}</dd>
+          <dt>Shown to customers</dt>
+          <dd>{{ item.listed ? 'Yes, in the coupon list' : 'No, only to those who know it' }}</dd>
           <dt>Dates</dt>
           <dd>
             {{ item.validFrom | date: 'yyyy-MM-dd HH:mm' : 'UTC' }} to
@@ -418,6 +436,11 @@ const promoProblems: Record<string, string> = {
       gap: var(--space-2);
       max-width: 40rem;
     }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
     .hint {
       font-size: var(--text-sm);
     }
@@ -471,6 +494,7 @@ export class PromoCodes {
   protected readonly validUntil = signal('');
   protected readonly maxUses = signal('');
   protected readonly maxUsesPerCustomer = signal('1');
+  protected readonly listed = signal(false);
   protected readonly reason = signal('');
 
   // Kept until the server answers; a changed proposal gets a new key, so a replay never carries other details.
@@ -499,6 +523,7 @@ export class PromoCodes {
     this.product.set('Any');
     this.kind.set('Percent');
     this.maxUsesPerCustomer.set('1');
+    this.listed.set(false);
     this.invalid.set(null);
     this.message.set(null);
     this.idempotencyKey = null;
@@ -513,6 +538,11 @@ export class PromoCodes {
 
   protected edit(field: { set(value: string): void }, value: string): void {
     field.set(value);
+    this.idempotencyKey = null;
+  }
+
+  protected list(listed: boolean): void {
+    this.listed.set(listed);
     this.idempotencyKey = null;
   }
 
@@ -667,6 +697,7 @@ export class PromoCodes {
       value,
       maxDiscount: maxDiscount || null,
       minimumSpend: minimumSpend || null,
+      listed: this.listed(),
       validFrom,
       validUntil,
       maxUses,

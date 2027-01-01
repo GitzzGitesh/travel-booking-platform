@@ -148,7 +148,10 @@ internal sealed class FlightBookings(ISelectedOfferStore store, FlightSupplierBo
                     ? new FlightPassengerDocument(
                         document.Kind is FlightTravelDocumentKind.IdentityCard ? TravelDocumentType.IdentityCard : TravelDocumentType.Passport,
                         document.Number, document.IssuingCountry, document.Nationality, document.ExpiryDate)
-                    : null)).ToList();
+                    : null)
+            {
+                FrequentFlyer = p.FrequentFlyer is { } member ? new FlightFrequentFlyer(member.Airline, member.Number) : null,
+            }).ToList();
         }
         catch (ArgumentException)
         {

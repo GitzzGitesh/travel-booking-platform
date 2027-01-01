@@ -35,6 +35,7 @@ public static class FlightsModule
         services.TryAddSingleton<IAirportDirectory, Infrastructure.ReferenceData.EmbeddedAirportDirectory>();
         services.TryAddSingleton<IAirlineDirectory, Infrastructure.ReferenceData.EmbeddedAirlineDirectory>();
         services.AddScoped<SearchFlightsHandler>();
+        services.AddScoped<SearchDateFaresHandler>();
         services.AddScoped<SelectFlightOfferHandler>();
         services.AddScoped<RevalidateSelectedOfferHandler>();
         services.AddScoped<AcceptSelectedOfferPriceHandler>();
@@ -74,6 +75,17 @@ public static class FlightsModule
         // limit; the host's /api/v1 group limits every other endpoint here.
         group.MapPost("/searches", SearchFlightsEndpoint.Handle)
             .WithName("SearchFlights")
+            .RequireRateLimiting(RateLimitPolicies.SupplierCalls)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .AllowAnonymous();
+
+        // The fare strip above the results (ADR 0056): one supplier call, so the same tighter limit as a search.
+        group.MapPost("/date-fares", SearchDateFaresEndpoint.Handle)
+            .WithName("SearchFlightDateFares")
             .RequireRateLimiting(RateLimitPolicies.SupplierCalls)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)

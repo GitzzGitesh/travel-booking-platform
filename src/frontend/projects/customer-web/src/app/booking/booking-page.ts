@@ -12,6 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   AbstractControl,
   FormArray,
@@ -45,6 +46,7 @@ import {
   type SelectedOfferProblemResponse,
   type OrderResponse,
   type OrderTravellersResponse,
+  type FrequentFlyerRequest,
   type PaymentEntryResponse,
   type ProblemDetails,
   type RefundSummaryResponse,
@@ -64,6 +66,7 @@ import {
 } from '../flights/flight-format';
 import { boardLabel } from '../hotels/hotel-format';
 import { countries, splitPhone } from '../shared/countries';
+import type { FareTerms } from '../flights/fare-terms';
 import { RouteLine } from '../flights/route-line';
 import { contactChannels } from '../site-footer/contact-channels';
 import { Icon, type IconName } from '../ui/icon';
@@ -75,8 +78,11 @@ import { recordPositions } from '../ui/flip';
 import { Reveal } from '../ui/reveal';
 import { DateField } from '../shared/date-field';
 import { PhoneField } from '../shared/phone-field';
+import { type BookingStep, BookingSteps } from './booking-steps';
 import { cancellationTermsText } from './cancellation-terms';
+import { FareTermsCard } from './fare-terms-card';
 import { HoldTimer } from './hold-timer';
+import { NameCheck } from './name-check';
 import { nextSteps, stepIcon } from './next-steps';
 import { orderStatusLabel } from './order-status';
 import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
@@ -88,6 +94,18 @@ import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './str
 const latinName = /^[A-Za-z][A-Za-z '-]{0,59}$/;
 const phone = /^\+[1-9][0-9]{6,14}$/;
 const country = /^[A-Za-z]{2}$/;
+const airlineCode = /^(?=.*[A-Za-z])[A-Za-z0-9]{2}$/;
+const memberNumber = /^[A-Za-z0-9]{4,20}$/;
+const taxNumber = /^(?=.*[0-9])[A-Za-z0-9/.-][A-Za-z0-9/. -]{3,28}[A-Za-z0-9/.-]$/;
+const notBlank = /\S/;
+
+/** A frequent flyer number needs its airline, and the other way round; neither is fine. */
+function completeFrequentFlyer(group: AbstractControl): ValidationErrors | null {
+  const { frequentFlyerAirline, frequentFlyerNumber } = (group as Traveller).controls;
+  return !frequentFlyerAirline.value === !frequentFlyerNumber.value
+    ? null
+    : { frequentFlyer: true };
+}
 
 /**
  * CUS-09: the national part of an E.164 number (after its country code) has 4 to 14 digits. The E.164 rule above, the
@@ -117,9 +135,11 @@ type Traveller = FormGroup<{
   issuingCountry: FormControl<string>;
   nationality: FormControl<string>;
   expiryDate: FormControl<string>;
+  frequentFlyerAirline: FormControl<string>;
+  frequentFlyerNumber: FormControl<string>;
 }>;
 
-type Step = 'travellers' | 'payment';
+type Step = 'travellers' | 'addons' | 'payment';
 
 type PageState =
   | { kind: 'loading' }
@@ -140,7 +160,11 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    BookingSteps,
+    FareTermsCard,
     Icon,
+    NameCheck,
+    NgTemplateOutlet,
     PageBand,
     ReactiveFormsModule,
     RouterLink,
@@ -163,6 +187,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
     './booking-traveller.css',
     './booking-pass.css',
     './booking-trip.css',
+    './booking-review.css',
   ],
   templateUrl: './booking-page.html',
 })
@@ -206,6 +231,8 @@ export class BookingPage {
   protected readonly celebrate = signal(false);
   private cancellationKey: string | null = null;
   private readonly stepHeading = viewChild<ElementRef<HTMLElement>>('stepHeading');
+  private readonly tripHeading = viewChild<ElementRef<HTMLElement>>('tripHeading');
+  private readonly nameCheck = viewChild(NameCheck);
 
   protected readonly item = computed(() => {
     const state = this.state();
@@ -248,14 +275,36 @@ export class BookingPage {
     );
   });
   protected readonly contactUs = contactChannels;
-  /** "Important information": the same facts the itinerary and Help pages state, by product. */
-  protected readonly importantLines = computed<readonly { icon: IconName; text: string }[]>(() =>
+  /** "Important information": what holds for most trips, said as such; the airline's own rules decide. */
+  protected readonly importantLines = computed<
+    readonly { icon: IconName; title?: string; text: string }[]
+  >(() =>
     this.isHotel()
       ? [
           { icon: 'calendar', text: 'Check-in and check-out are the hotel’s local dates.' },
           { icon: 'ticket', text: 'Keep the booking reference: it is the hotel’s own.' },
         ]
       : [
+          {
+            icon: 'suitcase',
+            title: 'Bag sizes',
+            text: 'Most airlines take a cabin bag up to 55 × 40 × 20 cm, and a checked bag up to 158 cm in all (length + width + height). Check your airline’s own limits.',
+          },
+          {
+            icon: 'passport',
+            title: 'Passport validity',
+            text: 'Many countries ask for a passport valid for at least 6 months after you arrive.',
+          },
+          {
+            icon: 'globe',
+            title: 'Visas',
+            text: 'You may need a visa for your destination, and for a country you only change planes in. Check with its embassy before you pay: we do not check this for you.',
+          },
+          {
+            icon: 'battery',
+            title: 'Power banks',
+            text: 'Keep power banks and spare batteries in your cabin bag, never in a checked bag. Up to 100 Wh is usually allowed; above that, ask the airline first.',
+          },
           { icon: 'clock', text: 'Flight times are each airport’s local time.' },
           {
             icon: 'ticket',
@@ -288,6 +337,64 @@ export class BookingPage {
   protected readonly quoting = signal(false);
   /** The travellers' names once the booking is made (the customer's own order page); empty until read. */
   protected readonly bookedTravellers = signal<readonly string[]>([]);
+
+  /** What the booked fare includes and costs to change, as agreed when it was selected (ADR 0056). */
+  protected readonly fareTerms = computed(
+    // The contract sends an order's terms as text, with the same words as on a search.
+    () => (this.item()?.flight?.fare ?? null) as FareTerms | null,
+  );
+  protected readonly firstDeparture = computed(
+    () => this.item()?.flight?.legs[0]?.segments[0]?.departureLocal ?? null,
+  );
+  /** "2 adults, 1 child". */
+  protected readonly party = computed(() => {
+    const needed = this.item()?.travellers;
+    return needed
+      ? [
+          count(needed.adults, 'adult', 'adults'),
+          count(needed.children, 'child', 'children'),
+          count(needed.infants, 'infant', 'infants'),
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : '';
+  });
+
+  /** The steps of this booking. Extras are a step of their own only when the fare says what it includes. */
+  protected readonly steps = computed<readonly BookingStep[]>(() => [
+    { id: 'summary', label: 'Trip Summary' },
+    { id: 'travellers', label: this.isHotel() ? 'Guests' : 'Traveller' },
+    ...(this.fareTerms() ? [{ id: 'addons', label: 'Add-ons' }] : []),
+    { id: 'payment', label: 'Payment' },
+    ...(this.booked() ? [{ id: 'confirmed', label: 'Confirmed' }] : []),
+  ]);
+  /** The trip summary and the travellers share a page: which of them the customer has reached. */
+  private readonly atTravellers = signal(false);
+  protected readonly stage = computed(() =>
+    this.booked()
+      ? 'confirmed'
+      : this.step() === 'travellers' && !this.atTravellers()
+        ? 'summary'
+        : this.step(),
+  );
+  private readonly watchTravellers = effect((onCleanup) => {
+    const form = this.travellersForm()?.nativeElement;
+    if (typeof IntersectionObserver !== 'function') {
+      this.atTravellers.set(true);
+      return;
+    }
+    if (!form) {
+      return;
+    }
+    // Reached once the form's top passes the middle of the screen.
+    const observer = new IntersectionObserver(
+      ([entry]) =>
+        this.atTravellers.set(entry.isIntersecting || entry.boundingClientRect.bottom < 0),
+      { rootMargin: '0px 0px -50% 0px' },
+    );
+    observer.observe(form);
+    onCleanup(() => observer.disconnect());
+  });
 
   /**
    * Each leg as booked, local times at each airport: set as the itinerary (times and codes) for the eye, and read as one
@@ -406,6 +513,8 @@ export class BookingPage {
     }
     this.travellers.clear();
     this.contact.reset();
+    this.invoice.reset();
+    this.invoiceWanted.reset();
     this.savedProfiles.set([]);
     this.picks.set([]);
     this.bookedTravellers.set([]);
@@ -425,7 +534,23 @@ export class BookingPage {
     }),
   });
 
+  /** An invoice in a company's name (ADR 0057): off until asked for, and then complete. */
+  protected readonly invoiceWanted = new FormControl(false, { nonNullable: true });
+  protected readonly invoice = new FormGroup({
+    companyName: required(120),
+    taxId: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.required, Validators.pattern(taxNumber)],
+    }),
+    address: required(200),
+    region: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(60)] }),
+  });
+
   constructor() {
+    this.invoice.disable();
+    this.invoiceWanted.valueChanges.subscribe((wanted) =>
+      wanted ? this.invoice.enable() : this.invoice.disable(),
+    );
     inject(DestroyRef).onDestroy(() => this.destroyed.set(true));
     afterNextRender(() => void this.load()); // client-rendered only (ADR 0009)
   }
@@ -500,6 +625,7 @@ export class BookingPage {
     const fields = [...form.querySelectorAll<HTMLInputElement>('input, select')].filter(
       (f) =>
         !f.disabled &&
+        f.type !== 'checkbox' && // ticked on purpose, never on the way
         !f.closest('[hidden], dialog') &&
         // Of a group of radios, the one the keyboard would reach.
         (f.type !== 'radio' ||
@@ -511,7 +637,7 @@ export class BookingPage {
     const at = fields.findIndex(
       (f) => f === field || (radio && f.name === (field as HTMLInputElement).name),
     );
-    const next = fields[at + 1];
+    const next = at === -1 ? undefined : fields[at + 1];
     if (next) {
       event.preventDefault();
       next.focus();
@@ -526,7 +652,8 @@ export class BookingPage {
     const traveller = this.travellers.at(index);
     return (
       !this.folded().has(index) ||
-      Object.values(traveller.controls).some((control) => this.invalid(control))
+      Object.values(traveller.controls).some((control) => this.invalid(control)) ||
+      this.frequentFlyerIncomplete(traveller)
     );
   }
 
@@ -566,14 +693,50 @@ export class BookingPage {
     );
   }
 
-  /** A saved traveller already used in another row. */
-  protected pickedElsewhere(row: number, travellerId: string): boolean {
-    return this.picks().some((id, i) => i !== row && id === travellerId);
+  /**
+   * Each saved traveller as a box to tick: the row they fill, or the row ticking them would fill. That is the first one
+   * of their age with nobody picked, an empty one before one typed in. Without a row, there is no place for them.
+   */
+  protected savedChoices(): readonly {
+    saved: SavedTravellerResponse;
+    row: number;
+    picked: boolean;
+    note: string;
+  }[] {
+    const rows = this.travellers.controls.map((t, i) => ({
+      i,
+      fits: this.pickerOptions(t.controls.type.value),
+      picked: this.picks()[i] != null,
+      empty: !this.travellerName(t),
+    }));
+    return this.savedProfiles().map((saved) => {
+      const at = this.picks().indexOf(saved.travellerId);
+      const places = rows.filter((r) => r.fits.some((t) => t.travellerId === saved.travellerId));
+      const free = places.filter((r) => !r.picked);
+      const row = at !== -1 ? at : ((free.find((r) => r.empty) ?? free[0])?.i ?? -1);
+      return {
+        saved,
+        row,
+        picked: at !== -1,
+        note:
+          at !== -1
+            ? `Traveller ${at + 1}`
+            : row !== -1
+              ? 'Saved in your account'
+              : places.length
+                ? 'Untick someone to choose them'
+                : 'Not the age of anyone on this trip',
+      };
+    });
   }
 
-  /** Every saved traveller this row could take is used in another row: the picker has nothing to offer. */
-  protected allPickedElsewhere(row: number, options: readonly SavedTravellerResponse[]): boolean {
-    return options.every((t) => this.pickedElsewhere(row, t.travellerId));
+  /** Ticked: fills their row. Unticked: empties it again. */
+  protected toggleSaved(travellerId: string, ticked: boolean): void {
+    // Looked up now, so a name typed a moment ago counts.
+    const choice = this.savedChoices().find((c) => c.saved.travellerId === travellerId);
+    if (choice && choice.row !== -1) {
+      this.pick(choice.row, ticked ? travellerId : '');
+    }
   }
 
   /**
@@ -588,7 +751,7 @@ export class BookingPage {
     this.picks.set(picks);
     const traveller = this.travellers.at(row);
     if (!saved) {
-      // "Choose" after a pick: empty what the pick copied, so the same person cannot end up in two rows (the saved
+      // Unticked: empty what the pick copied, so the same person cannot end up in two rows (the saved
       // traveller is offered to the other rows again).
       if (hadPick) {
         traveller.patchValue({ givenNames: '', surname: '', dateOfBirth: '', gender: null });
@@ -608,20 +771,82 @@ export class BookingPage {
     return control.invalid && (control.touched || this.submitted());
   }
 
+  /** One half of the frequent flyer number without the other. */
+  protected frequentFlyerIncomplete(traveller: Traveller): boolean {
+    return (
+      traveller.hasError('frequentFlyer') &&
+      (this.submitted() ||
+        (traveller.controls.frequentFlyerAirline.touched &&
+          traveller.controls.frequentFlyerNumber.touched))
+    );
+  }
+
+  /** Continue: a flight's names are looked at once more, against the passport, before they are sent. */
+  protected continueFromTravellers(): void {
+    if (this.stage() === 'summary' && this.travellers.pristine && this.detailsMissing()) {
+      this.goTo('travellers'); // on a phone the button is in reach before the form is: show the form, no errors yet
+      return;
+    }
+    if (this.busy() || this.isHotel() || this.detailsMissing()) {
+      void this.saveTravellers(); // it says what is missing
+      return;
+    }
+    this.nameCheck()?.open(
+      this.travellers.controls.map(({ controls }) => ({
+        given: controls.givenNames.value.trim(),
+        surname: controls.surname.value.trim(),
+      })),
+    );
+  }
+
+  /** "Edit" in the name check: back to the first traveller's names. */
+  protected editNames(): void {
+    this.folded.set(new Set());
+    afterNextRender(
+      () =>
+        this.travellersForm()
+          ?.nativeElement.querySelector<HTMLElement>('[formcontrolname="givenNames"]')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  protected detailsMissing(): boolean {
+    return this.travellers.invalid || this.contact.invalid || this.invoice.invalid;
+  }
+
+  private focusFirstInvalid(): void {
+    afterNextRender(
+      () => {
+        const wrong =
+          this.travellersForm()?.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]');
+        const field = wrong?.matches('input, select')
+          ? wrong
+          : wrong?.querySelector<HTMLElement>('input, select, button');
+        field?.focus({ preventScroll: true });
+        field?.scrollIntoView?.({ block: 'center' }); // clear of the steps above and the button below
+      },
+      { injector: this.injector },
+    );
+  }
+
   /** Saves the travellers and contact (and documents when the airline needs them), then shows the payment. */
   protected async saveTravellers(): Promise<void> {
     this.submitted.set(true);
     if (this.busy()) {
       return;
     }
-    if (this.travellers.invalid || this.contact.invalid) {
+    if (this.detailsMissing()) {
       this.travellers.markAllAsTouched();
       this.contact.markAllAsTouched();
+      this.invoice.markAllAsTouched();
       this.message.set({ tone: 'error', text: 'Check the highlighted details.' });
+      this.focusFirstInvalid();
       return;
     }
     await this.act(async () => {
       const values = this.travellers.getRawValue();
+      const invoice = this.invoice.getRawValue();
       await this.api.invoke(saveOrderTravellers, {
         orderId: this.orderId,
         body: {
@@ -632,7 +857,16 @@ export class BookingPage {
             surname: t.surname.trim(),
             dateOfBirth: t.dateOfBirth,
             gender: t.gender,
+            ...frequentFlyer(t.frequentFlyerAirline, t.frequentFlyerNumber),
           })),
+          ...(this.invoiceWanted.value && {
+            invoice: {
+              companyName: invoice.companyName.trim(),
+              taxId: invoice.taxId.trim(),
+              address: invoice.address.trim(),
+              region: invoice.region.trim() || null,
+            },
+          }),
         },
       });
       if (this.documentsRequired()) {
@@ -653,13 +887,22 @@ export class BookingPage {
       this.remember();
       await this.loadEntry();
       this.message.set(null);
-      this.goTo('payment');
+      this.goTo(this.fareTerms() ? 'addons' : 'payment');
     });
   }
 
-  protected editTravellers(): void {
+  /** Back to a finished step, from the header or the button below the payment. */
+  protected backTo(step: string): void {
+    if (this.busy()) {
+      return;
+    }
     this.message.set(null);
-    this.goTo('travellers');
+    this.goTo(step === 'addons' ? 'addons' : 'travellers', step === 'summary');
+  }
+
+  protected toPayment(): void {
+    this.message.set(null);
+    this.goTo('payment');
   }
 
   /**
@@ -1208,15 +1451,17 @@ export class BookingPage {
     }${total} Your card has not been charged.`;
   }
 
-  private goTo(step: Step): void {
+  private goTo(step: Step, toTrip = false): void {
     this.step.set(step);
-    if (step === 'travellers') {
+    if (step !== 'payment') {
       this.cardMount?.destroy(); // its container leaves the page; mounted again on the payment step
       this.cardMount = null;
     }
     afterNextRender(
       () => {
-        this.stepHeading()?.nativeElement.focus();
+        const heading = (toTrip ? this.tripHeading() : this.stepHeading())?.nativeElement;
+        heading?.focus({ preventScroll: true });
+        heading?.scrollIntoView?.({ block: 'start' }); // clear of the steps (its scroll margin)
         if (step === 'payment') {
           void this.mountCard();
         }
@@ -1424,50 +1669,61 @@ export class BookingPage {
     types.forEach((type, position) => {
       const known = saved?.travellers.find((t) => t.position === position && t.type === type);
       this.travellers.push(
-        new FormGroup({
-          type: new FormControl<TravellerType>(type, { nonNullable: true }),
-          givenNames: new FormControl(known?.givenNames ?? '', {
-            nonNullable: true,
-            validators: [Validators.required, Validators.pattern(latinName)],
-          }),
-          surname: new FormControl(known?.surname ?? '', {
-            nonNullable: true,
-            validators: [Validators.required, Validators.pattern(latinName)],
-          }),
-          dateOfBirth: new FormControl(known?.dateOfBirth ?? '', {
-            nonNullable: true,
-            validators: [Validators.required, ageForType(type, ageOnDate(order))],
-          }),
-          gender: new FormControl<TravellerGenderType>(
-            (known?.gender as TravellerGenderType) ?? null,
-            { validators: [Validators.required] },
-          ),
-          documentType: new FormControl<TravelDocumentKind>('Passport', {
-            nonNullable: true,
-          }),
-          documentNumber: new FormControl('', {
-            nonNullable: true,
-            validators: passports
-              ? [
-                  Validators.required,
-                  Validators.maxLength(20),
-                  Validators.pattern(/^[A-Za-z0-9]+$/),
-                ]
-              : [],
-          }),
-          issuingCountry: new FormControl('', {
-            nonNullable: true,
-            validators: documents ? [Validators.required, Validators.pattern(country)] : [],
-          }),
-          nationality: new FormControl('', {
-            nonNullable: true,
-            validators: passports ? [Validators.required, Validators.pattern(country)] : [],
-          }),
-          expiryDate: new FormControl('', {
-            nonNullable: true,
-            validators: passports ? [Validators.required, validUntil(ageOnDate(order))] : [],
-          }),
-        }) as Traveller,
+        new FormGroup(
+          {
+            type: new FormControl<TravellerType>(type, { nonNullable: true }),
+            givenNames: new FormControl(known?.givenNames ?? '', {
+              nonNullable: true,
+              validators: [Validators.required, Validators.pattern(latinName)],
+            }),
+            surname: new FormControl(known?.surname ?? '', {
+              nonNullable: true,
+              validators: [Validators.required, Validators.pattern(latinName)],
+            }),
+            dateOfBirth: new FormControl(known?.dateOfBirth ?? '', {
+              nonNullable: true,
+              validators: [Validators.required, ageForType(type, ageOnDate(order))],
+            }),
+            gender: new FormControl<TravellerGenderType>(
+              (known?.gender as TravellerGenderType) ?? null,
+              { validators: [Validators.required] },
+            ),
+            documentType: new FormControl<TravelDocumentKind>('Passport', {
+              nonNullable: true,
+            }),
+            documentNumber: new FormControl('', {
+              nonNullable: true,
+              validators: passports
+                ? [
+                    Validators.required,
+                    Validators.maxLength(20),
+                    Validators.pattern(/^[A-Za-z0-9]+$/),
+                  ]
+                : [],
+            }),
+            issuingCountry: new FormControl('', {
+              nonNullable: true,
+              validators: documents ? [Validators.required, Validators.pattern(country)] : [],
+            }),
+            nationality: new FormControl('', {
+              nonNullable: true,
+              validators: passports ? [Validators.required, Validators.pattern(country)] : [],
+            }),
+            expiryDate: new FormControl('', {
+              nonNullable: true,
+              validators: passports ? [Validators.required, validUntil(ageOnDate(order))] : [],
+            }),
+            frequentFlyerAirline: new FormControl(known?.frequentFlyer?.airline ?? '', {
+              nonNullable: true,
+              validators: [Validators.pattern(airlineCode)],
+            }),
+            frequentFlyerNumber: new FormControl(known?.frequentFlyer?.number ?? '', {
+              nonNullable: true,
+              validators: [Validators.pattern(memberNumber)],
+            }),
+          },
+          { validators: [completeFrequentFlyer] },
+        ) as Traveller,
       );
     });
     if (saved?.contact) {
@@ -1476,7 +1732,34 @@ export class BookingPage {
         phone: saved.contact.phone ?? null,
       });
     }
+    if (saved?.invoice) {
+      this.invoice.patchValue({ ...saved.invoice, region: saved.invoice.region ?? '' });
+      this.invoiceWanted.setValue(true);
+    }
   }
+}
+
+/** A line printed on the invoice: something in it, and no longer than the server takes. */
+function required(maxLength: number): FormControl<string> {
+  return new FormControl('', {
+    nonNullable: true,
+    validators: [
+      Validators.required,
+      Validators.pattern(notBlank),
+      Validators.maxLength(maxLength),
+    ],
+  });
+}
+
+/** Sent only when given: without it, any number saved before is removed. */
+function frequentFlyer(airline: string, number: string): { frequentFlyer?: FrequentFlyerRequest } {
+  return airline && number
+    ? { frequentFlyer: { airline: airline.toUpperCase(), number: number.toUpperCase() } }
+    : {};
+}
+
+function count(number: number, one: string, many: string): string {
+  return number ? `${number} ${number === 1 ? one : many}` : '';
 }
 
 function delay(ms: number): Promise<void> {
