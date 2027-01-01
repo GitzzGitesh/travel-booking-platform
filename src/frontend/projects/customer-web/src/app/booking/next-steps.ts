@@ -62,3 +62,19 @@ export function nextSteps(status: string, product: string): NextSteps | null {
       return null;
   }
 }
+
+const icons = {
+  ticket:
+    'M3 9a2 2 0 0 1 0 6v2a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2a2 2 0 0 1 0-6V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2zM13 5v2M13 17v2M13 11v2',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  document: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM14 2v6h6M8 13h8M8 17h5',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
+} as const;
+
+/** Decorative: a step's icon, as the drawing of its path. Booked trips end with the same three steps. */
+export function stepIcon(status: string, index: number, count: number): string {
+  if (status !== 'Confirmed' && status !== 'PartiallyConfirmed') {
+    return icons.info;
+  }
+  return [icons.ticket, icons.clock, icons.document][index - (count - 3)] ?? icons.info;
+}

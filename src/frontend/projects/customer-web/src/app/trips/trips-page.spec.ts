@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { CustomerSession } from '../customer-session';
-import { TripsPage } from './trips-page';
+import type { OrderResponse } from '@travel-booking/api-client';
+import { TripsPage, tripCountdown } from './trips-page';
 
 const order = (id: string, status: string, product = 'Flight') => ({
   orderId: id,
@@ -299,5 +300,26 @@ describe('TripsPage', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent;
     expect(text).toContain('We could not load your trips.');
     expect(text).not.toContain('Sign in to see your trips.');
+  });
+});
+
+describe('tripCountdown', () => {
+  const stay = (checkIn: string, status = 'Confirmed') =>
+    ({ status, items: [{ hotel: { checkIn } }] }) as unknown as OrderResponse;
+
+  it.each([
+    ['2027-01-12', 'Confirmed', 'In 11 days'],
+    ['2027-01-02', 'AwaitingPayment', 'Tomorrow'],
+    ['2027-01-01', 'Confirmed', 'Today'],
+    ['2026-12-31', 'Confirmed', null], // started already
+    ['2027-01-12', 'Cancelled', null],
+  ])('Counts_to_%s_for_a_%s_trip', (checkIn, status, expected) => {
+    expect(tripCountdown(stay(checkIn, status), '2027-01-01')).toBe(expected);
+  });
+
+  it('Says_nothing_without_dates', () => {
+    expect(
+      tripCountdown({ status: 'Confirmed', items: [] } as unknown as OrderResponse, '2027-01-01'),
+    ).toBeNull();
   });
 });

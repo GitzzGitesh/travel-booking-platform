@@ -94,15 +94,14 @@ describe('SignInPage', () => {
   });
 
   it.each([
-    ['cancelled', 'Sign-in was cancelled. You can try again whenever you are ready.', 'alert-info'],
-    ['failed', 'We could not sign you in. Please try again.', 'alert-error'],
-    ['unavailable', 'Sign-in is not available right now. Please try again later.', 'alert-warning'],
-  ])('Shows_the_%s_message (F-131)', async (error, message, tone) => {
+    ['cancelled', 'Sign-in was cancelled. You can try again whenever you are ready.'],
+    ['failed', 'We could not sign you in. Please try again.'],
+    ['unavailable', 'Sign-in is not available right now.'],
+  ])('Shows_the_%s_message (F-131)', async (error, message) => {
     await open({ error, returnUrl: '/trips' });
 
     const alert = element().querySelector('[role="alert"]')!;
-    expect(alert.textContent?.trim()).toBe(message);
-    expect(alert.classList).toContain(tone);
+    expect(alert.textContent?.trim()).toContain(message);
     expect(button('Sign in').disabled).toBe(false); // the customer can try again at once
   });
 
@@ -113,22 +112,27 @@ describe('SignInPage', () => {
     expect(text()).not.toContain('555');
   });
 
-  it('Says_sign_in_is_unavailable_and_disables_the_buttons_without_a_tenant (F-132)', async () => {
+  it('Without_a_tenant_says_so_once_asked_to_sign_in_and_goes_nowhere (F-132)', async () => {
     await open({}, Promise.resolve({ available: false }));
+    expect(element().querySelector('[role="alert"]')).toBeNull(); // nobody is met by an error
 
+    button('Sign in').click();
+    fixture.detectChanges();
     expect(element().querySelector('[role="alert"]')?.textContent).toContain(
       'Sign-in is not available right now',
     );
-    expect(button('Sign in').disabled).toBe(true);
     choose('Create account');
-    expect(button('Create account').disabled).toBe(true);
+    button('Create account').click();
+    expect(session.signIn).not.toHaveBeenCalled();
   });
 
   it('Counts_an_unreadable_answer_as_unavailable', async () => {
     await open({}, Promise.reject(new Error('offline')));
 
+    button('Sign in').click();
+    fixture.detectChanges();
     expect(element().querySelector('[role="alert"]')?.textContent).toContain('not available');
-    expect(button('Sign in').disabled).toBe(true);
+    expect(session.signIn).not.toHaveBeenCalled();
   });
 
   it('Keeps_the_buttons_in_a_development_build_for_the_local_stand_in', async () => {

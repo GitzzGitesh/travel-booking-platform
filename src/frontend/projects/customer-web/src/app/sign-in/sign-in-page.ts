@@ -33,7 +33,7 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
   template: `
     <div class="scene">
       <div class="page">
-        <div class="glass-card arrive">
+        <div class="glass-card">
           <!-- Decorative: the page's name follows, and the header's logo is the link home. -->
           <img class="logo" src="/brand/ahlan-trips-logo.png" alt="" width="957" height="313" />
           <h1>Sign in</h1>
@@ -41,18 +41,21 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
 
           @switch (message()) {
             @case ('cancelled') {
-              <div class="alert alert-info" role="alert">
+              <div class="told" role="alert">
                 <p>Sign-in was cancelled. You can try again whenever you are ready.</p>
               </div>
             }
             @case ('failed') {
-              <div class="alert alert-error" role="alert">
+              <div class="told wrong" role="alert">
                 <p>We could not sign you in. Please try again.</p>
               </div>
             }
             @case ('unavailable') {
-              <div class="alert alert-warning" role="alert">
-                <p>Sign-in is not available right now. Please try again later.</p>
+              <div class="told" role="alert">
+                <p>
+                  Sign-in is not available right now. Please try again a little later; you can still
+                  search for flights and hotels.
+                </p>
               </div>
             }
           }
@@ -103,7 +106,49 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       align-items: center;
       min-height: calc(100dvh - var(--header-height));
       padding-block: var(--space-7);
-      background: #8a6a6d url('/images/hero/sign-in-blur.webp') center / cover;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: #8a6a6d;
+    }
+    /* The photograph drifts closer, very slowly, and back. */
+    .scene::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: url('/images/hero/sign-in-blur.webp') center / cover;
+      animation: drift 32s ease-in-out infinite alternate;
+    }
+    @keyframes drift {
+      to {
+        transform: scale(1.14) translate(-1.5%, 1%);
+      }
+    }
+    @keyframes card-in {
+      from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.95);
+      }
+    }
+    .told {
+      padding-inline-start: var(--space-3);
+      border-inline-start: 3px solid var(--color-brand);
+      color: var(--color-ink);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      text-align: start;
+      animation: told-in var(--duration-base) var(--ease-smooth);
+    }
+    .told.wrong {
+      border-color: var(--color-danger);
+      color: var(--color-danger);
+    }
+    @keyframes told-in {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
     }
     .glass-card {
       display: grid;
@@ -112,9 +157,9 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       margin-inline: auto;
       padding: var(--space-6);
       border-radius: var(--radius-card);
-      background: var(--glass-bg-strong);
-      -webkit-backdrop-filter: var(--glass-filter);
-      backdrop-filter: var(--glass-filter);
+      /* Clear glass, with no blur of its own: the photograph is blurred already, and it moves. */
+      background: rgb(255 255 255 / 0.86);
+      animation: card-in 480ms var(--ease-smooth) backwards;
       box-shadow:
         inset 0 0 0 1px var(--glass-highlight),
         var(--shadow-float);
@@ -138,7 +183,10 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .logo {
+      .logo,
+      .glass-card,
+      .told,
+      .scene::before {
         animation: none;
       }
     }
@@ -152,9 +200,6 @@ const errors: ReadonlySet<string> = new Set<SignInError>(['cancelled', 'failed',
     }
     .note {
       font-size: var(--text-sm);
-    }
-    .alert {
-      text-align: start;
     }
     .choices {
       display: grid;
@@ -221,16 +266,16 @@ export class SignInPage {
     value && errors.has(value) ? (value as SignInError) : null)(this.query.get('error'));
 
   protected readonly message = computed<SignInError | null>(() =>
-    this.available() === false ? 'unavailable' : this.error,
+    this.pressed() && this.unavailable() ? 'unavailable' : this.error,
   );
 
   // A development build may still use the Api's Development stand-in without a tenant (customer-session.ts).
-  protected readonly disabled = computed(
-    () =>
-      this.signingIn() ||
-      this.available() === null ||
-      (this.available() === false && !this.developmentBuild),
+  private readonly unavailable = computed(
+    () => this.available() === false && !this.developmentBuild,
   );
+  /** Without a tenant the button only says so, once pressed: nobody is met by an error before doing anything. */
+  private readonly pressed = signal(false);
+  protected readonly disabled = computed(() => this.signingIn() || this.available() === null);
 
   constructor() {
     const meta = inject(Meta);
@@ -251,6 +296,10 @@ export class SignInPage {
   }
 
   protected signIn(mode: SignInMode): void {
+    if (this.unavailable()) {
+      this.pressed.set(true);
+      return;
+    }
     this.signingIn.set(true);
     void this.session.signIn(this.returnUrl, mode);
   }

@@ -326,7 +326,7 @@
 .confirmed-note {
   display: grid;
   justify-items: center;
-  padding: var(--space-6);
+  padding-inline: var(--space-6);
   font-weight: 600;
   text-align: center;
 }
@@ -370,16 +370,6 @@
     inset-block-start: calc(var(--header-height) + var(--space-4));
     grid-row: 4 / span 2;
     grid-column: 2;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
-  .checkout > .summary :is(dt, dd) {
-    grid-column: 1;
-  }
-
-  .checkout > .summary dd + dt {
-    margin-block-start: var(--space-3);
   }
 }
 

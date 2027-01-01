@@ -1,8 +1,25 @@
-import { ChangeDetectionStrategy, Component, forwardRef, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  computed,
+  forwardRef,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { countries, homeCountry, joinPhone, splitPhone } from './countries';
 
 let nextId = 0;
+
+/** A country's flag as its two regional letters: an emoji flag, or plain letters where the system draws none (Windows). */
+function flagOf(code: string): string {
+  return String.fromCodePoint(...[...code].map((letter) => 0x1f1a5 + letter.charCodeAt(0)));
+}
 
 /**
  * A phone number as a country code and a national number (CUS-09): Tunisia (+216) is preselected, and the value is one
@@ -19,23 +36,22 @@ let nextId = 0;
   template: `
     <span class="field-label" [id]="id + '-label'">{{ label() }}</span>
     <div class="phone" role="group" [attr.aria-labelledby]="id + '-label'">
-      <select
-        class="field-select code"
+      <button
+        #code
+        type="button"
+        class="field-input code"
         [id]="id + '-country'"
-        aria-label="Country code"
-        autocomplete="tel-country-code"
+        aria-haspopup="dialog"
+        [attr.aria-label]="'Country code: ' + selected().name + ' (+' + selected().dial + ')'"
         [disabled]="disabled()"
-        [value]="country()"
-        (change)="setCountry($any($event.target).value)"
-        (blur)="touched()"
+        (click)="choose()"
       >
-        @for (option of countries; track option.code) {
-          <option [value]="option.code" [selected]="option.code === country()">
-            {{ option.name }} (+{{ option.dial }})
-          </option>
-        }
-      </select>
+        <span class="flag">{{ flagOf(country()) }}</span>
+        <span class="dial">+{{ selected().dial }}</span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
       <input
+        #number
         class="field-input"
         type="tel"
         inputmode="tel"
@@ -51,6 +67,56 @@ let nextId = 0;
         (blur)="touched()"
       />
     </div>
+
+    <!-- The countries, with a search: a popover by the field, a bottom sheet on phones. -->
+    <dialog
+      #sheet
+      class="modal-sheet countries"
+      [attr.aria-labelledby]="id + '-countries'"
+      (click)="closeOnBackdropClick($event)"
+      (close)="open.set(false)"
+    >
+      @if (open()) {
+        <div class="sheet-head">
+          <h2 [id]="id + '-countries'">Country code</h2>
+          <button type="button" class="icon-btn" aria-label="Close" (click)="sheet.close()">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="find">
+          <input
+            class="field-input"
+            type="text"
+            autofocus
+            aria-label="Search for a country"
+            placeholder="Search for a country"
+            autocomplete="off"
+            [value]="sought()"
+            (input)="sought.set($any($event.target).value)"
+            (keydown.enter)="$event.preventDefault(); $event.stopPropagation(); pickFirst()"
+          />
+        </div>
+        <ul class="list">
+          @for (option of found(); track option.code) {
+            <li>
+              <button
+                type="button"
+                [attr.aria-current]="option.code === country() ? 'true' : null"
+                (click)="setCountry(option.code)"
+              >
+                <span class="flag" aria-hidden="true">{{ flagOf(option.code) }}</span>
+                <span class="name">{{ option.name }}</span>
+                <span class="dial">+{{ option.dial }}</span>
+              </button>
+            </li>
+          } @empty {
+            <li class="none"><span role="status">No country matches.</span></li>
+          }
+        </ul>
+      }
+    </dialog>
   `,
   styles: `
     :host {
@@ -58,14 +124,81 @@ let nextId = 0;
     }
     .phone {
       display: grid;
-      grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr);
       gap: var(--space-2);
       margin-block-start: var(--space-1);
     }
-    /* Narrow phones (CUS-09): the country code wraps above the number, so neither is cut. */
-    @media (max-width: 399.98px) {
-      .phone {
-        grid-template-columns: minmax(0, 1fr);
+    .code {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      width: auto;
+      cursor: pointer;
+    }
+    .code .icon {
+      width: 1rem;
+      height: 1rem;
+      color: var(--color-muted);
+      transition: transform var(--duration-base) var(--ease-smooth);
+    }
+    .phone:has(+ dialog[open]) .code .icon {
+      transform: rotate(180deg);
+    }
+    .flag {
+      font-size: 1.1em;
+      line-height: 1;
+    }
+    .dial {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .find {
+      padding: var(--space-3) var(--space-4);
+    }
+    .list {
+      height: min(18rem, 50dvh);
+      margin: 0;
+      padding: 0 var(--space-2) var(--space-2);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      list-style: none;
+    }
+    .list button {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      min-height: 44px;
+      padding: var(--space-1) var(--space-3);
+      border: 0;
+      border-radius: var(--radius-control);
+      background: none;
+      color: var(--color-ink);
+      text-align: start;
+      cursor: pointer;
+    }
+    .list button:hover {
+      background: var(--color-fill);
+    }
+    .list button[aria-current] {
+      background: var(--color-brand-soft);
+      color: var(--color-accent-text);
+      font-weight: 700;
+    }
+    .list .name {
+      flex: 1;
+      min-width: 0;
+    }
+    .list .dial,
+    .none {
+      color: var(--color-muted);
+    }
+    .none {
+      padding: var(--space-3);
+    }
+    @media (min-width: 640px) {
+      .countries {
+        width: 22rem;
       }
     }
   `,
@@ -78,10 +211,30 @@ export class PhoneField implements ControlValueAccessor {
   readonly invalid = input(false);
 
   protected readonly id = `phone-${nextId++}`;
-  protected readonly countries = countries;
   protected readonly country = signal(homeCountry);
   protected readonly national = signal('');
   protected readonly disabled = signal(false);
+  protected readonly flagOf = flagOf;
+  protected readonly closeOnBackdropClick = closeOnBackdropClick;
+  protected readonly selected = computed(
+    () => countries.find((c) => c.code === this.country()) ?? countries[0],
+  );
+  /** The country list is drawn only while it is open, filtered by name, code or dialling code. */
+  protected readonly open = signal(false);
+  protected readonly sought = signal('');
+  protected readonly found = computed(() => {
+    const sought = this.sought().trim().toLowerCase().replace(/^\+/, '');
+    return countries.filter(
+      (c) =>
+        c.name.toLowerCase().includes(sought) ||
+        c.code.toLowerCase() === sought ||
+        c.dial.startsWith(sought),
+    );
+  });
+  private readonly sheet = viewChild.required<ElementRef<HTMLDialogElement>>('sheet');
+  private readonly code = viewChild.required<ElementRef<HTMLElement>>('code');
+  private readonly number = viewChild.required<ElementRef<HTMLInputElement>>('number');
+  private readonly changes = inject(ChangeDetectorRef);
 
   private onChange: (value: string | null) => void = () => undefined;
   private onTouched: () => void = () => undefined;
@@ -108,8 +261,24 @@ export class PhoneField implements ControlValueAccessor {
     this.disabled.set(disabled);
   }
 
+  protected choose(): void {
+    this.sought.set('');
+    this.open.set(true);
+    this.changes.detectChanges(); // the list is in the dialog before it is measured and shown
+    openSheet(this.sheet().nativeElement, this.code().nativeElement);
+  }
+
+  protected pickFirst(): void {
+    const first = this.found()[0];
+    if (first) {
+      this.setCountry(first.code);
+    }
+  }
+
   protected setCountry(code: string): void {
     this.country.set(code);
+    this.sheet().nativeElement.close();
+    this.number().nativeElement.focus(); // next, the number itself
     this.emit();
   }
 

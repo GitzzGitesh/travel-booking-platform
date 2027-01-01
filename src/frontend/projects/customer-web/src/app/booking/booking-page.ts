@@ -65,12 +65,16 @@ import {
 import { boardLabel } from '../hotels/hotel-format';
 import { countries, splitPhone } from '../shared/countries';
 import { RouteLine } from '../flights/route-line';
+import { Confetti } from '../ui/confetti';
+import { CopyButton } from '../ui/copy-button';
 import { CountUp } from '../ui/count-up';
 import { recordPositions } from '../ui/flip';
 import { Reveal } from '../ui/reveal';
+import { DateField } from '../shared/date-field';
 import { PhoneField } from '../shared/phone-field';
 import { cancellationTermsText } from './cancellation-terms';
-import { nextSteps } from './next-steps';
+import { HoldTimer } from './hold-timer';
+import { nextSteps, stepIcon } from './next-steps';
 import { orderStatusLabel } from './order-status';
 import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
 import { PromoCode } from './promo-code';
@@ -135,7 +139,11 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
   imports: [
     ReactiveFormsModule,
     RouterLink,
+    Confetti,
+    CopyButton,
     CountUp,
+    DateField,
+    HoldTimer,
     Reveal,
     PriceBreakdown,
     PhoneField,
@@ -144,7 +152,12 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
     RouteLine,
   ],
   selector: 'app-booking-page',
-  styleUrls: ['./booking-page.css', './booking-checkout.css'],
+  styleUrls: [
+    './booking-page.css',
+    './booking-checkout.css',
+    './booking-traveller.css',
+    './booking-pass.css',
+  ],
   templateUrl: './booking-page.html',
 })
 export class BookingPage {
@@ -158,6 +171,12 @@ export class BookingPage {
   protected readonly statusLabel = orderStatusLabel;
   protected readonly chargesServiceFee = chargesServiceFee;
   protected readonly countries = countries;
+  protected readonly stepIcon = stepIcon;
+  /** The two the airlines' documents and the server know (TravellerGenderType). */
+  protected readonly genders = [
+    { value: 'Female', icon: 'M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 14v7M9 18h6' },
+    { value: 'Male', icon: 'M10 19a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM13.5 10.5 20 4M15 4h5v5' },
+  ] as const;
 
   protected readonly orderId = inject(ActivatedRoute).snapshot.paramMap.get('orderId') ?? '';
   protected readonly state = signal<PageState>({ kind: 'loading' });
@@ -176,6 +195,9 @@ export class BookingPage {
     validators: [Validators.required],
   });
   protected readonly submitted = signal(false);
+  /** Presentation only: a payment request is under way, and a booking was confirmed on this visit. */
+  protected readonly paying = signal(false);
+  protected readonly celebrate = signal(false);
   private cancellationKey: string | null = null;
   private readonly stepHeading = viewChild<ElementRef<HTMLElement>>('stepHeading');
 
@@ -376,6 +398,75 @@ export class BookingPage {
   protected travellerLabel(type: TravellerType, index: number): string {
     const kind = type === 'Child' ? 'Child' : type === 'Infant' ? 'Infant' : 'Adult';
     return `Traveller ${index + 1} (${kind.toLowerCase()})`;
+  }
+
+  /** "Ada Testperson", as typed so far. */
+  protected travellerName(traveller: Traveller): string {
+    const { givenNames, surname } = traveller.controls;
+    return [givenNames.value.trim(), surname.value.trim()].filter(Boolean).join(' ');
+  }
+
+  protected initials(traveller: Traveller): string {
+    const { givenNames, surname } = traveller.controls;
+    return [givenNames.value, surname.value]
+      .map((name) => name.trim().charAt(0).toUpperCase())
+      .join('');
+  }
+
+  /** How much of a traveller's card is right, from 0 to 1: its ring. The form's own rules decide. */
+  protected filledShare(traveller: Traveller): number {
+    const { givenNames, surname, dateOfBirth, gender, ...document } = traveller.controls;
+    const needed: AbstractControl[] = [givenNames, surname, dateOfBirth, gender];
+    if (this.documentsRequired()) {
+      needed.push(
+        document.documentNumber,
+        document.issuingCountry,
+        document.nationality,
+        document.expiryDate,
+      );
+    }
+    return needed.filter((control) => control.valid).length / needed.length;
+  }
+
+  /** "36 years · Adult" on the day the server counts ages, once the date of birth fits the traveller's type. */
+  protected ageText(traveller: Traveller): string | null {
+    const { dateOfBirth, type } = traveller.controls;
+    const state = this.state();
+    const ageOn = state.kind === 'ready' ? ageOnDate(state.order) : null;
+    if (!dateOfBirth.value || dateOfBirth.invalid || !ageOn) {
+      return null;
+    }
+    const age = ageAt(dateOfBirth.value, ageOn);
+    const years = age < 1 ? 'Under 1 year' : `${age} ${age === 1 ? 'year' : 'years'}`;
+    return `${years} · ${type.value}`;
+  }
+
+  /** Enter moves to the next field of the form; on the last one it continues, as the button does. */
+  protected nextField(event: Event): void {
+    const field = event.target as HTMLElement;
+    if (!field.matches('input, select') || field.closest('dialog')) {
+      return;
+    }
+    const form = field.closest('form')!;
+    const fields = [...form.querySelectorAll<HTMLInputElement>('input, select')].filter(
+      (f) =>
+        !f.disabled &&
+        !f.closest('[hidden], dialog') &&
+        // Of a group of radios, the one the keyboard would reach.
+        (f.type !== 'radio' ||
+          f ===
+            (form.querySelector(`[name="${f.name}"]:checked`) ??
+              form.querySelector(`[name="${f.name}"]`))),
+    );
+    const radio = field.matches('[type="radio"]');
+    const at = fields.findIndex(
+      (f) => f === field || (radio && f.name === (field as HTMLInputElement).name),
+    );
+    const next = fields[at + 1];
+    if (next) {
+      event.preventDefault();
+      next.focus();
+    }
   }
 
   /** Travellers the customer folded away. One with a detail to correct always shows. */
@@ -843,6 +934,7 @@ export class BookingPage {
   }
 
   private async checkout(key: string, attempt: number, challenged = false): Promise<void> {
+    this.paying.set(true); // until act() ends
     // 200 with the outcome, or 202 while it is being settled: the same body either way.
     const result: CheckoutResponse = await this.api.invoke(checkoutOrder, {
       orderId: this.orderId,
@@ -859,6 +951,7 @@ export class BookingPage {
     switch (result.outcome) {
       case 'Booked':
         this.endAttempt();
+        this.celebrate.set(true);
         this.message.set(null);
         return;
       case 'BookingPending':
@@ -907,6 +1000,7 @@ export class BookingPage {
             this.message.set({ tone: 'info', text: 'Your bank asks you to confirm this payment…' });
             // Whatever the check's result, the same request once more: the server asks Stripe and answers (declined,
             // booked, or a check still to complete), never the browser.
+            this.paying.set(false); // the bank's own window is on top now
             await stripe.handleNextAction({ clientSecret: result.customerAction });
             await this.checkout(key, attempt + 1, true);
             return;
@@ -957,6 +1051,7 @@ export class BookingPage {
       }
     } finally {
       this.busy.set(false);
+      this.paying.set(false);
     }
   }
 
@@ -1221,9 +1316,8 @@ export class BookingPage {
         phoneControl.setValue(profile.value.contactPhone);
       }
     }
-    if (saved.status === 'fulfilled') {
-      this.savedProfiles.set(saved.value.travellers ?? []);
-    }
+    // Always a new list, so the page also shows what the profile filled in above.
+    this.savedProfiles.set(saved.status === 'fulfilled' ? [...(saved.value.travellers ?? [])] : []);
   }
 
   // Asked only when this browser saved them before (a per-viewer convenience): a new booking has none, and asking
@@ -1347,10 +1441,20 @@ function ageOnDate(order: OrderResponse): string | null {
 }
 
 /**
+ * Full years from a date of birth to another date, counted as the server counts them (DateOnly.AddYears): a 29 February
+ * birthday falls on 28 February in a year without one. Both are yyyy-MM-dd.
+ */
+function ageAt(birth: string, on: string): number {
+  const [by, bm, bd] = birth.split('-').map(Number);
+  const [ry, rm, rd] = on.split('-').map(Number);
+  const leapYear = (ry % 4 === 0 && ry % 100 !== 0) || ry % 400 === 0;
+  const birthday = bm === 2 && bd === 29 && !leapYear ? 28 : bd;
+  return ry - by - (rm < bm || (rm === bm && rd < birthday) ? 1 : 0);
+}
+
+/**
  * QA BUG-005: a date of birth that does not fit the traveller's type on the date ages are counted on (infants under 2,
  * children 2 to 11, adults 12 and over), flagged on that traveller before anything is sent. The server checks again.
- * The age is counted as the server counts it (DateOnly.AddYears): a 29 February birthday falls on 28 February in a
- * year without one.
  */
 export function ageForType(type: TravellerType, ageOn: string | null): ValidatorFn {
   return (control: AbstractControl<string>): ValidationErrors | null => {
@@ -1358,11 +1462,7 @@ export function ageForType(type: TravellerType, ageOn: string | null): Validator
     if (!ageOn || !birth || !/^\d{4}-\d{2}-\d{2}$/.test(birth)) {
       return null;
     }
-    const [by, bm, bd] = birth.split('-').map(Number);
-    const [ry, rm, rd] = ageOn.split('-').map(Number);
-    const leapYear = (ry % 4 === 0 && ry % 100 !== 0) || ry % 400 === 0;
-    const birthday = bm === 2 && bd === 29 && !leapYear ? 28 : bd;
-    const age = ry - by - (rm < bm || (rm === bm && rd < birthday) ? 1 : 0);
+    const age = ageAt(birth, ageOn);
     const fits =
       type === 'Infant' ? age >= 0 && age < 2 : type === 'Child' ? age >= 2 && age < 12 : age >= 12;
     return fits ? null : { ageForType: true };

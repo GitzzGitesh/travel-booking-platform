@@ -2758,3 +2758,14 @@ html.vt-shared::view-transition-new(product-pill),
     backdrop-filter: none;
   }
 }
+
+/* The booking page's total and button stay at the foot of small screens (.go-bar): the page ends above them. */
+@media (max-width: 1023.98px) {
+  body:has(.go-bar) {
+    padding-block-end: calc(var(--tab-bar-h) + env(safe-area-inset-bottom) + 5rem);
+  }
+
+  html:has(.go-bar) {
+    scroll-padding-block-end: calc(var(--tab-bar-h) + env(safe-area-inset-bottom) + 6rem);
+  }
+}

@@ -27,16 +27,13 @@ test.describe('customer sign-in', () => {
 
     await expect(page).toHaveTitle('Sign in | Ahlan Trips');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+    await expect(page.getByRole('alert')).toContainText('Sign-in was cancelled');
+    await page.getByText('Create account').click();
+    await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('alert')).toContainText(
       'Sign-in is not available right now',
     );
-    await expect(
-      page.getByRole('button', { name: 'Sign in', exact: true }),
-    ).toBeDisabled();
-    await page.getByText('Create account').click();
-    await expect(
-      page.getByRole('button', { name: 'Create account' }),
-    ).toBeDisabled();
+    await expect(page).toHaveURL(/\/sign-in/); // it goes nowhere
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       'content',
       'noindex',

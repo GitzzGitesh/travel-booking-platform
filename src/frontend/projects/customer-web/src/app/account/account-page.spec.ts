@@ -115,7 +115,7 @@ describe('AccountPage', () => {
     expect(element().querySelector<HTMLInputElement>('#profile-email')?.value).toBe(
       'ada@example.com',
     );
-    expect(element().querySelector<HTMLSelectElement>('select.code')?.value).toBe('TN');
+    expect(element().querySelector('.phone .code')?.textContent).toContain('+216');
     expect(element().querySelector<HTMLInputElement>('#profile-phone')?.value).toBe('20123456');
     expect(element().textContent).toContain('never a passport or ID number');
     expect(element().textContent).toContain('Send me offers by email.');
