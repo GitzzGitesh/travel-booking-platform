@@ -4,7 +4,9 @@ This page lists every question the development team needs the business (Ahlan Tr
 
 Most rows have a **default in the code**. That default is safe: the application already works with it and does nothing irreversible. Each answer replaces a default; none of the defaults block development.
 
-Last updated: 2026-12-28.
+Last updated: 2027-01-01. Problems found and not fixed yet are in [`../quality/known-issues.md`](../quality/known-issues.md).
+
+**Needed first, before Staging:** the issuer details printed on tickets and vouchers (CQ-5, Q30) and the public website address (CQ-7, Q32).
 
 ## 1. Blocking production: needed before going live
 
@@ -30,7 +32,7 @@ Last updated: 2026-12-28.
 | 13 | Should **TND prices be rounded** (for example to 0.010) so every gateway can charge them? | **Q21** | No rounding. An amount the gateway cannot charge exactly is refused, and the customer is told they were not charged |
 | 14 | **Charge currencies:** may we charge in TND (and INR)? In which currency does the gateway settle, and who carries the FX risk? | Q5, ADR 0019 R9 | We charge the supplier's quoted currency and never convert |
 | 15 | **Refund thresholds:** above which amount does a refund need a second approver? Do we charge a cancellation fee? | Q11, ADR 0027 | Every refund needs a second approver; no cancellation fee |
-| 16 | **Promotions:** which real offers or discounts may the home page show, and who approves them? | Q17 | No discounts are shown |
+| 16 | **Promotions:** which real offers or discounts may the home page show, and who approves them? | Q17 | No discounts are shown on the home page. Promo codes exist since C7 (CQ-8, Q33), and none is published |
 | 23 | **A booking found after the payment hold was released:** keep it and ask the customer to pay again, or always cancel it at the supplier? | **Q24**, ADR 0040 | Always cancelled at the supplier, never charged; staff may accept it only while the hold is still held |
 
 ## 3. Legal and compliance (for counsel)
@@ -42,7 +44,7 @@ Last updated: 2026-12-28.
 | 19 | **Legal texts and consent:** the terms of sale (agency fee, withdrawal right, price validity, cancellation and refund), the privacy notice (INPDP, foreign recipients, retention), the cookie policy and whether a banner is needed, the legal notice (legal name, registration and tax IDs, licence and ONTT guarantee, director of publication, host), their languages, and whether terms acceptance is recorded per order | **Q25**, CUS-23, CMP-02 | Draft page shells with no legal wording, marked noindex; no terms checkbox at checkout and no cookie banner |
 | 20 | **Languages** besides English | — | English only |
 | 21 | **Customer self-service cancellation:** may customers cancel at the supplier themselves, without staff, and for which products and fare types? | **Q22** | Customers only ask; staff cancel. Customers see an indicative refund quote first, which binds nothing |
-| 22 | **Itinerary receipt content:** what must the itinerary and e-ticket email legally contain (IATA Resolution 722f, carrier notices, baggage and conditions of carriage)? Is a PDF attachment required, and French and Arabic versions? | **Q23** | An English HTML itinerary and email, labelled "Itinerary"; the airline's e-ticket record is authoritative; no PDF |
+| 22 | **Itinerary receipt content:** what must the itinerary and e-ticket email legally contain (IATA Resolution 722f, carrier notices, baggage and conditions of carriage)? Is a PDF attachment required, and French and Arabic versions? | **Q23** | An English HTML itinerary and email, labelled "Itinerary"; the airline's e-ticket record is authoritative. Since C5 the same content is also an English PDF, attached and downloadable (CQ-5, Q30, ADR 0053) |
 | 23 | **Device storage consent:** does the decorative logo intro's `localStorage` flag (`ahlan.intro.v1`, no PII, never sent to the server) need consent in the target markets (ePrivacy, EU/UK), or does it count as strictly necessary? | Q2, ADR 0041 | The flag is written after the first visit's intro; if consent is needed, the intro falls back to `sessionStorage` or is not shown |
 
 ## 4. Supplier facts to confirm with Amadeus
@@ -54,7 +56,8 @@ These go to Amadeus or the account manager, not to the business itself. The ques
 - route and market coverage;
 - rate limits;
 - how long a priced offer stays bookable (our placeholder is 15 minutes);
-- which error codes mean sold out, expired or price changed.
+- which error codes mean sold out, expired or price changed;
+- whether a search can return a flight that has already left, or a same-day return that leaves before the outbound lands, and how close to departure a ticket can still be issued ([known issues](../quality/known-issues.md) KI-1 and KI-2).
 
 ## 4b. Back office (from the back-office plan, 2026-12-28)
 
@@ -116,7 +119,7 @@ These are working and recorded in their ADRs. The business can keep them or chan
 - A supplier booking that is not as agreed goes to staff review; staff decide within the payment-hold deadline (Q15, ADR 0025).
 - Releasing a legal hold needs a second approver, and a 30-day grace period applies before the purge (Q16, ADR 0026).
 - Customers ask to cancel and see an indicative refund quote; staff complete every cancellation (Q22).
-- The itinerary and e-ticket email are English HTML, labelled "Itinerary", with no PDF (Q23).
+- The itinerary and e-ticket email are English HTML, labelled "Itinerary", with the same content as a PDF (Q23, Q30, ADR 0053).
 - A booking found after the payment hold was released is cancelled at the supplier and never charged (Q24, ADR 0040).
 - The legal pages are draft shells with no legal wording, kept out of search engines; no terms checkbox and no cookie banner until counsel answers (Q25).
 - Customer account data is kept until the customer deletes it; marketing email is off until an explicit opt-in against a versioned draft wording; up to 9 saved travellers, never with documents (Q26, Q27, ADR 0051).

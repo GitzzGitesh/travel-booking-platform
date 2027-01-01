@@ -95,7 +95,7 @@ Also:
 | `docs/requirements/` | Scope, non-functional requirements, glossary, open business questions |
 | `docs/architecture/` | Overview, booking/payment lifecycles, provider integration, security, observability |
 | `docs/adr/` | Architecture decisions (MADR-lite). Accepted ADRs are immutable; supersede them instead |
-| `docs/quality/` | Testing strategy, failure-scenario catalog, definition of done |
+| `docs/quality/` | Testing strategy, failure-scenario catalog, known issues, definition of done |
 | `docs/runbooks/` | Operational runbooks, written alongside the features they cover |
 
 ## Definition of Done (summary)
