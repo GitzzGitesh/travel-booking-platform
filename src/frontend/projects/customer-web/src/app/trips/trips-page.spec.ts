@@ -145,6 +145,109 @@ describe('TripsPage', () => {
     expect(trips()[0].textContent).toContain('Tue 1 Sept – Fri 4 Sept');
   });
 
+  // CUS-17: the product as an icon with a text alternative, and the status in its tone.
+  it('marks each trip with its product and tones its status', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TripsPage);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne((r) => r.url === '/api/v1/orders')
+      .flush({
+        orders: [
+          order('A', 'Confirmed', 'Hotel'),
+          order('B', 'Pending'),
+          order('C', 'Failed'),
+          order('D', 'Abandoned'),
+          order('E', 'Cancelled', 'Hotel'),
+          order('F', 'AwaitingPayment'),
+        ],
+        nextCursor: null,
+      });
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    const trips = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li.trip')];
+
+    const products = trips.map((trip) => trip.querySelector('.trip-product')!);
+    expect(products.map((p) => p.querySelector('.visually-hidden')?.textContent)).toEqual([
+      'Hotel',
+      'Flight',
+      'Flight',
+      'Flight',
+      'Hotel',
+      'Flight',
+    ]);
+    for (const product of products) {
+      expect(product.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+    expect(products[0].querySelector('circle')).not.toBeNull(); // the bed
+    expect(products[1].querySelector('circle')).toBeNull(); // the plane
+
+    const badges = trips.map((trip) => trip.querySelector('.badge')!);
+    expect(badges.every((badge) => badge.classList.contains('badge'))).toBe(true);
+    expect(badges[0].classList).toContain('badge-success');
+    expect(badges[1].classList).toContain('badge-info');
+    for (const ended of badges.slice(2, 5)) {
+      expect(ended.classList).toContain('badge-muted');
+    }
+    expect(badges[5].className.trim()).toBe('badge');
+  });
+
+  // CUS-17: an empty tab with older pages still to load says so, with the button to load them right below.
+  it('says a tab is empty only in the latest bookings while older pages remain', async () => {
+    vi.setSystemTime(new Date('2026-10-18T10:00:00Z'));
+    const pastStay = order('H', 'Confirmed', 'Hotel');
+    pastStay.items[0] = {
+      ...pastStay.items[0],
+      hotel: {
+        hotel: 'Harbour View Hotel',
+        address: '1 Quay Street',
+        checkIn: '2026-09-01',
+        checkOut: '2026-09-04',
+        nights: 3,
+        room: 'Double room',
+        board: 'RoomOnly',
+      },
+    } as (typeof pastStay.items)[0];
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TripsPage);
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/v1/session').flush({ customerId: 'cust-1' });
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne((r) => r.url === '/api/v1/orders')
+      .flush({ orders: [pastStay], nextCursor: 'c1' });
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const empty = element.querySelector('p.state')!;
+    expect(empty.textContent?.trim()).toBe('No upcoming trips in your latest bookings.');
+    expect(element.querySelector('ul.trip-list')).toBeNull();
+    const more = empty.nextElementSibling as HTMLButtonElement;
+    expect(more.tagName).toBe('BUTTON');
+    expect(more.textContent?.trim()).toBe('Show older trips');
+
+    more.click();
+    await vi.advanceTimersByTimeAsync(0);
+    http
+      .expectOne((r) => r.url === '/api/v1/orders' && r.params.get('cursor') === 'c1')
+      .flush({ orders: [], nextCursor: null });
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    expect(element.querySelector('p.state')?.textContent?.trim()).toBe('No upcoming trips.');
+    expect(element.querySelector('button.btn-outline')).toBeNull();
+  });
+
   // BUG-003: signing out (from the header) takes the customer's trips off the screen at once.
   it('drops the trips from the screen when the customer signs out', async () => {
     TestBed.configureTestingModule({

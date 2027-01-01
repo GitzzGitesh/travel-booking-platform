@@ -70,7 +70,7 @@ test.describe('customer account', () => {
     const editor = page.getByRole('dialog', { name: 'Add a traveller' });
     await editor.getByLabel('Given names').fill('Grace');
     await editor.getByLabel('Surname').fill('Testperson');
-    await editor.getByLabel('Date of birth').fill('1988-03-02');
+    await editor.getByRole('textbox', { name: 'Date of birth' }).fill('1988-03-02');
     await editor.getByLabel('Female').check();
     await editor.getByRole('checkbox').check();
     await expectNoAccessibilityViolations(page);

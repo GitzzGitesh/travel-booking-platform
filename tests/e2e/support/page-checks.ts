@@ -49,3 +49,44 @@ export async function expectShellLandmarks(page: Page, brand: string): Promise<v
   await page.keyboard.press('Enter');
   await expect(page.locator('main#main-content')).toBeFocused();
 }
+
+/** The widths every customer page must fit (CUS-28): a small phone, a tablet and a desktop. */
+export const responsiveWidths = [360, 768, 1440] as const;
+
+/**
+ * Fails when the page scrolls sideways at the current width, naming the elements that stick out past the viewport
+ * (CUS-28). Polled, so a layout that settles after a resize is not reported mid-reflow.
+ */
+export async function expectNoHorizontalScroll(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = document.documentElement;
+        if (root.scrollWidth <= root.clientWidth) return [];
+        const describe = (element: Element) =>
+          element.tagName.toLowerCase() +
+          (element.id ? `#${element.id}` : '') +
+          [...element.classList].map((name) => `.${name}`).join('');
+        return [...document.body.querySelectorAll('*')]
+          .filter((element) => element.getBoundingClientRect().right > root.clientWidth + 0.5)
+          .slice(0, 10)
+          .map(describe)
+          .concat(`scrollWidth ${root.scrollWidth} > clientWidth ${root.clientWidth}`);
+      }),
+    )
+    .toEqual([]);
+}
+
+/**
+ * Checks the page as it stands at 360, 768 and 1440 px: no horizontal scroll and no axe violation at each width, then
+ * puts the original viewport back so the journey carries on as before.
+ */
+export async function expectFitsEveryWidth(page: Page): Promise<void> {
+  const original = page.viewportSize();
+  for (const width of responsiveWidths) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectNoHorizontalScroll(page);
+    await expectNoAccessibilityViolations(page);
+  }
+  if (original) await page.setViewportSize(original);
+}

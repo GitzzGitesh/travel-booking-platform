@@ -83,56 +83,70 @@ type When = 'upcoming' | 'past';
             </div>
           </fieldset>
           @if (shown().length === 0) {
+            <!-- CUS-17: with older pages still to load, this tab is empty only in the latest bookings. -->
             <p class="card state note">
-              {{ when() === 'upcoming' ? 'No upcoming trips.' : 'No past trips.' }}
+              {{ when() === 'upcoming' ? 'No upcoming trips' : 'No past trips'
+              }}{{ nextCursor() ? ' in your latest bookings' : '' }}.
             </p>
-          }
-          <ul class="trip-list">
-            @for (order of shown(); track order.orderId) {
-              @let item = order.items[0];
-              <li class="card trip lift">
-                <div class="trip-main">
-                  <a class="trip-title" [routerLink]="['/booking', order.orderId]">
-                    @if (item?.flight?.legs?.length) {
-                      @let codes = route(item!);
-                      <span class="codes">{{ codes[0] }}</span>
-                      <span aria-hidden="true">→</span>
-                      <span class="visually-hidden"> to </span>
-                      <span class="codes">{{ codes[1] }}</span>
-                    } @else if (item?.hotel) {
-                      {{ item!.hotel!.hotel }}
-                    } @else {
-                      {{ item?.product === 'Hotel' ? 'Hotel stay' : 'Flight' }}
+          } @else {
+            <ul class="trip-list">
+              @for (order of shown(); track order.orderId) {
+                @let item = order.items[0];
+                @let hotel = item?.product === 'Hotel';
+                <li class="card trip lift">
+                  <div class="trip-main">
+                    <div class="trip-head">
+                      <!-- CUS-17: the product as an icon, and as text for screen readers. -->
+                      <span class="trip-product">
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          @if (hotel) {
+                            <path d="M3 6v13M3 15h18v4M21 15v-3a3 3 0 0 0-3-3h-7v6" />
+                            <circle cx="7" cy="12" r="1.5" />
+                          } @else {
+                            <path d="M2 16l20-6-3 9-5-3-4 3 1-5z" />
+                          }
+                        </svg>
+                        <span class="visually-hidden">{{ hotel ? 'Hotel' : 'Flight' }}</span>
+                      </span>
+                      <a class="trip-title" [routerLink]="['/booking', order.orderId]">
+                        @if (item?.flight?.legs?.length) {
+                          @let codes = route(item!);
+                          <span class="codes">{{ codes[0] }}</span>
+                          <span aria-hidden="true">→</span>
+                          <span class="visually-hidden"> to </span>
+                          <span class="codes">{{ codes[1] }}</span>
+                        } @else if (item?.hotel) {
+                          {{ item!.hotel!.hotel }}
+                        } @else {
+                          {{ item?.product === 'Hotel' ? 'Hotel stay' : 'Flight' }}
+                        }
+                      </a>
+                    </div>
+                    <ul class="meta-list trip-facts">
+                      @if (item && dates(item); as span) {
+                        <li>{{ span }}</li>
+                      }
+                      @if (item?.flight?.legs?.length === 2) {
+                        <li>Return</li>
+                      }
+                      <li>Booked {{ instantDate(order.createdAt) }}</li>
+                    </ul>
+                    <span class="badge" [class]="badgeTone(order.status)">{{
+                      statusLabel(order.status)
+                    }}</span>
+                  </div>
+                  @if (order.items[0]; as item) {
+                    @if (item.bookingReference) {
+                      <span class="trip-reference"
+                        >Reference <strong>{{ item.bookingReference }}</strong></span
+                      >
                     }
-                  </a>
-                  <ul class="meta-list trip-facts">
-                    @if (item && dates(item); as span) {
-                      <li>{{ span }}</li>
-                    }
-                    @if (item?.flight?.legs?.length === 2) {
-                      <li>Return</li>
-                    }
-                    <li>Booked {{ instantDate(order.createdAt) }}</li>
-                  </ul>
-                  <span
-                    class="badge"
-                    [class.badge-success]="
-                      order.status === 'Confirmed' || order.status === 'PartiallyConfirmed'
-                    "
-                    >{{ statusLabel(order.status) }}</span
-                  >
-                </div>
-                @if (order.items[0]; as item) {
-                  @if (item.bookingReference) {
-                    <span class="trip-reference"
-                      >Reference <strong>{{ item.bookingReference }}</strong></span
-                    >
+                    <span class="tabular trip-price">{{ formatMoney(item.agreedPrice) }}</span>
                   }
-                  <span class="tabular trip-price">{{ formatMoney(item.agreedPrice) }}</span>
-                }
-              </li>
-            }
-          </ul>
+                </li>
+              }
+            </ul>
+          }
           @if (nextCursor()) {
             <button
               type="button"
@@ -187,8 +201,33 @@ type When = 'upcoming' | 'past';
       justify-items: start;
       gap: var(--space-1);
     }
+    .trip-head {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+    /* The product icon in a small round tint. */
+    .trip-product {
+      display: inline-grid;
+      place-items: center;
+      flex: none;
+      width: 2rem;
+      height: 2rem;
+      border-radius: var(--radius-pill);
+      background: var(--color-fill);
+      color: var(--color-ink-2);
+    }
+    /* Ended without a booking: quieter than the live statuses. */
+    .badge-muted {
+      background: transparent;
+      color: var(--color-muted);
+      box-shadow: inset 0 0 0 1px var(--color-line);
+    }
     .trip-title {
       display: inline-flex;
+      flex-wrap: wrap;
+      min-width: 0;
       align-items: baseline;
       gap: var(--space-2);
       font-size: var(--text-xl);
@@ -227,6 +266,7 @@ type When = 'upcoming' | 'past';
       color: var(--color-muted);
     }
     .trip-reference strong {
+      overflow-wrap: anywhere;
       font-size: var(--text-xl);
       font-weight: 700;
       letter-spacing: 0.06em;
@@ -285,6 +325,7 @@ export class TripsPage {
   protected readonly formatMoney = formatMoney;
   protected readonly instantDate = instantDate;
   protected readonly statusLabel = orderStatusLabel;
+  protected readonly badgeTone = tripBadgeTone;
   protected readonly whenOptions: readonly { value: When; label: string }[] = [
     { value: 'upcoming', label: 'Upcoming' },
     { value: 'past', label: 'Past' },
@@ -373,6 +414,26 @@ export class TripsPage {
     const page = await this.api.invoke(listMyOrders, { limit: 20, cursor });
     this.orders.update((orders) => [...orders, ...page.orders]);
     this.nextCursor.set(page.nextCursor);
+  }
+}
+
+/**
+ * The status badge's tone (CUS-17): success once booked, info while it is being confirmed, muted once it ended without
+ * a trip (not booked, expired or cancelled), and the plain badge otherwise.
+ */
+export function tripBadgeTone(status: string): string {
+  switch (status) {
+    case 'Confirmed':
+    case 'PartiallyConfirmed':
+      return 'badge-success';
+    case 'Pending':
+      return 'badge-info';
+    case 'Failed':
+    case 'Abandoned':
+    case 'Cancelled':
+      return 'badge-muted';
+    default:
+      return '';
   }
 }
 

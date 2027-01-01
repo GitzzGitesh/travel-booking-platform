@@ -172,8 +172,9 @@ h1 {
   color: var(--color-muted);
 }
 
-/* The booking reference: large and tracked, the thing the traveller keeps. */
+/* The booking reference: large and tracked, the thing the traveller keeps. Long references wrap (CUS-28). */
 .reference {
+  overflow-wrap: anywhere;
   font-size: var(--text-4xl);
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -274,6 +275,7 @@ h1 {
 
 /* E-ticket numbers (ADR 0036): tabular and lightly tracked, like the booking reference. */
 .tickets {
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
 }
