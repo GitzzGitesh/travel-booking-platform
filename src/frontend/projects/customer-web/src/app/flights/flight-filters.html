@@ -17,6 +17,7 @@
       [id]="idPrefix() + '-' + range.key"
       [max]="range.max"
       [value]="range.index"
+      [style.--range-fill]="range.max ? (range.index / range.max) * 100 + '%' : '100%'"
       [attr.aria-valuetext]="range.valueText"
       [attr.aria-describedby]="idPrefix() + '-' + range.key + '-value'"
       (input)="setRange(range.key, +$any($event.target).value)"

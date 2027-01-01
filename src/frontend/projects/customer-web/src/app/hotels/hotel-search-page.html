@@ -209,7 +209,11 @@
             <ol class="offers">
               @for (offer of current.offers; track offer.offerId; let offerIndex = $index) {
                 @let isSelected = selectedOfferId() === offer.offerId;
-                <li class="offer card" [class.selected]="isSelected">
+                <li
+                  class="offer card arrive"
+                  [style.--i]="offerIndex"
+                  [class.selected]="isSelected"
+                >
                   @if (isSelected) {
                     <span class="badge badge-dark selected-badge" aria-hidden="true">Selected</span>
                   }

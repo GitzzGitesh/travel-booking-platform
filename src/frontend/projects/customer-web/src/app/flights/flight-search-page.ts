@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  InjectionToken,
   afterNextRender,
   computed,
   inject,
@@ -45,11 +46,15 @@ import { LandingIntro } from '../home/landing-intro';
 import { landingHeading, landingRouteFor, type LandingRoute } from '../home/landing-routes';
 import { suggestedRoutes } from '../home/popular-routes';
 import { SearchHero } from '../ui/search-hero';
+import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { Pop, ShakeTurn } from '../ui/pop';
+import { Ripple } from '../ui/ripple';
 import { SearchButton } from '../ui/search-button';
 import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { displayLocale } from '../display-locale';
-import { formatMoney } from './flight-format';
+import { FareFacts } from './fare-facts';
+import { formatMoney, localDate, localTime } from './flight-format';
+import { RouteLine } from './route-line';
 import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
 import { FlightResults } from './flight-results';
 import { dayMonth, shortLabel } from '../ui/calendar';
@@ -60,6 +65,12 @@ import { AirportCombobox } from './search/airport-combobox';
 /** Mirrors the API's limits (PassengerMix, FlightSearchRequest). The server remains the authority. */
 const maxSeatedPassengers = 9;
 const airportCode = /^[A-Za-z]{3}$/;
+
+/** The loading stage shows for at least this long, so a fast answer never flashes it. Unit tests set it to 0. */
+export const SEARCH_MINIMUM_MS = new InjectionToken<number>('SEARCH_MINIMUM_MS', {
+  providedIn: 'root',
+  factory: () => 900,
+});
 
 type SearchState =
   | { readonly kind: 'idle' }
@@ -153,6 +164,9 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
   imports: [
     ReactiveFormsModule,
     FlightResults,
+    FareFacts,
+    RouteLine,
+    Ripple,
     DateRangePicker,
     TravellerPicker,
     SearchHero,
@@ -165,7 +179,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     AirportCombobox,
   ],
   templateUrl: './flight-search-page.html',
-  styleUrl: './flight-search-page.css',
+  styleUrls: ['./flight-search-page.css', './flight-loading.css', './flight-choice.css'],
 })
 export class FlightSearchPage {
   private readonly api = inject(Api);
@@ -179,6 +193,19 @@ export class FlightSearchPage {
   >({
     kind: 'idle',
   });
+  private readonly minimumMs = inject(SEARCH_MINIMUM_MS);
+  private readonly outcome = viewChild<ElementRef<HTMLElement>>('outcome');
+  private readonly choiceDialog = viewChild<ElementRef<HTMLDialogElement>>('choiceDialog');
+  /** The offer last chosen: closing the selection returns to its button. */
+  private chosenOfferId = '';
+  protected readonly loadingLines = [
+    'Checking fares with airlines...',
+    'Finding the best seats...',
+    'Almost there...',
+  ];
+  protected readonly closeOnBackdropClick = closeOnBackdropClick;
+  protected readonly localTime = localTime;
+  protected readonly localDate = localDate;
   private readonly resultsHeading = viewChild<ElementRef<HTMLElement>>('resultsHeading');
   private readonly searchForm = viewChild.required<ElementRef<HTMLFormElement>>('searchForm');
 
@@ -351,9 +378,12 @@ export class FlightSearchPage {
 
     this.state.set({ kind: 'loading' });
     this.selection.set({ kind: 'none' });
+    this.scrollToOutcome();
+    const startedAt = performance.now();
+    let next: SearchState;
     try {
       const response = await this.api.invoke(searchFlights, { body });
-      this.state.set({
+      next = {
         kind: 'results',
         searchId: response.searchId,
         offers: response.offers,
@@ -361,10 +391,15 @@ export class FlightSearchPage {
         airlines: new Map((response.airlines ?? []).map((airline) => [airline.code, airline.name])),
         roundTrip: !!body.returnDate,
         query: body,
-      });
+      };
     } catch (error) {
-      this.state.set(toErrorState(error));
+      next = toErrorState(error);
     }
+    const left = this.minimumMs - (performance.now() - startedAt);
+    if (left > 0) {
+      await new Promise((resolve) => setTimeout(resolve, left));
+    }
+    this.state.set(next);
     this.focusResults();
   }
 
@@ -375,6 +410,7 @@ export class FlightSearchPage {
       return; // One save at a time: no double submits.
     }
 
+    this.chosenOfferId = offerId;
     this.selection.set({ kind: 'saving', offerId });
     let outcome: SelectionState;
     try {
@@ -393,9 +429,7 @@ export class FlightSearchPage {
       return;
     }
     this.selection.set(outcome);
-    afterNextRender(() => this.selectionHeading()?.nativeElement.focus(), {
-      injector: this.injector,
-    });
+    this.openChoice();
   }
 
   protected setTripType(tripType: TripType): void {
@@ -439,19 +473,23 @@ export class FlightSearchPage {
     );
   }
 
+  protected travellersLabel(): string {
+    const state = this.state();
+    if (state.kind !== 'results') return '';
+    return travellersText(state.query);
+  }
+
+  protected flightNumbers(slice: SelectedFlightOfferResponse['slices'][number]): string {
+    return slice.segments.map((segment) => segment.flightNumber).join(' · ');
+  }
+
   /** ["LHR → JFK", "Sun 14 Feb – Sun 21 Feb", "2 travellers", "Economy"], from the search that was sent. */
   protected summary(query: SearchQuery): string[] {
-    const travellers = query.adults + query.children + query.infants;
     const dates = query.returnDate
       ? `${dayMonth(query.departureDate)} – ${dayMonth(query.returnDate)}`
       : shortLabel(query.departureDate);
     const cabin = this.cabins.find((c) => c.value === query.cabin)?.label ?? query.cabin;
-    return [
-      `${query.origin} → ${query.destination}`,
-      dates,
-      `${travellers} ${travellers === 1 ? 'traveller' : 'travellers'}`,
-      cabin,
-    ];
+    return [`${query.origin} → ${query.destination}`, dates, travellersText(query), cabin];
   }
 
   protected modifySearch(): void {
@@ -510,7 +548,51 @@ export class FlightSearchPage {
   }
 
   protected chooseAnotherFlight(): void {
-    this.resultsHeading()?.nativeElement.focus();
+    this.closeChoice();
+  }
+
+  protected closeChoice(): void {
+    this.choiceDialog()?.nativeElement.close();
+  }
+
+  /** However the selection was closed, focus goes back to the button that opened it. */
+  protected returnToOffer(): void {
+    const buttons =
+      this.outcome()?.nativeElement.querySelectorAll<HTMLButtonElement>('button.select') ?? [];
+    [...buttons].find((b) => b.dataset['offer'] === this.chosenOfferId)?.focus();
+  }
+
+  /** Shows the selection over the page (a native modal: focus stays inside, Escape closes) and moves focus to it. */
+  private openChoice(): void {
+    afterNextRender(
+      () => {
+        const dialog = this.choiceDialog()?.nativeElement;
+        if (dialog) {
+          openSheet(dialog);
+          this.selectionHeading()?.nativeElement.focus();
+        }
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Brings the loading stage into view as the search starts. */
+  private scrollToOutcome(): void {
+    afterNextRender(
+      () => {
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        // Just after this frame: browsers drop a smooth scroll begun while the page is still changing height.
+        setTimeout(
+          () =>
+            this.outcome()?.nativeElement.scrollIntoView?.({
+              block: 'start',
+              behavior: reduced ? 'auto' : 'smooth',
+            }),
+          60,
+        );
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Opens the sign-in page (ADR 0052); the customer comes back to the search and selects again. */
@@ -607,9 +689,7 @@ export class FlightSearchPage {
       // F-02 / F-03: this offer can no longer be booked; the customer searches again.
       if (this.isCurrentSelection(selectedOfferId)) {
         this.selection.set({ kind: isProblem(error, 422, 'sold-out') ? 'soldOut' : 'expired' });
-        afterNextRender(() => this.selectionHeading()?.nativeElement.focus(), {
-          injector: this.injector,
-        });
+        this.openChoice();
       }
     } else {
       this.applyPriceCheck(selectedOfferId, {
@@ -657,11 +737,17 @@ export class FlightSearchPage {
   }
 
   // Move focus to the outcome so keyboard and screen-reader users land on it (WCAG 2.2 AA focus management).
+  // The page is already on its way there (scrollToOutcome): a focus that scrolls would cut that short.
   private focusResults(): void {
-    afterNextRender(() => this.resultsHeading()?.nativeElement.focus(), {
+    afterNextRender(() => this.resultsHeading()?.nativeElement.focus({ preventScroll: true }), {
       injector: this.injector,
     });
   }
+}
+
+function travellersText(query: SearchQuery): string {
+  const count = query.adults + query.children + query.infants;
+  return `${count} ${count === 1 ? 'traveller' : 'travellers'}`;
 }
 
 function isProblem(error: unknown, status: number, type: string): boolean {

@@ -68,25 +68,39 @@ const allowances: Record<FareAllowance, { refund: string; change: string } | nul
   Free: { refund: 'Free refund', change: 'Free changes' },
 };
 
+/** One thing the fare includes; the kind chooses its icon. */
+export interface FareFact {
+  readonly kind: 'baggage' | 'refund' | 'change';
+  readonly text: string;
+}
+
 /**
- * What the fare includes, from what the supplier states: e.g. ["1 checked bag (23 kg)", "Refundable with a fee",
- * "Free changes"]. Anything the supplier does not state is left out, never guessed.
+ * What the fare includes, from what the supplier states: e.g. "1 checked bag (23 kg)", "Refundable with a fee",
+ * "Free changes". Anything the supplier does not state is left out, never guessed.
  */
-export function fareSummary(fare: FlightFareResponse): string[] {
-  const parts: string[] = [];
+export function fareFacts(fare: FlightFareResponse): FareFact[] {
+  const facts: FareFact[] = [];
   if (fare.baggage) {
     const bags = fare.baggage.checkedBags;
-    parts.push(
-      bags === 0
-        ? 'No checked bag'
-        : `${bags} checked ${bags === 1 ? 'bag' : 'bags'}${fare.baggage.checkedBagMaxWeightKg ? ` (${fare.baggage.checkedBagMaxWeightKg} kg)` : ''}`,
-    );
+    const weight = fare.baggage.checkedBagMaxWeightKg;
+    facts.push({
+      kind: 'baggage',
+      text:
+        bags === 0
+          ? 'No checked bag'
+          : `${bags} checked ${bags === 1 ? 'bag' : 'bags'}${weight ? ` (${weight} kg)` : ''}`,
+    });
   }
   const refund = allowances[fare.refund];
   const change = allowances[fare.change];
-  if (refund) parts.push(refund.refund);
-  if (change) parts.push(change.change);
-  return parts;
+  if (refund) facts.push({ kind: 'refund', text: refund.refund });
+  if (change) facts.push({ kind: 'change', text: change.change });
+  return facts;
+}
+
+/** The same facts as plain text. */
+export function fareSummary(fare: FlightFareResponse): string[] {
+  return fareFacts(fare).map((fact) => fact.text);
 }
 
 /** An airline's name from the search's airline list (our reference data), or its code when the list does not know it. */

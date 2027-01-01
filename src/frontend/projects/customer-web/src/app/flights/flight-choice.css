@@ -1,0 +1,178 @@
+/*
+ * The selection: a modal in the middle of a blurred, darkened page (a bottom sheet on phones). It fades, rises 12px and
+ * grows from 95% in 280ms, and leaves the same way in reverse (styles.css keeps a closing dialog rendered).
+ */
+dialog.choice {
+  width: 100%;
+  max-width: min(520px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-6);
+}
+
+dialog.choice::backdrop {
+  background-color: rgb(20 18 16 / 0.5);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition:
+    opacity var(--duration-dropdown) var(--ease-out),
+    overlay var(--duration-modal) allow-discrete,
+    display var(--duration-modal) allow-discrete;
+}
+
+dialog.choice[open]::backdrop {
+  background-color: rgb(20 18 16 / 0.5);
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.choice[open]::backdrop {
+    background-color: rgb(20 18 16 / 0.5);
+    opacity: 0;
+  }
+}
+
+@media (min-width: 640px) {
+  dialog.choice {
+    position: fixed;
+    inset: 0;
+    height: fit-content;
+    margin: auto;
+    border-radius: 24px;
+    transform: translateY(12px) scale(0.95);
+    transform-origin: center;
+    transition:
+      opacity var(--duration-dropdown) var(--ease-out),
+      transform var(--duration-modal) var(--ease-smooth),
+      overlay var(--duration-modal) allow-discrete,
+      display var(--duration-modal) allow-discrete;
+  }
+
+  dialog.choice[open] {
+    transform: none;
+  }
+
+  @starting-style {
+    dialog.choice[open] {
+      opacity: 0;
+      transform: translateY(12px) scale(0.95);
+    }
+  }
+}
+
+.choice-close {
+  position: absolute;
+  inset-block-start: var(--space-4);
+  inset-inline-end: var(--space-4);
+  z-index: 1;
+}
+
+.choice h2 {
+  padding-inline-end: var(--space-8);
+  font-size: var(--text-title);
+  font-weight: 700;
+}
+
+/* Focus moved here by the page, never by the person: no ring. */
+.choice h2:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.choice .alert {
+  margin-block-start: var(--space-2);
+  margin-inline-end: 0;
+}
+
+.choice:has(> .alert) {
+  padding-block-start: calc(var(--space-8) + var(--space-4));
+}
+
+.choice .sel-route {
+  font-weight: 500;
+}
+
+.leg {
+  margin-block-start: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-field-focus);
+}
+
+.leg-route {
+  display: grid;
+  grid-template-columns: auto minmax(3rem, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.leg-end {
+  display: grid;
+  font-size: var(--text-sm);
+  color: var(--color-label);
+}
+
+.leg-end.arrives {
+  text-align: end;
+}
+
+.leg-code {
+  font-size: var(--text-figure);
+  line-height: 1.1;
+  color: var(--color-ink);
+}
+
+.leg-time {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.leg-flights {
+  margin-block-start: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-label);
+}
+
+.choice app-fare-facts {
+  display: block;
+  margin-block-start: var(--space-4);
+}
+
+.choice .sel-price {
+  justify-items: start;
+  margin-block-start: var(--space-4);
+}
+
+.choice .sel-breakdown {
+  margin-block: var(--space-3);
+}
+
+.choice .note {
+  padding-block-start: var(--space-3);
+}
+
+.choice .note .icon {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-block-start: 0.125rem;
+}
+
+.choice .price-check {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+}
+
+@media (max-width: 639.98px) {
+  dialog.choice {
+    max-width: 100%;
+    padding: var(--space-5) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+  }
+
+  .leg {
+    padding: var(--space-3) var(--space-4);
+  }
+}

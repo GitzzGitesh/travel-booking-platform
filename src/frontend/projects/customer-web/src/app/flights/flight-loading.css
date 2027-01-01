@@ -1,0 +1,125 @@
+/*
+ * While a search runs: a plane flies along the route over three skeleton cards. When the answer arrives the stage lies
+ * over the results for a moment and fades as they rise in (a cross-fade), then it is gone. Transform and opacity only.
+ */
+.stage {
+  position: relative;
+}
+
+/* Room to scroll the stage up to the header: without it a short page stops half way. */
+.outcome[aria-busy='true'] {
+  min-height: calc(100dvh - var(--header-height));
+}
+
+.loading-stage {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.stage-leave {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  pointer-events: none;
+  animation: stage-out var(--duration-modal) var(--ease-out) both;
+}
+
+@keyframes stage-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.en-route {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+}
+
+.en-route-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+  font-size: var(--text-figure);
+  line-height: 1.1;
+}
+
+/* One line at a time, all in the same place. */
+.en-route-words {
+  display: grid;
+  justify-items: center;
+  font-weight: 600;
+  color: var(--color-label);
+}
+
+.en-route-words span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  animation: en-route-word 3.9s var(--ease-out) calc(var(--i) * 1.3s) infinite;
+}
+
+@keyframes en-route-word {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  6%,
+  29% {
+    opacity: 1;
+    transform: none;
+  }
+
+  34%,
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.sk-card {
+  grid-template-columns: 44px minmax(0, 1fr) 9rem;
+  align-items: center;
+  gap: var(--space-4) var(--space-5);
+  padding: var(--space-5) var(--space-6);
+}
+
+.sk-card .sk-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+}
+
+.sk-card .w-50 {
+  grid-column: 2;
+}
+
+@media (max-width: 639.98px) {
+  .sk-card {
+    grid-template-columns: 44px minmax(0, 1fr);
+    padding: var(--space-4);
+  }
+
+  .sk-card .sk-price {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .en-route {
+    padding: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .en-route-words span {
+    animation: none;
+  }
+
+  .en-route-words span:first-child {
+    opacity: 1;
+  }
+}
