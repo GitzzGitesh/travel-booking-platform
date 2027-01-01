@@ -7,6 +7,8 @@ import {
 import express from 'express';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { publicOrigin } from './app/seo/public-origin';
+import { robotsTxt, sitemapXml } from './app/seo/site-pages';
 import { createServerErrorHandler } from './server-error-handler';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
@@ -28,6 +30,26 @@ const angularApp = new AngularNodeAppEngine();
 
 // This server only renders the Angular app. It hosts no API endpoints: the frontend talks only
 // to the backend Api (ADR 0009, .claude/rules/frontend-angular.md).
+
+/**
+ * For search engines (CUS-25): only a site given its public origin may be crawled (F-145). Read per request, so the
+ * answer follows the host's configuration, not the build's.
+ */
+app.get('/robots.txt', (_req, res) => {
+  res
+    .type('text/plain')
+    .set('Cache-Control', 'no-cache')
+    .send(robotsTxt(publicOrigin(process.env['PUBLIC_ORIGIN'])));
+});
+app.get('/sitemap.xml', (_req, res) => {
+  const sitemap = sitemapXml(publicOrigin(process.env['PUBLIC_ORIGIN']));
+  res.set('Cache-Control', 'no-cache');
+  if (sitemap === null) {
+    res.status(404).type('text/plain').send('Not found');
+    return;
+  }
+  res.type('application/xml').send(sitemap);
+});
 
 /**
  * Serve static files from /browser

@@ -1,4 +1,4 @@
-<app-search-hero product="flights" heading="Search flights">
+<app-search-hero product="flights" [heading]="heading()">
   <form
     #searchForm
     class="search card pass"
@@ -235,6 +235,9 @@
 @let current = state();
 <div class="page content">
   @if (current.kind === 'idle') {
+    @if (landing(); as route) {
+      <app-landing-intro [route]="route" />
+    }
     <app-home-sections />
   } @else {
     <section

@@ -104,6 +104,7 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 | CQ-4 (Q29) | Check-in advice wording on "What happens next". Should next steps show a support phone or WhatsApp line? Should nationality default to Tunisia? (C3) | Generic airline check-in advice (usually online 24 to 48 hours before departure; the airline's rules apply) and a link to `/help`; no phone or WhatsApp line; nationality not preselected | Product owner |
 | CQ-5 (Q30) | The travel documents (PDF): the issuer's legal name, address, licence number, IATA code, phone and email; the legal footer; is an IATA Resolution 722 receipt needed; should the hotel voucher show a price? (C5) | No values invented: the Api and Worker **do not start outside Development** until `Orders:TripDocuments:Issuer` has a legal name, address and email; no legal footer; an itinerary, not a 722 receipt; no price on the voucher | Product owner, Counsel |
 | CQ-6 (Q31) | How often may a customer have their documents emailed again? (C5) | 3 times per order in 24 hours | Product owner |
+| CQ-7 (Q32) | The booking site's public domain, for search engines (depends on Q2). (C6) | None: until `PUBLIC_ORIGIN` is set, `robots.txt` keeps every crawler out | Product owner |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

@@ -43,12 +43,12 @@ describe('HomeSections', () => {
     expect(element.querySelector('.offers')!.textContent).not.toMatch(/%|\d+\s?(TND|EUR|USD)|€|\$/);
   });
 
-  it('links each route from Tunis, and each place, to a filled-in flight search', () => {
+  it('links each route from Tunis to its own page, and each place to a filled-in flight search', () => {
     const board = [...element.querySelectorAll<HTMLAnchorElement>('.board a')];
     expect(board.length).toBeGreaterThan(0);
-    expect(board[0].getAttribute('href')).toBe('/?from=TUN&to=CDG');
+    expect(board[0].getAttribute('href')).toBe('/flights/tunis-to-paris');
     for (const link of board) {
-      expect(link.getAttribute('href')).toMatch(/^\/\?from=TUN&to=[A-Z]{3}$/);
+      expect(link.getAttribute('href')).toMatch(/^\/flights\/tunis-to-[a-z-]+$/);
     }
 
     const places = [...element.querySelectorAll<HTMLAnchorElement>('.places a')];

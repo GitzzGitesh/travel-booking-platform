@@ -12,6 +12,7 @@ Step-by-step procedures for operational situations. A runbook is written **in th
 | `pricing-rules.md` (written) | Pricing module (ADR 0038) | Proposing, approving or retiring markup and service-fee rules; pricing unavailable (503 `try-again` on search) |
 | `staff-access.md` (written) | Managed role grants (ADR 0022) | Granting or revoking staff roles (maker-checker); bootstrap and break-glass |
 | `customer-sign-in.md` (written) | Customer sign-in page and federated sign-out (ADR 0052) | `CustomerSessionRefused (sign-in-failed)`, `CustomerEndSessionUnavailable`; tenant setup and Staging smoke test |
+| `customer-web-seo.md` (written) | Route landing pages, `robots.txt`, `sitemap.xml` and canonical tags: setting `PUBLIC_ORIGIN` (CUS-25) | F-144, F-145; none |
 | `personal-data-retention.md` (written) | Q9/Q10 batch (ADR 0020) | Purge stopped, documents unavailable, `PaymentAttemptLimitRepeated`; document key setup and rotation, legal hold |
 | `booking-pending-confirmation.md` (written) | Booking orchestration (ADR 0021); booked after release (ADR 0040) | `BookingUnresolved`, `BookingMismatch`, `BookingFoundAfterFailure` |
 | `outbox-dead-letters.md` (written) | Outbox dead-letter replay (ADR 0040) | An outbox message given up after 10 attempts (Orders or Payments) |

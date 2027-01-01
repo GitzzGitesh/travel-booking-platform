@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import type { FlightOfferResponse, FlightSegmentResponse } from '@travel-booking/api-client';
 import { installDialogShim } from '../ui/dialog.testing';
 import { FlightSearchPage } from './flight-search-page';
@@ -821,5 +822,36 @@ describe('FlightSearchPage', () => {
       expect($('.selection [role="alert"]').textContent).toContain("couldn't save");
       expect(offerCards().length).toBe(2);
     });
+  });
+});
+
+describe('FlightSearchPage for a suggested route (CUS-25)', () => {
+  it('fills in the route, says what it is, and shows no price', async () => {
+    installDialogShim();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'flights/:route', component: FlightSearchPage }]),
+        { provide: AirportLookup, useClass: FakeAirportLookup },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/flights/tunis-to-paris');
+    document.body.append(harness.fixture.nativeElement as HTMLElement); // focus needs the document
+    await harness.fixture.whenStable();
+    const page = harness.fixture.nativeElement as HTMLElement;
+
+    expect(page.querySelector('h1')?.textContent).toBe('Flights from Tunis (TUN) to Paris (CDG)');
+    expect(page.querySelector<HTMLInputElement>('#origin')?.value).toBe('TUN');
+    expect(page.querySelector<HTMLInputElement>('#destination')?.value).toBe('CDG');
+    const intro = page.querySelector('app-landing-intro')!;
+    expect(intro.textContent).toContain('Choose your dates to see flights from Tunis (TUN) to');
+    expect(intro.textContent).not.toMatch(/\d+\s?(TND|EUR|USD)|€|\$|%/);
+    expect(intro.querySelector('a')?.getAttribute('href')).toMatch(/^\/flights\/tunis-to-/);
+
+    await harness.navigateByUrl('/flights/djerba-to-paris'); // the same page, another route
+    expect(page.querySelector('h1')?.textContent).toBe('Flights from Djerba (DJE) to Paris (CDG)');
+    expect(page.querySelector<HTMLInputElement>('#origin')?.value).toBe('DJE');
+    page.remove();
   });
 });

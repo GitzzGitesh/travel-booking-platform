@@ -109,7 +109,7 @@ Each table below has two parts, matched by ID:
 | CUS-22 | Saved travellers | With consent | `cw/account/saved-travellers.ts`; `/api/v1/customers/me/travellers` (ADR 0051); `CustomerAccountTests` | Verified (C1: API and account page; C3: the booking-page picker, F-136) |
 | CUS-23 | Legal pages and consent | CGV/terms, privacy, cookies, agency identity, withdrawal right, price validity | Batch 7: four prerendered shells (`/legal/terms`, `/legal/privacy`, `/legal/cookies`, `/legal/notice`), linked from the footer, each with a "Draft awaiting counsel" notice, the topics it will cover and robots noindex; only facts already true (company, head office and email; the cookies the site sets). No legal wording | Shells done; texts await counsel (Q25) |
 | CUS-24 | Support, 404 and error pages | Branded 404/500, help | Batch 7 (F-91): a wildcard route to a branded 404 page sent with HTTP 404 and `no-store` (an unknown legal slug too; the URL is never echoed); a static branded 500 page sent by the SSR error handler with HTTP 500 and `no-store`, plain text if it cannot be read; a prerendered help page (`/help`) with the footer contact channels, finding a booking, references, cancellation requests (Q22) and offline-only bookings (Q13); Help in the footer | Done |
-| CUS-25 | Homepage discovery | Popular routes, offers, SEO landing pages | Search form + 3 cards | Partial |
+| CUS-25 | Homepage discovery | Popular routes, offers, SEO landing pages | Home page routes, offers and places; C6: 18 prerendered route pages with a filled-in search, description, Open Graph and canonical tags, `robots.txt` and `sitemap.xml` (off until `PUBLIC_ORIGIN` is set, Q32) | Done |
 | CUS-26 | Promotions and promo codes | Server-side validated discounts | none | Not implemented |
 | CUS-27 | Accessibility | WCAG 2.2 AA | axe on all E2E journeys (`tests/e2e/support/page-checks.ts`) | Verified (EN, LTR) |
 | CUS-28 | Responsive | 360/768/1440, no horizontal scroll | Flights E2E at 360/390/768; C4: `expectNoHorizontalScroll` and `expectFitsEveryWidth` (`tests/e2e/support/page-checks.ts`), `customer-web/responsive.spec.ts` (home, hotels, trips and account signed out, help, a legal page, sign-in, 404, each at 360/768/1440 with axe), and every booking stage, the itinerary and signed-in My trips in the flight and hotel journeys at the three widths; references, ticket numbers and emails wrap (`overflow-wrap: anywhere`) | Done |
@@ -143,7 +143,7 @@ Each table below has two parts, matched by ID:
 | CUS-22 | Traveller profiles with consent | P2 | 5/8/12 | API and account page done in C1; the booking picker done in C3 | Post |
 | CUS-23 | Counsel drafts; pages, footer, terms checkbox with evidence (see CMP-02) | P0 | 3/5/8 | Counsel sign-off; acceptance recorded per order. Shells and footer links done in batch 7; texts await counsel (Q25) | M4 |
 | CUS-24 | Wildcard route, SSR 500 page, help page | P0 | 2/3/5 | No unbranded errors. Done in batch 7 | M4 |
-| CUS-25 | Popular Tunisian routes, SEO pages | P1 | 3/5/8 | — | Prod |
+| CUS-25 | Popular Tunisian routes, SEO pages | P1 | 3/5/8 | Done in C6; the public domain is open (Q32) | Prod |
 | CUS-26 | Promotion engine with maker-checker | P2 | 8/12/18 | — | Post |
 | CUS-27 | Re-run in FR and AR (RTL) | P0 | in L10N | axe passes in all locales | M4 |
 | CUS-28 | E2E responsive checks for booking, trips, hotels | P1 | 1/2/3 | No overflow on any page | M4 |

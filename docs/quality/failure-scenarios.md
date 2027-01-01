@@ -6,7 +6,7 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **92 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-143) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **94 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-145) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
@@ -20,7 +20,7 @@ Levels: U = domain/application unit · I = integration (real DB) · A = API · C
 | `F-7x` | Customer notices | F-70–F-72 (3) |
 | `F-8x` | Operations and recovery | F-80–F-81 (2) |
 | `F-9x` | Customer site and back office | F-90–F-92 (3) |
-| `F-125`–`F-154` | Customer account and site (reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-143 (19) |
+| `F-125`–`F-154` | Customer account and site (reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-145 (21) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
 
@@ -162,3 +162,5 @@ Reserved by [`../product/customer-site-plan.md`](../product/customer-site-plan.m
 | F-141 | Another customer's order, or nobody signed in, on download or resend | 404 or 401; nothing rendered or written | U, A | **Done** (C5; U: TripDocumentTests.F141_…; A: TripDocumentEndpointTests.F141_…) |
 | F-142 | No confirmed booking, one being cancelled, or anonymised travellers | 409 `no-documents`; only confirmed bookings are documented; 409 `documents-unavailable`, never a document that silently misses a booking | U, A | **Done** (C5; U: TripDocumentTests.F142_…; A: TripDocumentEndpointTests.F142_…) |
 | F-143 | The document, its file name or its headers leak data | No birth date, gender, document number or contact; no price on a voucher; no name or reference in the file name or properties; `no-store, private` | U, A | **Done** (C5; U: TripDocumentTests.F143_…, The_pdf_is_valid_…; A: TripDocumentEndpointTests.The_customer_downloads_their_own_pdf_which_no_cache_may_keep) |
+| F-144 | An unknown route page (`/flights/tunis-to-atlantis`) | The branded 404 page with a real 404, never a soft 200 | frontend U, E | **Done** (C6; Vitest: landing-routes.spec.ts; E: landing.spec.ts) |
+| F-145 | No public origin configured (every environment but production) | `robots.txt` disallows everything, `sitemap.xml` is 404, no page has a canonical address | frontend U, E | **Done** (C6; Vitest: seo.spec.ts; E: landing.spec.ts) |

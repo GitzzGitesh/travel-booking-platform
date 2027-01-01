@@ -16,6 +16,11 @@ const pages: readonly { name: string; path: string; ready: (page: Page) => Promi
     ready: (page) => expect(page.getByRole('button', { name: 'Search flights' })).toBeVisible(),
   },
   {
+    name: 'route page',
+    path: '/flights/tunis-to-paris',
+    ready: (page) => expect(page.getByRole('heading', { name: 'Tunis to Paris' })).toBeVisible(),
+  },
+  {
     name: 'hotel search',
     path: '/hotels',
     ready: (page) => expect(page.getByRole('button', { name: 'Search hotels' })).toBeVisible(),
