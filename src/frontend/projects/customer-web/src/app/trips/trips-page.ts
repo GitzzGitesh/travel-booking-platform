@@ -141,9 +141,19 @@ type When = 'upcoming' | 'past';
                       }
                       <li>Booked {{ instantDate(order.createdAt) }}</li>
                     </ul>
-                    <span class="badge" [class]="badgeTone(order.status)">{{
-                      statusLabel(order.status)
-                    }}</span>
+                    <div class="trip-state">
+                      <span class="badge" [class]="badgeTone(order.status)">{{
+                        statusLabel(order.status)
+                      }}</span>
+                      @if (countdown(order); as soon) {
+                        <span class="soon">
+                          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" />
+                          </svg>
+                          {{ soon }}
+                        </span>
+                      }
+                    </div>
                   </div>
                   @if (order.items[0]; as item) {
                     @if (item.bookingReference) {
@@ -283,6 +293,56 @@ type When = 'upcoming' | 'past';
       border-radius: 50%;
       background: currentColor;
     }
+    /* Waiting for the customer: a ring opens from the dot and fades, again and again. */
+    .trip .badge-attention {
+      position: relative;
+    }
+    .trip .badge-attention::after {
+      content: '';
+      position: absolute;
+      inset-block-start: calc(50% - 3px);
+      inset-inline-start: var(--dot-at, 10px);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: dot-pulse 1.8s var(--ease-out) infinite;
+    }
+    @keyframes dot-pulse {
+      from {
+        opacity: 0.6;
+      }
+      70%,
+      to {
+        opacity: 0;
+        transform: scale(3.4);
+      }
+    }
+    .trip-state {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    /* How long until it starts. */
+    .soon {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      font-size: var(--text-footnote);
+      font-weight: 600;
+      color: var(--color-ink-2);
+    }
+    .soon .icon {
+      width: 0.95rem;
+      height: 0.95rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .trip .badge-attention::after {
+        animation: none;
+        opacity: 0;
+      }
+    }
     .trip-open {
       grid-column: 4;
       pointer-events: none;
@@ -419,6 +479,10 @@ export class TripsPage {
       : out;
   }
 
+  protected countdown(order: OrderResponse): string | null {
+    return tripCountdown(order, todayLocal());
+  }
+
   protected signIn(): void {
     this.session.openSignIn(this.router.url);
   }
@@ -481,6 +545,27 @@ export function tripBadgeTone(status: string): string {
     default:
       return '';
   }
+}
+
+/**
+ * "In 11 days", from today to the trip's first local date, for a trip that is booked or still can be. Nothing for one
+ * that ended without a trip, has started, or whose dates are not known.
+ */
+export function tripCountdown(order: OrderResponse, today: string): string | null {
+  if (['Failed', 'Abandoned', 'Cancelled'].includes(order.status)) {
+    return null;
+  }
+  const starts = order.items
+    .flatMap(
+      (item) => item.hotel?.checkIn ?? item.flight?.legs?.[0]?.segments[0]?.departureLocal ?? [],
+    )
+    .map((start) => start.slice(0, 10))
+    .sort();
+  if (starts.length === 0) {
+    return null;
+  }
+  const days = Math.round((Date.parse(starts[0]) - Date.parse(today)) / 86_400_000);
+  return days < 0 ? null : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
 }
 
 /** Today's date where the customer is, as "YYYY-MM-DD", to compare with the trip's local dates. */

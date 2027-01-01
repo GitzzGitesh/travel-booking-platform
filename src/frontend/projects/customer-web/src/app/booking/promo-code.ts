@@ -61,7 +61,14 @@ const rejections: Record<string, string> = {
       </p>
     } @else {
       <details [open]="open()" (toggle)="open.set($any($event.target).open)">
-        <summary #summary>Have a promo code?</summary>
+        <summary #summary>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4zM7.5 7.5h.01"
+            />
+          </svg>
+          Have a promo code?
+        </summary>
         <div class="entry">
           <label>
             <span class="field-label">Promo code</span>
@@ -106,6 +113,19 @@ const rejections: Record<string, string> = {
       font-weight: 600;
       color: var(--color-accent-text);
       cursor: pointer;
+    }
+    summary .icon {
+      vertical-align: -0.2em;
+      margin-inline: var(--space-1);
+    }
+    details[open] .entry {
+      animation: promo-in var(--duration-modal) var(--ease-smooth);
+    }
+    @keyframes promo-in {
+      from {
+        opacity: 0;
+        transform: translateY(-8px);
+      }
     }
     .entry {
       display: flex;

@@ -1,0 +1,393 @@
+/*
+ * The booking page's forms: traveller cards with their initials and a ring that fills as they are completed, gender and
+ * payment choices, and the button that stays in reach on small screens. Transform and opacity only, but for the rings.
+ */
+.traveller {
+  border-radius: 24px;
+}
+
+/* The initials, in a ring that closes as the card is completed; then a check lands on it. */
+.who-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  font-weight: 700;
+  color: var(--color-accent-text);
+}
+
+.who-ring::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+}
+
+.fold {
+  isolation: isolate;
+}
+
+.who-ring > svg.ring {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+  stroke: var(--color-line);
+  stroke-width: 3;
+}
+
+.ring .done {
+  stroke: var(--color-brand);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--filled));
+  opacity: 0;
+  transition:
+    stroke-dashoffset var(--duration-fill) var(--ease-smooth),
+    opacity var(--duration-quick) var(--ease-out);
+}
+
+.who-ring.started .done {
+  opacity: 1;
+}
+
+.who-ring.complete .done {
+  stroke: var(--color-success);
+}
+
+.who-check {
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline-end: -1px;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--color-success);
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: check-pop var(--duration-spring) var(--ease-spring);
+}
+
+@keyframes check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+/* A field that is right: a green check slides in at its end. Only text fields with something in them. */
+.grid > label,
+.phone-group {
+  position: relative;
+}
+
+.grid > label:has(> .field-input.ng-valid:not(:placeholder-shown, :focus))::after,
+.grid > app-date-field.ng-valid::after,
+.phone-group:has(> app-phone-field.ng-valid)::after {
+  content: '';
+  position: absolute;
+  inset-block-end: 15px;
+  inset-inline-end: 14px;
+  width: 18px;
+  height: 18px;
+  background: var(--color-success);
+  -webkit-mask: var(--icon-tick) center / contain no-repeat;
+  mask: var(--icon-tick) center / contain no-repeat;
+  pointer-events: none;
+  animation: check-slide var(--duration-base) var(--ease-smooth);
+}
+
+@keyframes check-slide {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+/* The age, as the date of birth is typed. */
+.age {
+  display: block;
+  min-height: 1.4em;
+  margin-block-start: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.age > span {
+  display: inline-block;
+  animation: check-slide var(--duration-base) var(--ease-smooth);
+}
+
+/* Gender, and how to pay: cards to choose from; the chosen one fills with soft orange and shows its check. */
+.choice-group {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.choices .pick {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding-inline: var(--space-4);
+  overflow: hidden;
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-quick) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.pick:active {
+  transform: scale(var(--press-scale));
+}
+
+.pick input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+:is(.pick, .method)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--cta-gradient);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-sweep-fill) var(--ease-smooth);
+}
+
+:host-context([dir='rtl']) :is(.pick, .method)::before {
+  transform-origin: right center;
+}
+
+:is(.pick, .method):has(input:checked)::before {
+  transform: none;
+}
+
+.choices .pick:has(input:checked) {
+  border-color: transparent;
+  color: var(--color-on-brand);
+}
+
+.pick:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.choices .pick.wrong {
+  border-color: var(--color-danger);
+}
+
+.pick .check {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-inline-start: auto;
+  stroke-width: 3;
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity var(--duration-quick) var(--ease-out),
+    transform var(--duration-spring) var(--ease-spring);
+}
+
+.pick:has(input:checked) .check {
+  opacity: 1;
+  transform: none;
+}
+
+.method {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 56px;
+  transition: border-color var(--duration-quick) var(--ease-out);
+}
+
+.method::before {
+  background: var(--color-field-focus);
+}
+
+/* The radio itself: its dot grows in. */
+.method input {
+  display: grid;
+  place-items: center;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--color-muted);
+  border-radius: 50%;
+  outline: none;
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.method input::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  transform: scale(0);
+  transition: transform var(--duration-spring) var(--ease-spring);
+}
+
+.method input:checked {
+  border-color: var(--color-brand);
+}
+
+.method input:checked::before {
+  transform: none;
+}
+
+/* The step's button: the total beside it, and both in reach at the foot of small screens. */
+.go-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.go-bar .btn {
+  min-height: 52px;
+  padding-inline: var(--space-6);
+}
+
+.go-total {
+  display: none;
+}
+
+/* Grey until the form is complete, then the orange sweeps in. It can be pressed either way: it says what is missing. */
+.go-bar .btn.gated {
+  background: var(--color-fill);
+}
+
+.go-bar .btn.gated .ready {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: var(--cta-gradient);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-fill) var(--ease-smooth);
+}
+
+.go-bar .btn.gated:not(.unready) .ready {
+  transform: none;
+}
+
+.go-bar .btn.unready {
+  color: var(--color-ink-2);
+  box-shadow: none;
+}
+
+.go-bar .btn.unready::before {
+  display: none;
+}
+
+/* A band of light crosses the Pay button now and then. */
+.shine {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.35), transparent);
+  pointer-events: none;
+  transform: translateX(-120%);
+  animation: shine 5s var(--ease-in-out) 1s infinite;
+}
+
+.btn:disabled .shine {
+  display: none;
+}
+
+@keyframes shine {
+  0%,
+  70% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(280%);
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .go-bar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+    z-index: 15;
+    padding: var(--space-3) var(--gutter);
+    border-block-start: 1px solid var(--color-hairline);
+    background: var(--color-surface);
+    box-shadow: 0 -8px 24px -16px rgb(0 0 0 / 0.25);
+  }
+
+  .go-bar .btn {
+    flex: 1;
+    padding-inline: var(--space-3);
+    font-size: var(--text-base);
+    white-space: nowrap;
+  }
+
+  .go-total {
+    display: grid;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .go-total small {
+    font-size: var(--text-footnote);
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+
+  /* A field reached by keyboard stops above the bar, not behind it. */
+  .step :is(input, select, button) {
+    scroll-margin-block-end: 7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shine {
+    display: none;
+  }
+
+  .ring .done {
+    transition: none;
+  }
+}

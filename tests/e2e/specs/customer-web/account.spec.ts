@@ -54,7 +54,7 @@ test.describe('customer account', () => {
     await expect(optIn).not.toBeChecked();
 
     await page.getByLabel('Contact email').fill('ada.testperson@example.com');
-    await expect(page.getByLabel('Country code')).toHaveValue('TN');
+    await expect(page.getByRole('button', { name: 'Country code: Tunisia +216' })).toBeVisible();
     await page.locator('#profile-phone').fill('20 123 456');
     await page.getByRole('button', { name: 'Save details' }).click();
     await expect(

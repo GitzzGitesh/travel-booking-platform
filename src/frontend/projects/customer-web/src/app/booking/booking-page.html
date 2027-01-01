@@ -82,64 +82,101 @@
             <circle class="sm-ring" cx="32" cy="32" r="26" pathLength="1" />
             <path class="sm-tick" d="M20 33l8 8 16-18" pathLength="1" />
           </svg>
+          @if (celebrate()) {
+            <app-confetti />
+          }
+          <p class="confirmed-title">
+            {{
+              state.order.status === 'Confirmed' ? 'You’re booked!' : 'Part of your trip is booked'
+            }}
+          </p>
           <p>We have emailed your confirmation.</p>
         </div>
       }
       @if (item(); as item) {
-        <dl class="summary card">
-          @if (flightLegs().length) {
-            <dt>Flights (each airport’s local time)</dt>
-            @for (leg of flightLegs(); track $index) {
-              <dd class="leg">
-                <span class="visually-hidden">{{ leg.text }}</span>
-                <span class="leg-line" aria-hidden="true">
-                  <span class="leg-point">
-                    <span class="leg-time">{{ leg.departs }}</span>
-                    <span class="leg-code">{{ leg.from }}</span>
+        <dl class="summary card pass">
+          <div class="pass-trip">
+            @if (flightLegs().length) {
+              <dt>Flights (each airport’s local time)</dt>
+              @for (leg of flightLegs(); track $index) {
+                <dd class="leg">
+                  <span class="visually-hidden">{{ leg.text }}</span>
+                  <span class="leg-line" aria-hidden="true">
+                    <span class="leg-point">
+                      <span class="leg-time">{{ leg.departs }}</span>
+                      <span class="leg-code">{{ leg.from }}</span>
+                    </span>
+                    <app-route-line />
+                    <span class="leg-point leg-end">
+                      <span class="leg-time">{{ leg.arrives }}</span>
+                      <span class="leg-code">{{ leg.to }}</span>
+                    </span>
+                    <span class="leg-date">{{ leg.date }}</span>
+                    <span class="leg-flights">{{ leg.flights }}</span>
                   </span>
-                  <app-route-line />
-                  <span class="leg-point leg-end">
-                    <span class="leg-time">{{ leg.arrives }}</span>
-                    <span class="leg-code">{{ leg.to }}</span>
-                  </span>
-                  <span class="leg-date">{{ leg.date }}</span>
-                  <span class="leg-flights">{{ leg.flights }}</span>
-                </span>
+                </dd>
+              }
+            }
+            @if (stay(); as stay) {
+              <dt>Stay</dt>
+              <dd>{{ stay }}</dd>
+            }
+            @if (bookedTravellers().length) {
+              <dt>{{ isHotel() ? 'Guests' : 'Travellers' }}</dt>
+              <dd>{{ bookedTravellers().join(', ') }}</dd>
+            }
+          </div>
+          <div class="pass-stub">
+            <dt>Price</dt>
+            <dd class="tabular">
+              @if (price(); as price) {
+                <span appCountUp>{{ formatMoney(price) }}</span>
+              }
+            </dd>
+            @if (payable()) {
+              @if (step() === 'travellers' && breakdown(); as breakdown) {
+                <dd>
+                  <details class="fare">
+                    <summary>Fare details</summary>
+                    <app-price-breakdown
+                      label="Fare details"
+                      [fareLabel]="isHotel() ? 'Stay' : 'Fare'"
+                      [fareTotal]="breakdown.fare"
+                      [serviceFee]="breakdown.serviceFee"
+                      [discount]="breakdown.discount"
+                      [promoCode]="promoCode()"
+                      [total]="breakdown.total"
+                    />
+                  </details>
+                </dd>
+              }
+              <dt>Price held for</dt>
+              <dd>
+                <app-hold-timer [until]="item.offerExpiresAt" [since]="state.order.createdAt" />
               </dd>
             }
-          }
-          @if (stay(); as stay) {
-            <dt>Stay</dt>
-            <dd>{{ stay }}</dd>
-          }
-          @if (bookedTravellers().length) {
-            <dt>{{ isHotel() ? 'Guests' : 'Travellers' }}</dt>
-            <dd>{{ bookedTravellers().join(', ') }}</dd>
-          }
-          <dt>Price</dt>
-          <dd class="tabular">
-            @if (price(); as price) {
-              <span appCountUp>{{ formatMoney(price) }}</span>
-            }
-          </dd>
-          <dt>Status</dt>
-          <dd>
-            {{ statusLabel(state.order.status) }}
-          </dd>
-          @if (item.bookingReference) {
-            <dt>Booking reference</dt>
-            <dd class="reference">{{ item.bookingReference }}</dd>
-          }
-          @if (ticketNumbers().length) {
-            <dt>E-ticket numbers</dt>
+            <dt>Status</dt>
             <dd>
-              <ul class="meta-list tickets">
-                @for (ticket of ticketNumbers(); track ticket) {
-                  <li class="ticket">{{ ticket }}</li>
-                }
-              </ul>
+              {{ statusLabel(state.order.status) }}
             </dd>
-          }
+            @if (item.bookingReference) {
+              <dt>Booking reference</dt>
+              <dd class="reference-row">
+                <span class="reference">{{ item.bookingReference }}</span>
+                <app-copy-button [value]="item.bookingReference" what="booking reference" />
+              </dd>
+            }
+            @if (ticketNumbers().length) {
+              <dt>E-ticket numbers</dt>
+              <dd>
+                <ul class="meta-list tickets">
+                  @for (ticket of ticketNumbers(); track ticket) {
+                    <li class="ticket">{{ ticket }}</li>
+                  }
+                </ul>
+              </dd>
+            }
+          </div>
         </dl>
       }
 
@@ -172,7 +209,14 @@
           <h2 id="next-steps-heading">What happens next</h2>
           <ul class="next-steps-list">
             @for (line of next.steps; track $index) {
-              <li>{{ line }}</li>
+              <li>
+                <span class="tile-icon" aria-hidden="true"
+                  ><svg class="icon" viewBox="0 0 24 24">
+                    <path
+                      [attr.d]="stepIcon(state.order.status, $index, next.steps.length)"
+                    /></svg></span
+                ><span>{{ line }}</span>
+              </li>
             }
           </ul>
           <p class="note">Questions about your trip? <a routerLink="/help">See Help</a>.</p>
@@ -284,10 +328,19 @@
       }
 
       @if (payable()) {
+        @if (paying()) {
+          <!-- Only drawn: the same words are announced by the page's message and the button. -->
+          <div class="in-flight" aria-hidden="true">
+            <app-route-line [flying]="true" />
+            <span>{{ message()?.text ?? 'Securing your booking…' }}</span>
+            <small>Please keep this page open.</small>
+          </div>
+        }
         @if (step() === 'travellers') {
           <form
             #travellersForm
             class="step arriving"
+            (keydown.enter)="nextField($event)"
             (submit)="$event.preventDefault(); saveTravellers()"
             novalidate
           >
@@ -299,6 +352,25 @@
               </p>
             } @else {
               <p class="note">Enter names exactly as on the travel document, in Latin letters.</p>
+              <div class="sample">
+                <span class="tile-icon" aria-hidden="true"
+                  ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4" y="2" width="16" height="20" rx="2" />
+                    <circle cx="12" cy="10" r="3.5" />
+                    <path d="M8 17.5h8" /></svg
+                ></span>
+                <dl class="sample-names">
+                  <div>
+                    <dt>Given names</dt>
+                    <dd>AMIRA LEILA</dd>
+                  </div>
+                  <div>
+                    <dt>Surname</dt>
+                    <dd>BEN SALAH</dd>
+                  </div>
+                </dl>
+                <p>An example: copy both lines as your passport shows them, middle names too.</p>
+              </div>
             }
 
             @for (traveller of travellers.controls; track $index; let i = $index) {
@@ -312,17 +384,39 @@
                     [attr.aria-controls]="'traveller-' + i"
                     (click)="toggleTraveller(i)"
                   >
-                    <span class="tile-icon" aria-hidden="true"
-                      ><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" /></svg></span
-                    ><span class="fold-name"
+                    @let filled = filledShare(traveller);
+                    <span
+                      class="who-ring"
+                      aria-hidden="true"
+                      [class.started]="filled > 0"
+                      [class.complete]="filled === 1"
+                      [style.--filled]="filled"
+                    >
+                      <svg class="ring" viewBox="0 0 52 52">
+                        <circle cx="26" cy="26" r="24" />
+                        <circle class="done" cx="26" cy="26" r="24" pathLength="1" />
+                      </svg>
+                      @if (initials(traveller); as letters) {
+                        {{ letters }}
+                      } @else {
+                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                      }
+                      @if (filled === 1) {
+                        <svg class="who-check" viewBox="0 0 24 24">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      }
+                    </span>
+                    <span class="fold-name"
                       >{{ travellerLabel(traveller.controls.type.value, i) }}
-                      @if (!open) {
-                        <span class="fold-who"
-                          >{{ traveller.controls.givenNames.value }}
-                          {{ traveller.controls.surname.value }}</span
-                        >
+                      @if (travellerName(traveller); as name) {
+                        <span class="fold-who">{{ name }}</span>
+                      }
+                      @if (filled === 1) {
+                        <span class="visually-hidden">(complete)</span>
                       }
                     </span>
                     <svg class="icon fold-arrow" viewBox="0 0 24 24" aria-hidden="true">
@@ -374,6 +468,9 @@
                         [attr.aria-invalid]="invalid(traveller.controls.givenNames)"
                         [attr.aria-describedby]="'names-hint-' + i"
                       />
+                      @if (invalid(traveller.controls.givenNames)) {
+                        <span class="field-error">Enter the given names in Latin letters.</span>
+                      }
                     </label>
                     <label>
                       <span class="field-label">Surname</span>
@@ -386,22 +483,23 @@
                         [attr.aria-invalid]="invalid(traveller.controls.surname)"
                         [attr.aria-describedby]="'names-hint-' + i"
                       />
+                      @if (invalid(traveller.controls.surname)) {
+                        <span class="field-error">Enter the surname in Latin letters.</span>
+                      }
                     </label>
                     <p class="field-hint" [id]="'names-hint-' + i">
                       Latin letters (A to Z) only. Spaces, hyphens and apostrophes are allowed.
                     </p>
-                    <label>
-                      <span class="field-label">Date of birth</span>
-                      <input
-                        class="field-input"
-                        type="date"
+                    <div>
+                      <app-date-field
+                        label="Date of birth"
                         formControlName="dateOfBirth"
-                        [attr.aria-invalid]="invalid(traveller.controls.dateOfBirth)"
-                        [attr.aria-describedby]="
+                        [invalid]="invalid(traveller.controls.dateOfBirth)"
+                        [describedBy]="
                           traveller.controls.dateOfBirth.hasError('ageForType') &&
                           invalid(traveller.controls.dateOfBirth)
                             ? 'age-hint-' + i
-                            : null
+                            : ''
                         "
                       />
                       @if (
@@ -411,20 +509,44 @@
                         <span class="field-error" [id]="'age-hint-' + i">{{
                           ageHint(traveller.controls.type.value)
                         }}</span>
+                      } @else {
+                        <span class="age" aria-live="polite">
+                          @if (ageText(traveller); as age) {
+                            <span>{{ age }} <span aria-hidden="true">✓</span></span>
+                          }
+                        </span>
                       }
-                    </label>
-                    <label>
-                      <span class="field-label">Gender (as on the document)</span>
-                      <select
-                        class="field-select"
-                        formControlName="gender"
-                        [attr.aria-invalid]="invalid(traveller.controls.gender)"
+                    </div>
+                    <div
+                      class="choice-group"
+                      role="radiogroup"
+                      [attr.aria-labelledby]="'gender-label-' + i"
+                      [attr.aria-invalid]="invalid(traveller.controls.gender)"
+                    >
+                      <span class="field-label" [id]="'gender-label-' + i"
+                        >Gender (as on the document)</span
                       >
-                        <option [ngValue]="null" disabled>Choose</option>
-                        <option value="Female">Female</option>
-                        <option value="Male">Male</option>
-                      </select>
-                    </label>
+                      <div class="choices">
+                        @for (option of genders; track option.value) {
+                          <label class="pick" [class.wrong]="invalid(traveller.controls.gender)">
+                            <input
+                              type="radio"
+                              formControlName="gender"
+                              [attr.name]="'gender-' + i"
+                              [value]="option.value"
+                              [attr.value]="option.value"
+                            />
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                              <path [attr.d]="option.icon" />
+                            </svg>
+                            {{ option.value }}
+                            <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M20 6 9 17l-5-5" />
+                            </svg>
+                          </label>
+                        }
+                      </div>
+                    </div>
                     @if (documentsRequired()) {
                       <label>
                         <span class="field-label">Document</span>
@@ -470,15 +592,11 @@
                           }
                         </select>
                       </label>
-                      <label>
-                        <span class="field-label">Document expiry date</span>
-                        <input
-                          class="field-input"
-                          type="date"
-                          formControlName="expiryDate"
-                          [attr.aria-invalid]="invalid(traveller.controls.expiryDate)"
-                        />
-                      </label>
+                      <app-date-field
+                        label="Document expiry date"
+                        formControlName="expiryDate"
+                        [invalid]="invalid(traveller.controls.expiryDate)"
+                      />
                     }
                   </div>
                 </div>
@@ -504,7 +622,15 @@
                     autocomplete="email"
                     maxlength="254"
                     [attr.aria-invalid]="invalid(contact.controls.email)"
+                    [attr.aria-describedby]="
+                      invalid(contact.controls.email) ? 'contact-email-error' : null
+                    "
                   />
+                  @if (invalid(contact.controls.email)) {
+                    <span id="contact-email-error" class="field-error"
+                      >Enter an email address, such as name@example.com.</span
+                    >
+                  }
                 </label>
                 <div class="phone-group">
                   <app-phone-field
@@ -523,17 +649,28 @@
               </div>
             </fieldset>
 
-            <button
-              type="submit"
-              class="btn btn-primary btn-lg"
-              [attr.data-morph]="busy() ? 'busy' : null"
-              [disabled]="busy()"
-            >
-              {{ busy() ? 'Saving…' : 'Continue to payment' }}
-            </button>
+            <div class="go-bar">
+              @if (!totalToCome() && price(); as total) {
+                <span class="go-total"><small>Total</small>{{ formatMoney(total) }}</span>
+              }
+              <button
+                type="submit"
+                class="btn btn-primary btn-lg gated"
+                [class.unready]="travellers.invalid || contact.invalid"
+                [attr.data-morph]="busy() ? 'busy' : null"
+                [disabled]="busy()"
+              >
+                <span class="ready" aria-hidden="true"></span>
+                {{ busy() ? 'Saving…' : 'Continue to payment' }}
+              </button>
+            </div>
           </form>
         } @else {
-          <form class="step arriving" (submit)="$event.preventDefault(); pay()" novalidate>
+          <form
+            class="step arriving paying-step"
+            (submit)="$event.preventDefault(); pay()"
+            novalidate
+          >
             <h2 #stepHeading tabindex="-1">Payment</h2>
             @if (entry(); as entry) {
               @if (entry.mode === 'Test' || entry.mode === 'Card') {
@@ -638,15 +775,26 @@
                       before anything is charged.
                     </p>
                   }
-                  <button
-                    type="submit"
-                    class="btn btn-primary btn-lg"
-                    [disabled]="busy() || promoBusy() || searchAgain()"
-                  >
-                    {{
-                      busy() ? 'Paying…' : totalToCome() ? 'Continue' : 'Pay ' + formatMoney(price)
-                    }}
-                  </button>
+                  <div class="go-bar">
+                    <button
+                      type="submit"
+                      class="btn btn-primary btn-lg"
+                      [disabled]="busy() || promoBusy() || searchAgain()"
+                    >
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="4" y="11" width="16" height="10" rx="2" />
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                      </svg>
+                      <span class="shine" aria-hidden="true"></span>
+                      {{
+                        busy()
+                          ? 'Paying…'
+                          : totalToCome()
+                            ? 'Continue'
+                            : 'Pay ' + formatMoney(price)
+                      }}
+                    </button>
+                  </div>
                 }
                 <p class="note held">
                   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">

@@ -13,6 +13,7 @@ import {
   expectNoAccessibilityViolations,
   expectTripDocumentDownload,
 } from '../../support/page-checks';
+import { fillBirthAndGender } from '../../support/traveller';
 
 /** A date `days` from today, as yyyy-mm-dd: the calendar's data-date. */
 function inDays(days: number): string {
@@ -90,11 +91,10 @@ test.describe('hotel booking', () => {
 
     await page.getByLabel('Given names').fill('Ada');
     await page.getByLabel('Surname').fill('Testperson');
-    await page.getByLabel('Date of birth').fill('1990-05-17');
-    await page.getByLabel('Gender (as on the document)').selectOption('Female');
+    await fillBirthAndGender(page, '1990-05-17', 'Female');
     await page.getByLabel('Email').fill('ada.testperson@example.com');
     // CUS-09: +216 stays preselected; only the national number is typed.
-    await expect(page.getByLabel('Country code')).toHaveValue('TN');
+    await expect(page.getByRole('button', { name: 'Country code: Tunisia +216' })).toBeVisible();
     await page.locator('#contact-phone').fill('20 123 456');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 

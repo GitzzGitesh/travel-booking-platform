@@ -991,7 +991,7 @@ describe('BookingPage', () => {
     expect(fieldsets[1].querySelector('.field-error')?.textContent).toContain(
       'This traveller must be 2 to 11 years old on',
     );
-    expect(fieldsets[1].querySelector('input[type=date]')?.getAttribute('aria-invalid')).toBe(
+    expect(fieldsets[1].querySelector('app-date-field input')?.getAttribute('aria-invalid')).toBe(
       'true',
     );
   });
@@ -1544,8 +1544,10 @@ describe('BookingPage travellers step', () => {
   it('preselects +216 and sends the phone as E.164 from the national number', async () => {
     const { fixture, page, element } = await travellersStep();
 
-    const code = select(element, '.phone select');
-    expect(code.value).toBe('TN');
+    expect(element.querySelector('.phone .code .visually-hidden')?.textContent).toBe(
+      'Country code: Tunisia',
+    );
+    expect(element.querySelector('.phone .code .dial')?.textContent).toBe('+216');
     const number = element.querySelector<HTMLInputElement>('#contact-phone')!;
     number.value = '20 123 456';
     number.dispatchEvent(new Event('input'));
@@ -1553,6 +1555,56 @@ describe('BookingPage travellers step', () => {
 
     expect(page.contact.controls.phone.value).toBe('+21620123456');
     expect(page.contact.controls.phone.valid).toBe(true);
+  });
+
+  it('shows who is being typed, how complete the card is, and the age the server will count', async () => {
+    const { fixture, page, element } = await travellersStep();
+    const card = element.querySelector('fieldset.traveller')!;
+    const go = element.querySelector('button[type="submit"]')!;
+    expect(card.querySelector('.who-ring.complete')).toBeNull();
+    expect(go.classList).toContain('unready'); // grey, but it can be pressed: it says what is missing
+
+    const type = (name: string, value: string) => {
+      const field = element.querySelector<HTMLInputElement>(`input[formcontrolname="${name}"]`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    type('givenNames', 'Ada');
+    type('surname', 'Testperson');
+    fixture.detectChanges();
+    expect(card.querySelector('.fold-who')?.textContent?.trim()).toBe('Ada Testperson');
+    expect(card.querySelector('.who-ring')?.textContent?.trim()).toBe('AT');
+
+    page.travellers.at(0).patchValue({ dateOfBirth: '1990-05-17' });
+    [...card.querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+      .find((radio) => radio.value === 'Female')!
+      .click();
+    fixture.detectChanges();
+    expect(page.travellers.at(0).getRawValue()['gender']).toBe('Female');
+    expect(card.querySelector('.age')?.textContent).toContain('36 years · Adult'); // on 26 October 2026
+    expect(card.querySelector('.who-ring.complete')).not.toBeNull();
+
+    page.contact.setValue({ email: 'ada@example.com', phone: '+21620123456' });
+    type('givenNames', 'Ada');
+    fixture.detectChanges();
+    expect(go.classList).not.toContain('unready');
+  });
+
+  it('moves to the next field with Enter, and lets the last one continue', async () => {
+    const { fixture, element } = await travellersStep();
+    document.body.append(fixture.nativeElement);
+    const enter = (field: HTMLElement) => {
+      field.focus();
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const given = element.querySelector<HTMLInputElement>('input[formcontrolname="givenNames"]')!;
+
+    expect(enter(given)).toBe(true);
+    expect(document.activeElement).toBe(element.querySelector('input[formcontrolname="surname"]'));
+    expect(enter(element.querySelector<HTMLInputElement>('#contact-phone')!)).toBe(false);
+    (fixture.nativeElement as HTMLElement).remove();
   });
 
   it('says why no saved traveller is offered when none has the right age', async () => {
@@ -1599,7 +1651,7 @@ describe('BookingPage travellers step', () => {
     page.contact.controls.phone.setValue('+447700900123');
     fixture.detectChanges();
 
-    expect(select(element, '.phone select').value).toBe('GB');
+    expect(element.querySelector('.phone .code')?.textContent).toContain('+44');
     expect(element.querySelector<HTMLInputElement>('#contact-phone')!.value).toBe('7700900123');
   });
 
