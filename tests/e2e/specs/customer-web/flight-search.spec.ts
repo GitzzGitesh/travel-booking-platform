@@ -425,7 +425,9 @@ test.describe('customer flight search', () => {
     test('an unchanged price is confirmed with the airline', async ({ page }) => {
       await selectAndCheck(page, 'jfk');
 
-      await expect(page.locator('.selection')).toContainText('Price confirmed with the airline');
+      await expect(page.getByRole('dialog', { name: 'Your selection' })).toContainText(
+        'Price confirmed with the airline',
+      );
       await expectNoAccessibilityViolations(page);
     });
 
@@ -444,7 +446,9 @@ test.describe('customer flight search', () => {
 
       await change.getByRole('button', { name: 'Accept new price' }).click();
 
-      await expect(page.locator('.selection')).toContainText('Price confirmed with the airline');
+      await expect(page.getByRole('dialog', { name: 'Your selection' })).toContainText(
+        'Price confirmed with the airline',
+      );
       await expect(page.locator('.sel-price')).toContainText(next);
     });
 
