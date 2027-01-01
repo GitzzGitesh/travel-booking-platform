@@ -65,7 +65,9 @@ import {
 import { boardLabel } from '../hotels/hotel-format';
 import { countries, splitPhone } from '../shared/countries';
 import { RouteLine } from '../flights/route-line';
-import { Ripple } from '../ui/ripple';
+import { CountUp } from '../ui/count-up';
+import { recordPositions } from '../ui/flip';
+import { Reveal } from '../ui/reveal';
 import { PhoneField } from '../shared/phone-field';
 import { cancellationTermsText } from './cancellation-terms';
 import { nextSteps } from './next-steps';
@@ -133,12 +135,13 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
   imports: [
     ReactiveFormsModule,
     RouterLink,
+    CountUp,
+    Reveal,
     PriceBreakdown,
     PhoneField,
     PromoCode,
     TripDocument,
     RouteLine,
-    Ripple,
   ],
   selector: 'app-booking-page',
   styleUrls: ['./booking-page.css', './booking-checkout.css'],
@@ -373,6 +376,32 @@ export class BookingPage {
   protected travellerLabel(type: TravellerType, index: number): string {
     const kind = type === 'Child' ? 'Child' : type === 'Infant' ? 'Infant' : 'Adult';
     return `Traveller ${index + 1} (${kind.toLowerCase()})`;
+  }
+
+  /** Travellers the customer folded away. One with a detail to correct always shows. */
+  private readonly folded = signal<ReadonlySet<number>>(new Set());
+  private readonly travellersForm = viewChild<ElementRef<HTMLElement>>('travellersForm');
+
+  protected travellerOpen(index: number): boolean {
+    const traveller = this.travellers.at(index);
+    return (
+      !this.folded().has(index) ||
+      Object.values(traveller.controls).some((control) => this.invalid(control))
+    );
+  }
+
+  protected toggleTraveller(index: number): void {
+    const form = this.travellersForm()?.nativeElement;
+    const glide = form && typeof matchMedia === 'function' ? recordPositions(form) : undefined;
+    this.folded.update((folded) => {
+      const next = new Set(folded);
+      if (!next.delete(index)) {
+        next.add(index);
+      }
+      return next;
+    });
+    // The cards below glide to where the fold puts them, once it is drawn.
+    afterNextRender(() => glide?.(), { injector: this.injector });
   }
 
   /** QA BUG-005: why a date of birth does not fit the traveller's type, on the date the server counts ages on. */

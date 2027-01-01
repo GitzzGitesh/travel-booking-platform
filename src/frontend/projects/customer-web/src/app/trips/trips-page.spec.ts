@@ -185,8 +185,9 @@ describe('TripsPage', () => {
     for (const product of products) {
       expect(product.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
     }
-    expect(products[0].querySelector('circle')).not.toBeNull(); // the bed
-    expect(products[1].querySelector('circle')).toBeNull(); // the plane
+    const icon = (product: Element) => product.querySelector('svg')!.innerHTML;
+    expect(icon(products[0])).not.toBe(icon(products[1])); // the bed, the plane
+    expect(icon(products[0])).toBe(icon(products[4]));
 
     const badges = trips.map((trip) => trip.querySelector('.badge')!);
     expect(badges.every((badge) => badge.classList.contains('badge'))).toBe(true);
@@ -195,7 +196,7 @@ describe('TripsPage', () => {
     for (const ended of badges.slice(2, 5)) {
       expect(ended.classList).toContain('badge-muted');
     }
-    expect(badges[5].className.trim()).toBe('badge');
+    expect(badges[5].classList).toContain('badge-attention'); // it waits for the customer
   });
 
   // CUS-17: an empty tab with older pages still to load says so, with the button to load them right below.

@@ -885,7 +885,7 @@ describe('BookingPage', () => {
 
     expect(element.querySelector('.cancellation-terms')?.textContent).toMatch(expected);
     expect(element.textContent).toContain('Our team cancels with the hotel');
-    expect(element.textContent).toContain('Back to hotel search');
+    expect(element.textContent).toContain('Back to hotels');
     // BUG-002: what was booked, and for whom.
     const summary = element.querySelector('.summary')!.textContent!.replace(/\s+/g, ' ');
     expect(summary).toContain('Mock Central Hotel, 1 Mock Street');
@@ -917,8 +917,8 @@ describe('BookingPage', () => {
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Sign in to see and complete your booking.');
-    expect(element.textContent).toContain('Back to hotel search');
-    expect(element.textContent).not.toContain('Back to flight search');
+    expect(element.textContent).toContain('Back to hotels');
+    expect(element.textContent).not.toContain('Back to flights');
   });
 
   // QA BUG-005: a date of birth that does not fit the traveller's type is flagged on that traveller, with the reason,
@@ -1553,6 +1553,26 @@ describe('BookingPage travellers step', () => {
 
     expect(page.contact.controls.phone.value).toBe('+21620123456');
     expect(page.contact.controls.phone.valid).toBe(true);
+  });
+
+  it('folds a traveller away and opens it again when a detail needs correcting', async () => {
+    const { fixture, page, element } = await travellersStep();
+    const fold = element.querySelector<HTMLButtonElement>('fieldset.traveller .fold')!;
+    const body = element.querySelector<HTMLElement>(`#${fold.getAttribute('aria-controls')}`)!;
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+
+    page.travellers.at(0).patchValue({ givenNames: 'Ada', surname: 'Testperson' });
+    fold.click();
+    fixture.detectChanges();
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(body.hidden).toBe(true);
+    expect(fold.textContent).toContain('Ada Testperson');
+
+    element.querySelector('form')!.dispatchEvent(new Event('submit')); // the date of birth is missing
+    await settle();
+    fixture.detectChanges();
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+    expect(body.hidden).toBe(false);
   });
 
   it('splits a stored E.164 number into its country and national number', async () => {

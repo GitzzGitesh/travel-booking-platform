@@ -28,7 +28,7 @@ function leafPath(route: ActivatedRouteSnapshot): string | undefined {
 
 /**
  * Only switching between the flight and hotel searches animates; every other navigation (a query change included)
- * changes the page at once, as it does under reduced motion and where the browser has no View Transitions API (the
+ * changes the page with no view transition (the new page's own fade and rise is CSS: styles.css, page-in), as it does under reduced motion and where the browser has no View Transitions API (the
  * router then never starts one). Its transition runs with no animation (styles.css, html.vt-instant) rather than being
  * skipped: skipping rejects the transition's promises, which the router reports as console errors.
  *
@@ -43,6 +43,9 @@ function onlyProductSwitch({ transition, from, to }: ViewTransitionInfo): void {
   const reduced =
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const root = inject(DOCUMENT).documentElement;
+  // The two searches switch under the sliding pill; any other new page fades and rises (styles.css, page-in).
+  root.dataset['enter'] =
+    searchPaths.has(before ?? '-') && searchPaths.has(after ?? '-') ? 'none' : 'page';
   const photo = inject(SharedPhoto).take();
   if (photo) {
     const unname = (): void => {

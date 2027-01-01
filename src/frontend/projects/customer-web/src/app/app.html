@@ -95,8 +95,8 @@
             (click)="toggleAccount()"
           >
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+              <circle cx="12" cy="7" r="4" />
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
             </svg>
             Account
           </button>
@@ -115,8 +115,8 @@
           [queryParams]="signInParams()"
         >
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+            <circle cx="12" cy="7" r="4" />
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
           </svg>
           Sign in
         </a>
@@ -224,8 +224,13 @@
 </dialog>
 
 @if (notice(); as notice) {
-  <div class="page site-notice">
-    <div class="alert alert-info" role="status">
+  <div class="site-notice toast">
+    @if (notice === 'signed-out') {
+      <svg class="draw-check" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m7 12.5 3.5 3.5L17 9" pathLength="1" />
+      </svg>
+    }
+    <div class="toast-body" role="status">
       @if (notice === 'expired') {
         <p>Your session ended. Sign in again.</p>
         <a class="btn btn-outline btn-sm" [routerLink]="signInPage" [queryParams]="signInParams()"
@@ -292,16 +297,16 @@
       @if (session.signedIn()) {
         <button type="button" [disabled]="signingOut()" (click)="signOut()">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle class="fill" cx="12" cy="8" r="4" />
-            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+            <circle class="fill" cx="12" cy="7" r="4" />
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
           </svg>
           Sign out
         </button>
       } @else {
         <a [routerLink]="signInPage" [queryParams]="signInParams()">
           <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true">
-            <circle class="fill" cx="12" cy="8" r="4" />
-            <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+            <circle class="fill" cx="12" cy="7" r="4" />
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
           </svg>
           Sign in
         </a>

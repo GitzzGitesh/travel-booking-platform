@@ -33,6 +33,7 @@ test.describe('customer sign-in', () => {
     await expect(
       page.getByRole('button', { name: 'Sign in', exact: true }),
     ).toBeDisabled();
+    await page.getByText('Create account').click();
     await expect(
       page.getByRole('button', { name: 'Create account' }),
     ).toBeDisabled();

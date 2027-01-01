@@ -62,18 +62,10 @@ function today(): string {
                 <span class="meta">Born {{ calendarDate(traveller.dateOfBirth) }}</span>
               </span>
               <span class="actions">
-                <button
-                  type="button"
-                  class="btn btn-outline btn-sm"
-                  (click)="edit(traveller, $event)"
-                >
+                <button type="button" class="btn btn-outline btn-sm" (click)="edit(traveller)">
                   Edit<span class="visually-hidden"> {{ traveller.givenNames }}</span>
                 </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  (click)="askDelete(traveller, $event)"
-                >
+                <button type="button" class="btn btn-ghost btn-sm" (click)="askDelete(traveller)">
                   Delete<span class="visually-hidden"> {{ traveller.givenNames }}</span>
                 </button>
               </span>
@@ -83,9 +75,7 @@ function today(): string {
       }
       @if (travellers().length < max()) {
         <div class="actions">
-          <button type="button" class="btn btn-primary" (click)="add($event)">
-            Add a traveller
-          </button>
+          <button type="button" class="btn btn-primary" (click)="add()">Add a traveller</button>
         </div>
       } @else {
         <p class="note">
@@ -97,13 +87,18 @@ function today(): string {
       }
       <p class="visually-hidden" role="status">{{ status() }}</p>
       @if (status()) {
-        <p class="saved" aria-hidden="true">{{ status() }}</p>
+        <p class="toast passing" aria-hidden="true">
+          <svg class="draw-check" viewBox="0 0 24 24">
+            <path d="m7 12.5 3.5 3.5L17 9" pathLength="1" />
+          </svg>
+          {{ status() }}
+        </p>
       }
     </section>
 
     <dialog
       #editor
-      class="modal-sheet traveller-editor"
+      class="modal-sheet centred traveller-editor"
       aria-labelledby="traveller-editor-heading"
       (click)="closeOnBackdropClick($event)"
     >
@@ -125,6 +120,7 @@ function today(): string {
             <span class="field-label">Given names</span>
             <input
               class="field-input"
+              placeholder=" "
               formControlName="givenNames"
               autocomplete="off"
               maxlength="60"
@@ -135,6 +131,7 @@ function today(): string {
             <span class="field-label">Surname</span>
             <input
               class="field-input"
+              placeholder=" "
               formControlName="surname"
               autocomplete="off"
               maxlength="60"
@@ -175,7 +172,12 @@ function today(): string {
         </div>
         <div class="sheet-foot">
           <button type="button" class="btn btn-ghost" (click)="editor.close()">Cancel</button>
-          <button type="submit" class="btn btn-primary" [disabled]="busy()">
+          <button
+            type="submit"
+            class="btn btn-primary"
+            [attr.data-morph]="busy() ? 'busy' : null"
+            [disabled]="busy()"
+          >
             {{ busy() ? 'Saving…' : 'Save traveller' }}
           </button>
         </div>
@@ -184,7 +186,7 @@ function today(): string {
 
     <dialog
       #remover
-      class="modal-sheet traveller-remover"
+      class="modal-sheet centred traveller-remover"
       aria-labelledby="traveller-remover-heading"
       (click)="closeOnBackdropClick($event)"
     >
@@ -262,13 +264,13 @@ export class SavedTravellers {
     return control.invalid && control.touched;
   }
 
-  protected add(event: Event): void {
-    this.open(crypto.randomUUID(), false, event);
+  protected add(): void {
+    this.open(crypto.randomUUID(), false);
     this.form.reset({ givenNames: '', surname: '', dateOfBirth: '', gender: null, consent: false });
   }
 
-  protected edit(traveller: SavedTravellerResponse, event: Event): void {
-    this.open(traveller.travellerId, true, event);
+  protected edit(traveller: SavedTravellerResponse): void {
+    this.open(traveller.travellerId, true);
     // Saving again records the consent again, so the box is asked for each time.
     this.form.reset({
       givenNames: traveller.givenNames,
@@ -279,11 +281,11 @@ export class SavedTravellers {
     });
   }
 
-  protected askDelete(traveller: SavedTravellerResponse, event: Event): void {
+  protected askDelete(traveller: SavedTravellerResponse): void {
     this.deleting.set(traveller);
     this.deleteError.set(null);
     this.status.set('');
-    openSheet(this.remover().nativeElement, event.currentTarget as HTMLElement);
+    openSheet(this.remover().nativeElement);
   }
 
   protected async save(): Promise<void> {
@@ -350,12 +352,12 @@ export class SavedTravellers {
     }
   }
 
-  private open(id: string, editing: boolean, event: Event): void {
+  private open(id: string, editing: boolean): void {
     this.dialogId.set(id);
     this.editing.set(editing);
     this.formError.set(null);
     this.status.set('');
-    openSheet(this.editor().nativeElement, event.currentTarget as HTMLElement);
+    openSheet(this.editor().nativeElement);
   }
 
   private removed(traveller: SavedTravellerResponse): void {

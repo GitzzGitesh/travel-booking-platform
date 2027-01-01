@@ -15,7 +15,6 @@ import {
 import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/api-client';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { recordPositions } from '../ui/flip';
-import { Ripple } from '../ui/ripple';
 import { FareFacts } from './fare-facts';
 import { RouteLine } from './route-line';
 import { FlightFilters } from './flight-filters';
@@ -45,7 +44,7 @@ import { chargesServiceFee } from '../booking/price-breakdown';
 @Component({
   selector: 'app-flight-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlightFilters, FareFacts, RouteLine, Ripple],
+  imports: [FlightFilters, FareFacts, RouteLine],
   templateUrl: './flight-results.html',
   styleUrl: './flight-results.css',
 })

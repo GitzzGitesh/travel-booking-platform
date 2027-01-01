@@ -438,8 +438,7 @@
                     @if (session.signedIn()) {
                       <button
                         type="button"
-                        class="btn btn-primary btn-lg sweep"
-                        appRipple
+                        class="btn btn-primary btn-lg"
                         [disabled]="booking().kind === 'creating'"
                         (click)="book()"
                       >
@@ -532,8 +531,7 @@
                       }
                       <button
                         type="button"
-                        class="btn btn-primary btn-lg sweep"
-                        appRipple
+                        class="btn btn-primary btn-lg"
                         [disabled]="check.kind === 'checking'"
                         (click)="confirmPrice()"
                       >

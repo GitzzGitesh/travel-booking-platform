@@ -5,10 +5,6 @@
   padding-block: var(--space-6) var(--space-8);
 }
 
-.booking > p:first-child a {
-  font-weight: 600;
-}
-
 /* Buttons directly on the page keep their own width (the grid would stretch them). */
 .booking > .btn {
   justify-self: start;
@@ -99,6 +95,8 @@ h1 {
 }
 
 .grid label {
+  --label-gap: var(--space-1);
+
   display: grid;
   gap: var(--space-1);
 }
