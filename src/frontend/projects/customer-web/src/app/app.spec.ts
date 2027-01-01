@@ -117,6 +117,7 @@ describe('App account menu and site notice (ADR 0052)', () => {
       providers: [
         provideRouter([
           { path: '', component: Blank },
+          { path: 'hotels', component: Blank },
           { path: 'trips', component: Blank },
           { path: 'account', component: Blank },
           { path: 'sign-in', component: Blank },
@@ -151,6 +152,19 @@ describe('App account menu and site notice (ADR 0052)', () => {
     const { element } = await open({ kind: 'signed-out' }, '/sign-in?returnUrl=%2Ftrips');
 
     expect(element.querySelector('.actions a.sign-in')?.getAttribute('href')).toBe('/sign-in');
+  });
+
+  it('Home_and_the_searches_keep_their_look_and_the_other_pages_take_the_design_system', async () => {
+    for (const [url, pro] of [
+      ['/', false],
+      ['/?from=TUN&to=CDG', false],
+      ['/hotels', false],
+      ['/trips', true],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { element } = await open({ kind: 'signed-out' }, url);
+      expect(element.classList.contains('pro'), url).toBe(pro);
+    }
   });
 
   it('Signed_in_the_account_menu_opens_closes_with_escape_and_signs_out', async () => {

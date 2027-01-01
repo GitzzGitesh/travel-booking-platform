@@ -17,6 +17,7 @@ import {
   type MarketingConsentResponse,
 } from '@travel-booking/api-client';
 import { instantDate } from '../flights/flight-format';
+import { Icon } from '../ui/icon';
 
 /**
  * The email marketing preference (CUS-29, R-4): off until the customer ticks the box and saves. The box shows the
@@ -25,11 +26,13 @@ import { instantDate } from '../flights/flight-format';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [Icon, ReactiveFormsModule],
   selector: 'app-marketing-preference',
   template: `
     <section class="card section" aria-labelledby="marketing-heading">
-      <h2 id="marketing-heading">Email preferences</h2>
+      <h2 id="marketing-heading" class="titled">
+        <span class="tile-icon"><app-icon name="bell" /></span>Email preferences
+      </h2>
       <p class="note">
         Service emails about your bookings (confirmations, tickets, changes and refunds) are always
         sent.

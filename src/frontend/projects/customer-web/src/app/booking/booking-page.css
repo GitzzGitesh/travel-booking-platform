@@ -2,18 +2,12 @@
 .booking {
   display: grid;
   gap: var(--space-5);
-  padding-block: var(--space-6) var(--space-8);
+  padding-block: var(--space-5) var(--space-8);
 }
 
 /* Buttons directly on the page keep their own width (the grid would stretch them). */
 .booking > .btn {
   justify-self: start;
-}
-
-h1 {
-  font-size: var(--text-large-title);
-  font-weight: 700;
-  letter-spacing: -0.025em;
 }
 
 /* The booking reference: large and tracked, the thing the traveller keeps. Long references wrap (CUS-28). */
@@ -60,7 +54,7 @@ h1 {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(14rem, 40%), 1fr));
   gap: var(--space-4);
 }
 
@@ -194,7 +188,7 @@ h1 {
   gap: var(--space-1) var(--space-4);
   padding: var(--space-4) var(--space-5);
   border: 1.5px dashed var(--color-line-strong);
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 

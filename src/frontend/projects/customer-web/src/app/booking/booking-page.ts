@@ -65,6 +65,9 @@ import {
 import { boardLabel } from '../hotels/hotel-format';
 import { countries, splitPhone } from '../shared/countries';
 import { RouteLine } from '../flights/route-line';
+import { contactChannels } from '../site-footer/contact-channels';
+import { Icon, type IconName } from '../ui/icon';
+import { PageBand } from '../ui/page-band';
 import { Confetti } from '../ui/confetti';
 import { CopyButton } from '../ui/copy-button';
 import { CountUp } from '../ui/count-up';
@@ -137,6 +140,8 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    Icon,
+    PageBand,
     ReactiveFormsModule,
     RouterLink,
     Confetti,
@@ -157,6 +162,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
     './booking-checkout.css',
     './booking-traveller.css',
     './booking-pass.css',
+    './booking-trip.css',
   ],
   templateUrl: './booking-page.html',
 })
@@ -233,6 +239,31 @@ export class BookingPage {
     const state = this.state();
     return state.kind === 'ready' && state.order.items.some((i) => i.status === 'Confirmed');
   });
+  /** Booked, in full or in part: the page shows its documents, price and help beside the trip. */
+  protected readonly booked = computed(() => {
+    const state = this.state();
+    return (
+      state.kind === 'ready' &&
+      (state.order.status === 'Confirmed' || state.order.status === 'PartiallyConfirmed')
+    );
+  });
+  protected readonly contactUs = contactChannels;
+  /** "Important information": the same facts the itinerary and Help pages state, by product. */
+  protected readonly importantLines = computed<readonly { icon: IconName; text: string }[]>(() =>
+    this.isHotel()
+      ? [
+          { icon: 'calendar', text: 'Check-in and check-out are the hotel’s local dates.' },
+          { icon: 'ticket', text: 'Keep the booking reference: it is the hotel’s own.' },
+        ]
+      : [
+          { icon: 'clock', text: 'Flight times are each airport’s local time.' },
+          {
+            icon: 'ticket',
+            text: 'The airline’s e-ticket record is the authoritative record of your ticket.',
+          },
+          { icon: 'user', text: 'Names must match each traveller’s travel document.' },
+        ],
+  );
   /** "What happens next" (CUS-15): copy only, chosen by the server's order status and the product. */
   protected readonly nextSteps = computed(() => {
     const state = this.state();
@@ -277,6 +308,11 @@ export class BookingPage {
         date,
         departs,
         arrives,
+        segments: leg.segments.map((segment) => ({
+          flight: bookedFlight(segment),
+          departs: `${segment.origin} ${localTime(segment.departureLocal)}, ${localDate(segment.departureLocal)}`,
+          arrives: `${segment.destination} ${localTime(segment.arrivalLocal)}, ${localDate(segment.arrivalLocal)}`,
+        })),
         text: `${first.origin} → ${last.destination} · ${flights} · ${date}, ${departs} – ${arrives}`,
       };
     }),

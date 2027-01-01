@@ -1199,7 +1199,7 @@ describe('BookingPage', () => {
     expect(summary).toMatch(/Travellers\s*Ada Testperson, George Testperson/);
     // CUS-15: what happens next, for a confirmed flight.
     const next = (fixture.nativeElement as HTMLElement).querySelector('.next-steps')!;
-    expect(next.querySelector('h2')!.textContent).toBe('What happens next');
+    expect(next.querySelector('h2')!.textContent?.trim()).toBe('What happens next');
     expect(next.textContent).toContain('Check in with the airline');
     expect(next.querySelector('a')!.getAttribute('href')).toBe('/help');
   });

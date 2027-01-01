@@ -24,6 +24,7 @@ import { boardLabel } from '../hotels/hotel-format';
 import { cancellationTermsText } from './cancellation-terms';
 import { PriceBreakdown } from './price-breakdown';
 import { TripDocument } from './trip-document';
+import { PageBand } from '../ui/page-band';
 
 type PageState =
   | { kind: 'loading' }
@@ -74,7 +75,7 @@ function itemView(item: OrderItemResponse) {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, PriceBreakdown, TripDocument],
+  imports: [RouterLink, PriceBreakdown, TripDocument, PageBand],
   selector: 'app-itinerary-page',
   styleUrl: './itinerary-page.css',
   templateUrl: './itinerary-page.html',

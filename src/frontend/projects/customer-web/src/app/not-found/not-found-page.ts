@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, RESPONSE_INIT, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { PageBand } from '../ui/page-band';
 
 /**
  * "Not found" (CUS-24): the wildcard route. The server sends it with status 404 and `no-store`: the wildcard's server
@@ -9,7 +10,7 @@ import { RouterLink } from '@angular/router';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, PageBand],
   selector: 'app-not-found-page',
   templateUrl: './not-found-page.html',
   styleUrl: '../ui/support-page.css',

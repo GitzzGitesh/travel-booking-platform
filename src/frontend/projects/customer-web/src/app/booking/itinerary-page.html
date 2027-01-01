@@ -1,9 +1,14 @@
+<app-page-band
+  heading="Itinerary"
+  [crumbs]="[
+    { label: 'My trips', path: '/trips' },
+    { label: 'Your booking', path: '/booking/' + orderId },
+  ]"
+/>
 <div class="page itinerary">
   <p class="no-print">
     <a [routerLink]="['/booking', orderId]">Back to your booking</a>
   </p>
-  <h1>Itinerary</h1>
-
   @switch (state().kind) {
     @case ('loading') {
       <p role="status">Loading your itinerary…</p>

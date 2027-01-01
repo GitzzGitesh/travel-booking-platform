@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { contactChannels } from '../site-footer/contact-channels';
+import { PageBand } from '../ui/page-band';
 
 /**
  * Help and support (CUS-24), prerendered. Only what is already true in the product: how to reach us (the footer's
@@ -9,7 +10,7 @@ import { contactChannels } from '../site-footer/contact-channels';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, PageBand],
   selector: 'app-help-page',
   templateUrl: './help-page.html',
   styleUrls: ['../ui/support-page.css', './help-page.css'],

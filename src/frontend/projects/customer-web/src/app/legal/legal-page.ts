@@ -5,6 +5,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { contactChannels } from '../site-footer/contact-channels';
 import { legalPageFor } from './legal-pages';
+import { PageBand } from '../ui/page-band';
 
 /** The cookies this site sets (ADR 0028), for counsel's review: a technical list, not the cookie policy. */
 const technicalCookies = [
@@ -33,7 +34,7 @@ const technicalCookies = [
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink],
+  imports: [RouterLink, PageBand],
   selector: 'app-legal-page',
   templateUrl: './legal-page.html',
   styleUrls: ['../ui/support-page.css', './legal-page.css'],
