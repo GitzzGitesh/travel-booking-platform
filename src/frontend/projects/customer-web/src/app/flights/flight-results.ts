@@ -2,7 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
+  inject,
   input,
   linkedSignal,
   output,
@@ -11,6 +14,10 @@ import {
 } from '@angular/core';
 import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/api-client';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
+import { recordPositions } from '../ui/flip';
+import { Ripple } from '../ui/ripple';
+import { FareFacts } from './fare-facts';
+import { RouteLine } from './route-line';
 import { FlightFilters } from './flight-filters';
 import {
   type FilterGroup,
@@ -27,14 +34,7 @@ import {
   stopsIn,
   withoutFilter,
 } from './flight-filtering';
-import {
-  airlineName,
-  fareSummary,
-  formatDuration,
-  formatMoney,
-  localDate,
-  localTime,
-} from './flight-format';
+import { airlineName, formatDuration, formatMoney, localDate, localTime } from './flight-format';
 import { daysBetween } from '../ui/calendar';
 import { chargesServiceFee } from '../booking/price-breakdown';
 
@@ -45,7 +45,7 @@ import { chargesServiceFee } from '../booking/price-breakdown';
 @Component({
   selector: 'app-flight-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlightFilters],
+  imports: [FlightFilters, FareFacts, RouteLine, Ripple],
   templateUrl: './flight-results.html',
   styleUrl: './flight-results.css',
 })
@@ -61,7 +61,19 @@ export class FlightResults {
 
   private readonly filtersSheet = viewChild.required<ElementRef<HTMLDialogElement>>('filtersSheet');
 
+  private readonly offerList = viewChild.required<ElementRef<HTMLElement>>('offerList');
+  private readonly injector = inject(Injector);
+
   protected readonly sortOrders = sortOrders;
+  /** New results arrive one after another; sorting or filtering them never replays it. */
+  protected readonly arriving = linkedSignal<readonly FlightOfferResponse[], boolean>({
+    source: this.offers,
+    computation: () => true,
+  });
+  /** Where the sort control's thumb rests. */
+  protected readonly sortIndex = computed(() =>
+    sortOrders.findIndex((order) => order.value === this.sort()),
+  );
   protected readonly sort = signal<SortOrder>('price');
   /** Filters belong to one set of results: a new search starts unfiltered. */
   protected readonly filters = linkedSignal<readonly FlightOfferResponse[], OfferFilters>({
@@ -131,10 +143,6 @@ export class FlightResults {
     return operators.length ? `operated by ${operators.join(', ')}` : '';
   }
 
-  protected fareSummary(offer: FlightOfferResponse): string[] {
-    return fareSummary(offer.fare);
-  }
-
   /** The airline selling the leg's first flight, by name when known. */
   protected carrierName(slice: FlightSliceResponse): string {
     return airlineName(this.first(slice).marketingCarrier, this.airlines());
@@ -157,15 +165,27 @@ export class FlightResults {
   }
 
   protected setSort(order: SortOrder): void {
+    this.glide();
     this.sort.set(order);
   }
 
   protected removeFilter(group: FilterGroup, value: string | number): void {
-    this.filters.set(withoutFilter(this.filters(), group, value));
+    this.setFilters(withoutFilter(this.filters(), group, value));
   }
 
   protected clearFilters(): void {
-    this.filters.set(noFilters);
+    this.setFilters(noFilters);
+  }
+
+  protected setFilters(filters: OfferFilters): void {
+    this.glide();
+    this.filters.set(filters);
+  }
+
+  /** Presentation only: cards that stay glide to their new places (ui/flip.ts) instead of jumping. */
+  private glide(): void {
+    this.arriving.set(false);
+    afterNextRender(recordPositions(this.offerList().nativeElement), { injector: this.injector });
   }
 
   protected openFilters(): void {

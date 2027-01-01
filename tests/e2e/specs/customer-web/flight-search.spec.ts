@@ -82,17 +82,25 @@ test.describe('customer flight search', () => {
     await saved;
 
     await expect(page.getByRole('heading', { name: 'Your selection' })).toBeFocused();
-    await expect(results(page).nth(1).getByRole('button', { name: 'Selected' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await expect(page.locator('.selection')).toContainText('LHR to JFK');
-    await expect(page.locator('.selection')).toContainText('Held until');
+    const modal = page.getByRole('dialog', { name: 'Your selection' });
+    await expect(modal).toContainText('LHR to JFK');
+    await expect(modal).toContainText('Held until');
     expect(selections).toEqual([201]);
+    await expectNoAccessibilityViolations(page);
+
+    // Escape closes it: the flight stays selected, and focus goes back to its button.
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden();
+    const selected = results(page).nth(1).getByRole('button', { name: 'Selected' });
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
+    await expect(selected).toBeFocused();
 
     // Selecting the same offer again returns the stored selection (200), not a second row.
-    await results(page).nth(1).getByRole('button', { name: 'Selected' }).click();
+    await selected.click();
     await expect.poll(() => selections).toEqual([201, 200]);
+    await expect(modal).toBeVisible();
+    await modal.getByRole('button', { name: 'Change flight' }).click();
+    await expect(modal).toBeHidden();
 
     await expectNoAccessibilityViolations(page);
     expect(errors).toEqual([]);
@@ -417,7 +425,9 @@ test.describe('customer flight search', () => {
     test('an unchanged price is confirmed with the airline', async ({ page }) => {
       await selectAndCheck(page, 'jfk');
 
-      await expect(page.locator('.selection')).toContainText('Price confirmed with the airline');
+      await expect(page.getByRole('dialog', { name: 'Your selection' })).toContainText(
+        'Price confirmed with the airline',
+      );
       await expectNoAccessibilityViolations(page);
     });
 
@@ -436,7 +446,9 @@ test.describe('customer flight search', () => {
 
       await change.getByRole('button', { name: 'Accept new price' }).click();
 
-      await expect(page.locator('.selection')).toContainText('Price confirmed with the airline');
+      await expect(page.getByRole('dialog', { name: 'Your selection' })).toContainText(
+        'Price confirmed with the airline',
+      );
       await expect(page.locator('.sel-price')).toContainText(next);
     });
 

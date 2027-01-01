@@ -76,5 +76,115 @@ legend {
   inline-size: 100%;
   min-block-size: var(--tap);
   margin: 0;
-  accent-color: var(--color-accent-text);
+  background: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* The track: orange up to the chosen value. */
+.range input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    to right,
+    var(--color-brand) var(--range-fill, 100%),
+    var(--color-line-strong) var(--range-fill, 100%)
+  );
+}
+
+.range input::-moz-range-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-line-strong);
+}
+
+.range input::-moz-range-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-brand);
+}
+
+.range input::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-block-start: -9px;
+  border: 2px solid var(--color-brand);
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-thumb);
+  -webkit-appearance: none;
+  transition: scale var(--duration-quick) var(--ease-smooth);
+}
+
+.range input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--color-brand);
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-thumb);
+}
+
+.range input:is(:hover, :active)::-webkit-slider-thumb {
+  scale: 1.12;
+}
+
+/* Checkboxes: the orange fill and the tick grow in together (transform and opacity). */
+.checkbox input {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--color-muted);
+  border-radius: 7px;
+  background: var(--color-surface);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.checkbox input::before,
+.checkbox input::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity var(--duration-quick) var(--ease-out),
+    transform var(--duration-field) var(--ease-smooth);
+}
+
+.checkbox input::before {
+  background: var(--color-accent-text);
+}
+
+.checkbox input::after {
+  inset: 1px;
+  background: var(--color-surface);
+  -webkit-mask: var(--icon-tick) center / contain no-repeat;
+  mask: var(--icon-tick) center / contain no-repeat;
+}
+
+.checkbox input:checked::before,
+.checkbox input:checked::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* Forced colours drop backgrounds: the browser's own controls show there. */
+@media (forced-colors: active) {
+  .range input,
+  .checkbox input {
+    -webkit-appearance: auto;
+    appearance: auto;
+  }
+
+  .checkbox input::before,
+  .checkbox input::after {
+    content: none;
+  }
 }

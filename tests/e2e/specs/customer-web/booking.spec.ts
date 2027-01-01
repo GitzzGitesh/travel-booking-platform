@@ -49,7 +49,7 @@ test.describe('customer booking', () => {
     await results(page).first().getByRole('button', { name: 'Select this flight' }).click();
     await saved;
     await page.getByRole('button', { name: 'Confirm price' }).click();
-    await expect(page.locator('.selection')).toContainText('Price confirmed with the airline');
+    await expect(page.getByRole('dialog', { name: 'Your selection' })).toContainText('Price confirmed with the airline');
 
     await page.getByRole('button', { name: 'Continue to booking' }).click();
     await expect(page).toHaveURL(/\/booking\/[0-9a-f-]{36}$/);

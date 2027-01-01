@@ -4,7 +4,7 @@
       idPrefix="side-filters"
       [facets]="facets()"
       [value]="filters()"
-      (valueChange)="filters.set($event)"
+      (valueChange)="setFilters($event)"
     />
   </aside>
 
@@ -12,7 +12,7 @@
     <div class="toolbar">
       <fieldset class="sort">
         <legend class="field-label">Sort by</legend>
-        <div class="segmented">
+        <div class="segmented" [style.--seg-i]="sortIndex()">
           @for (order of sortOrders; track order.value) {
             <label>
               <input
@@ -84,13 +84,15 @@
       </div>
     }
 
-    <ol class="offers">
+    <ol class="offers" #offerList>
       @for (offer of visible(); track offer.offerId; let offerIndex = $index) {
         @let isSelected = selectedOfferId() === offer.offerId;
-        <li class="offer card" [class.selected]="isSelected">
-          @if (isSelected) {
-            <span class="badge badge-dark selected-badge" aria-hidden="true">Selected</span>
-          }
+        <li
+          class="offer card"
+          [class.arrive]="arriving()"
+          [style.--i]="offerIndex"
+          [class.selected]="isSelected"
+        >
           <div class="itinerary">
             @for (slice of offer.slices; track $index; let sliceIndex = $index) {
               <div class="slice">
@@ -125,7 +127,7 @@
                     <span class="date">{{ localDate(first(slice).departureLocal) }}</span>
                   </p>
                   <p class="path">
-                    <span class="line" aria-hidden="true"></span>
+                    <app-route-line />
                     <span class="stops" [class.nonstop]="slice.segments.length === 1">{{
                       stopsLabel(slice)
                     }}</span>
@@ -149,6 +151,8 @@
                 </div>
               </div>
             }
+
+            <app-fare-facts [fare]="offer.fare" />
 
             @if (hasConnections(offer)) {
               <details class="details">
@@ -182,19 +186,14 @@
                   chargesServiceFee(offer.serviceFee) ? ', incl. service fee' : ''
                 }}</span
               >
-              @let includes = fareSummary(offer);
-              @if (includes.length) {
-                <ul class="meta-list price-note" aria-label="Fare includes">
-                  @for (fact of includes; track $index) {
-                    <li>{{ fact }}</li>
-                  }
-                </ul>
-              }
             </div>
             <button
               type="button"
               class="btn select"
-              [class.btn-outline]="!isSelected"
+              appRipple
+              [attr.data-offer]="offer.offerId"
+              [class.btn-primary]="!isSelected"
+              [class.sweep]="!isSelected"
               [class.btn-dark]="isSelected"
               [attr.aria-pressed]="isSelected"
               [attr.aria-describedby]="'offer-' + offerIndex + '-price'"
@@ -204,8 +203,8 @@
               @if (savingOfferId() === offer.offerId) {
                 Saving…
               } @else if (isSelected) {
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m5 12 5 5L20 7" />
+                <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m4 12.5 5 5L20 6.5" pathLength="1" />
                 </svg>
                 Selected
               } @else {
@@ -216,8 +215,6 @@
         </li>
       }
     </ol>
-
-    <ng-content />
   </div>
 </div>
 
@@ -242,7 +239,7 @@
       [showHeading]="false"
       [facets]="facets()"
       [value]="filters()"
-      (valueChange)="filters.set($event)"
+      (valueChange)="setFilters($event)"
     />
   </div>
   <div class="sheet-foot">

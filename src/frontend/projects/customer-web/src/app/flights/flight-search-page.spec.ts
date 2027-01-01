@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { FlightOfferResponse, FlightSegmentResponse } from '@travel-booking/api-client';
 import { installDialogShim } from '../ui/dialog.testing';
-import { FlightSearchPage } from './flight-search-page';
+import { FlightSearchPage, SEARCH_MINIMUM_MS } from './flight-search-page';
 import { addDays } from '../ui/calendar';
 import { of } from 'rxjs';
 import type { AirportResponse } from '@travel-booking/api-client';
@@ -138,6 +138,7 @@ describe('FlightSearchPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: AirportLookup, useClass: FakeAirportLookup },
+        { provide: SEARCH_MINIMUM_MS, useValue: 0 },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(FlightSearchPage);
@@ -562,12 +563,33 @@ describe('FlightSearchPage', () => {
       expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
       expect(buttons[0].getAttribute('aria-pressed')).toBe('false');
       expect(offerCards()[1].classList).toContain('selected');
-      const summary = $('.selection').textContent ?? '';
+      const summary = $('.choice').textContent ?? '';
       expect(summary).toContain('Your selection');
       expect(summary).toContain('LHR to JFK');
       expect(summary).toContain('Held until');
       expect(summary).toContain('confirmed again with the airline before you pay');
       expect(document.activeElement?.id).toBe('selection-heading');
+    });
+
+    it('opens the selection as a modal that closes back to the chosen flight', async () => {
+      const buttons = await searchWithTwoOffers();
+      buttons[1].click();
+      await fixture.whenStable();
+      http
+        .expectOne(selectUrl)
+        .flush(selected('offer-ZZ108'), { status: 201, statusText: 'Created' });
+      await settle();
+
+      const dialog = $<HTMLDialogElement>('dialog.choice');
+      expect(dialog.hasAttribute('open')).toBe(true);
+      expect(dialog.getAttribute('aria-labelledby')).toBe('selection-heading');
+      expect(dialog.textContent).toContain('1 traveller');
+
+      await click(button('Change flight', dialog));
+      expect(dialog.hasAttribute('open')).toBe(false);
+      expect(document.activeElement).toBe(buttons[1]);
+      // Closing changes nothing: the flight stays selected.
+      expect(offerCards()[1].classList).toContain('selected');
     });
 
     it('sends one request even when select is clicked twice', async () => {
@@ -596,12 +618,12 @@ describe('FlightSearchPage', () => {
         );
       await settle();
 
-      expect($('.selection [role="alert"]').textContent).toContain('expired');
-      await click(button('Search again', $('.selection')));
+      expect($('.choice [role="alert"]').textContent).toContain('expired');
+      await click(button('Search again', $('.choice')));
 
       http.expectOne(url).flush({ searchId: 'search-2', offers: [offer('ZZ101', '250')] });
       await settle();
-      expect(element.querySelector('.selection')).toBeNull();
+      expect(element.querySelector('.choice')).toBeNull();
       expect(offerCards().length).toBe(1);
     });
 
@@ -618,7 +640,7 @@ describe('FlightSearchPage', () => {
         );
       await settle();
 
-      expect($('.selection [role="alert"]').textContent).toContain("couldn't save");
+      expect($('.choice [role="alert"]').textContent).toContain("couldn't save");
     });
 
     it('ignores a save that finishes after the customer searched again', async () => {
@@ -635,7 +657,7 @@ describe('FlightSearchPage', () => {
       pending.flush(selected('offer-ZZ108'), { status: 201, statusText: 'Created' });
       await settle();
 
-      expect(element.querySelector('.selection')).toBeNull();
+      expect(element.querySelector('.choice')).toBeNull();
       expect($('.offer button.select').getAttribute('aria-pressed')).toBe('false');
     });
 
@@ -671,7 +693,7 @@ describe('FlightSearchPage', () => {
         ] as const;
       }
 
-      const bar = () => $('.selection');
+      const bar = () => $('.choice');
 
       it('confirms an unchanged price with one request, even when clicked twice', async () => {
         await saveSelection();
@@ -796,7 +818,7 @@ describe('FlightSearchPage', () => {
         await click(button('Search again', bar()));
         http.expectOne(url).flush({ searchId: 'search-2', offers: [offer('ZZ101', '250')] });
         await settle();
-        expect(element.querySelector('.selection')).toBeNull();
+        expect(element.querySelector('.choice')).toBeNull();
       });
 
       it('keeps the selection when the price cannot be checked right now', async () => {
@@ -819,7 +841,7 @@ describe('FlightSearchPage', () => {
       http.expectOne(selectUrl).flush(null, { status: 500, statusText: 'Server Error' });
       await settle();
 
-      expect($('.selection [role="alert"]').textContent).toContain("couldn't save");
+      expect($('.choice [role="alert"]').textContent).toContain("couldn't save");
       expect(offerCards().length).toBe(2);
     });
   });
@@ -834,6 +856,7 @@ describe('FlightSearchPage for a suggested route (CUS-25)', () => {
         provideHttpClientTesting(),
         provideRouter([{ path: 'flights/:route', component: FlightSearchPage }]),
         { provide: AirportLookup, useClass: FakeAirportLookup },
+        { provide: SEARCH_MINIMUM_MS, useValue: 0 },
       ],
     });
     const harness = await RouterTestingHarness.create('/flights/tunis-to-paris');

@@ -4,6 +4,8 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 
 ## Current phase: 4 — Identity & admin foundation, in progress (Phase 3, the first vertical slice, is complete with mock providers: row 5 below)
 
+> **2027-01-01, flight results experience (customer-web, UI only):** a loading stage with a plane on the route and skeleton cards (at least 900ms), cards that arrive in order, redesigned itinerary cards, custom filter controls, a sliding sort thumb with cards that glide to their new order, and the selection as a centred modal (a bottom sheet on phones). No change to the Api, routes, prices or the search card. The hotel results share the card styles; the room selection stays inline. See `architecture/design-system.md`.
+
 > **2026-10-18, dependency fix:** `System.Security.Cryptography.Pkcs` is pinned to 10.0.13 in `Directory.Packages.props` (central transitive pinning). Version 9.0.11 came in through `Microsoft.Data.SqlClient` 6.1.6 and failed the build on advisories GHSA-846f-f764-76mx and GHSA-2fmv-rv2c-59x7 (NU1902/NU1903 as errors). Remove the pin once SqlClient brings a fixed version.
 >
 > **2026-12-20, dependency fix:** `Microsoft.Bcl.Cryptography` is pinned to 10.0.16 (it came in transitively at 10.0.2) for GHSA-jhxf-6qff-p2jg (CVE-2026-128145, a .NET denial of service), which failed every backend build with NU1903. The same advisory covers the .NET runtime up to 10.0.15: hosts must run on runtime 10.0.16 or later.

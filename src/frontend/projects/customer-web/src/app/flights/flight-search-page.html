@@ -234,6 +234,7 @@
     <app-home-sections />
   } @else {
     <section
+      #outcome
       class="outcome"
       aria-labelledby="results-heading"
       [attr.aria-busy]="current.kind === 'loading'"
@@ -268,305 +269,338 @@
         }
       </div>
 
-      @switch (current.kind) {
-        @case ('loading') {
-          <div class="loading-stage">
-            <div class="skeletons" aria-hidden="true">
-              <div class="card sk-side">
-                <span class="skeleton w-50"></span>
-                <span class="skeleton w-80"></span>
-                <span class="skeleton w-70"></span>
-                <span class="skeleton w-80"></span>
+      <div class="stage">
+        @switch (current.kind) {
+          @case ('loading') {
+            <!-- Decorative: the heading and the status message say that the search is running. -->
+            <div class="loading-stage" aria-hidden="true" animate.leave="stage-leave">
+              <div class="card en-route">
+                <div class="en-route-line">
+                  <strong>{{ form.controls.origin.value.toUpperCase() }}</strong>
+                  <app-route-line [flying]="true" />
+                  <strong>{{ form.controls.destination.value.toUpperCase() }}</strong>
+                </div>
+                <p class="en-route-words">
+                  @for (line of loadingLines; track line) {
+                    <span [style.--i]="$index">{{ line }}</span>
+                  }
+                </p>
               </div>
-              <div class="sk-list">
-                @for (i of [1, 2, 3]; track i) {
-                  <div class="card sk-card">
-                    <span class="skeleton w-30"></span>
-                    <span class="skeleton sk-line"></span>
-                    <span class="skeleton sk-price"></span>
-                  </div>
+              <div class="skeletons">
+                <div class="card sk-side">
+                  <span class="skeleton w-50"></span>
+                  <span class="skeleton w-80"></span>
+                  <span class="skeleton w-70"></span>
+                  <span class="skeleton w-80"></span>
+                </div>
+                <div class="sk-list">
+                  @for (i of [1, 2, 3]; track i) {
+                    <div class="card sk-card">
+                      <span class="skeleton sk-logo"></span>
+                      <span class="skeleton sk-line"></span>
+                      <span class="skeleton sk-price"></span>
+                      <span class="skeleton w-50"></span>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+          @case ('results') {
+            @if (current.offers.length === 0) {
+              <div class="card empty">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 16l20-6-3 9-5-3-4 3 1-5z" />
+                  <path d="M3 3l18 18" />
+                </svg>
+                <p>No flights match this search. Try different dates or airports.</p>
+                <button type="button" class="btn btn-dark" (click)="modifySearch()">
+                  Change search
+                </button>
+              </div>
+            } @else {
+              <app-flight-results
+                [offers]="current.offers"
+                [roundTrip]="current.roundTrip"
+                [airlines]="current.airlines"
+                [selectedOfferId]="selectedOfferId()"
+                [savingOfferId]="savingOfferId()"
+                (select)="selectOffer($event)"
+              />
+            }
+          }
+          @case ('error') {
+            <div class="alert alert-error" role="alert">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 8v5M12 16h.01" />
+              </svg>
+              <div>
+                <p>{{ current.message }}</p>
+                @if (current.details.length) {
+                  <ul>
+                    @for (detail of current.details; track $index) {
+                      <li>{{ detail }}</li>
+                    }
+                  </ul>
+                }
+                @if (current.retryable) {
+                  <button type="button" class="btn btn-dark btn-sm action" (click)="search()">
+                    Try again
+                  </button>
                 }
               </div>
             </div>
-          </div>
+          }
         }
-        @case ('results') {
-          @if (current.offers.length === 0) {
-            <div class="card empty">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M2 16l20-6-3 9-5-3-4 3 1-5z" />
-                <path d="M3 3l18 18" />
-              </svg>
-              <p>No flights match this search. Try different dates or airports.</p>
-              <button type="button" class="btn btn-dark" (click)="modifySearch()">
-                Change search
-              </button>
-            </div>
-          } @else {
-            <app-flight-results
-              [offers]="current.offers"
-              [roundTrip]="current.roundTrip"
-              [airlines]="current.airlines"
-              [selectedOfferId]="selectedOfferId()"
-              [savingOfferId]="savingOfferId()"
-              (select)="selectOffer($event)"
-            >
-              @let chosen = selection();
-              @if (chosen.kind !== 'none' && chosen.kind !== 'saving') {
-                <section
-                  class="selection"
-                  [class.saved]="chosen.kind === 'saved'"
-                  aria-labelledby="selection-heading"
-                >
-                  @switch (chosen.kind) {
-                    @case ('saved') {
-                      <div class="sel-main">
-                        <h3 id="selection-heading" tabindex="-1" #selectionHeading>
-                          Your selection
-                        </h3>
-                        <p class="sel-route">{{ route(chosen.selection) }}</p>
-                      </div>
-                      <p class="sel-price">
-                        <span class="amount tabular">{{
-                          formatMoney(agreedPrice(chosen.selection))
-                        }}</span>
-                        <span>Total for all travellers</span>
-                      </p>
-                      <app-price-breakdown
-                        class="sel-breakdown"
-                        label="Price breakdown"
-                        [passengers]="agreedPassengers(chosen.selection)"
-                        [serviceFee]="agreedFee(chosen.selection)"
-                        [total]="agreedPrice(chosen.selection)"
-                      />
-                      <p class="note">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z" />
-                        </svg>
-                        <span
-                          >Held until {{ heldUntil(expiresAt(chosen.selection)) }}. The price is
-                          confirmed again with the airline before you pay.</span
-                        >
-                      </p>
+      </div>
 
-                      @let check = priceCheck();
-                      <div class="price-check">
-                        @switch (check.kind) {
-                          @case ('confirmed') {
-                            <p
-                              class="confirmed"
-                              id="price-check-heading"
-                              tabindex="-1"
-                              #priceCheckHeading
-                            >
-                              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="m5 12 5 5L20 7" />
-                              </svg>
-                              Price confirmed with the airline:
-                              {{ formatMoney(check.confirmed.totalPrice) }}.
-                            </p>
-                            @if (session.signedIn()) {
-                              <button
-                                type="button"
-                                class="btn btn-primary"
-                                [disabled]="booking().kind === 'creating'"
-                                (click)="book()"
-                              >
-                                {{
-                                  booking().kind === 'creating'
-                                    ? 'Starting your booking…'
-                                    : 'Continue to booking'
-                                }}
-                              </button>
-                              @if (booking(); as booking) {
-                                @if (booking.kind === 'error') {
-                                  <p class="alert alert-error" role="alert">
-                                    {{ booking.message }}
-                                  </p>
-                                }
-                              }
-                            } @else {
-                              <p class="note" id="sign-in-to-book">
-                                Sign in to book this flight, then select it again.
-                              </p>
-                              <button type="button" class="btn btn-outline" (click)="signIn()">
-                                Sign in
-                              </button>
-                            }
-                          }
-                          @default {
-                            @if (check.kind === 'changed' || check.kind === 'accepting') {
-                              <div class="alert alert-warning price-change" role="alert">
-                                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                                  <circle cx="12" cy="12" r="9" />
-                                  <path d="M12 8v5M12 16h.01" />
-                                </svg>
-                                <div>
-                                  <h4 id="price-check-heading" tabindex="-1" #priceCheckHeading>
-                                    The price has changed
-                                  </h4>
-                                  <p class="tabular">
-                                    Was <s>{{ formatMoney(check.previous) }}</s>, now
-                                    <strong>{{ formatMoney(check.next) }}</strong> in total.
-                                  </p>
-                                  @if (
-                                    chargesServiceFee(check.nextFee) ||
-                                    chargesServiceFee(check.previousFee)
-                                  ) {
-                                    <p class="tabular">
-                                      Service fee
-                                      @if (check.previousFee; as previousFee) {
-                                        was <s>{{ formatMoney(previousFee) }}</s>,
-                                      }
-                                      now
-                                      <strong>{{
-                                        check.nextFee ? formatMoney(check.nextFee) : 'none'
-                                      }}</strong>, included in the total.
-                                    </p>
-                                  }
-                                  <p>Accept the new price to continue, or choose another flight.</p>
-                                  <div class="actions">
-                                    <button
-                                      type="button"
-                                      class="btn btn-primary btn-sm"
-                                      [disabled]="check.kind === 'accepting'"
-                                      (click)="acceptNewPrice()"
-                                    >
-                                      {{
-                                        check.kind === 'accepting'
-                                          ? 'Accepting…'
-                                          : 'Accept new price'
-                                      }}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      class="btn btn-outline btn-sm"
-                                      (click)="chooseAnotherFlight()"
-                                    >
-                                      Choose another flight
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            } @else {
-                              @if (check.kind === 'error' || check.kind === 'stale') {
-                                <p
-                                  class="check-problem"
-                                  id="price-check-heading"
-                                  tabindex="-1"
-                                  #priceCheckHeading
-                                  role="alert"
-                                >
-                                  {{
-                                    check.kind === 'stale'
-                                      ? 'The price changed again. Please check the latest price.'
-                                      : "We couldn't check the price right now. Please try again."
-                                  }}
-                                </p>
-                              }
-                              <button
-                                type="button"
-                                class="btn btn-primary btn-sm"
-                                [disabled]="check.kind === 'checking'"
-                                (click)="confirmPrice()"
-                              >
-                                {{
-                                  check.kind === 'checking' ? 'Checking price…' : 'Confirm price'
-                                }}
-                              </button>
-                            }
-                          }
-                        }
-                      </div>
-                    }
-                    @case ('soldOut') {
-                      <div class="alert alert-warning" role="alert">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M8 8l8 8M16 8l-8 8" />
-                        </svg>
-                        <div>
-                          <h3 id="selection-heading" tabindex="-1" #selectionHeading>
-                            This flight is sold out
-                          </h3>
-                          <p>
-                            There are no seats left at this fare. Please search again for other
-                            flights.
+      @let chosen = selection();
+      @if (chosen.kind !== 'none' && chosen.kind !== 'saving') {
+        <dialog
+          #choiceDialog
+          class="modal-sheet choice"
+          aria-labelledby="selection-heading"
+          (click)="closeOnBackdropClick($event)"
+          (close)="returnToOffer()"
+        >
+          <button type="button" class="icon-btn choice-close" (click)="closeChoice()">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+            <span class="visually-hidden">Close</span>
+          </button>
+          @switch (chosen.kind) {
+            @case ('saved') {
+              <div class="sel-main">
+                <h2 id="selection-heading" tabindex="-1" #selectionHeading>Your selection</h2>
+                <p class="sel-route">{{ route(chosen.selection) }} · {{ travellersLabel() }}</p>
+              </div>
+              @for (slice of chosen.selection.slices; track $index) {
+                @let departs = slice.segments[0];
+                @let arrives = slice.segments[slice.segments.length - 1];
+                <div class="leg">
+                  <div class="leg-route">
+                    <p class="leg-end">
+                      <span class="visually-hidden">Departs</span>
+                      <strong class="leg-code">{{ departs.origin }}</strong>
+                      <span class="leg-time tabular">{{ localTime(departs.departureLocal) }}</span>
+                      <span>{{ localDate(departs.departureLocal) }}</span>
+                    </p>
+                    <app-route-line />
+                    <p class="leg-end arrives">
+                      <span class="visually-hidden">Arrives</span>
+                      <strong class="leg-code">{{ arrives.destination }}</strong>
+                      <span class="leg-time tabular">{{ localTime(arrives.arrivalLocal) }}</span>
+                      <span>{{ localDate(arrives.arrivalLocal) }}</span>
+                    </p>
+                  </div>
+                  <p class="leg-flights">
+                    <span class="visually-hidden">Flight</span>
+                    {{ flightNumbers(slice) }}
+                  </p>
+                </div>
+              }
+              <app-fare-facts [fare]="chosen.selection.fare" />
+              <p class="sel-price">
+                <span class="amount tabular">{{ formatMoney(agreedPrice(chosen.selection)) }}</span>
+                <span>Total for all travellers</span>
+              </p>
+              <app-price-breakdown
+                class="sel-breakdown"
+                label="Price breakdown"
+                [passengers]="agreedPassengers(chosen.selection)"
+                [serviceFee]="agreedFee(chosen.selection)"
+                [total]="agreedPrice(chosen.selection)"
+              />
+              <p class="note">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <path d="M12 6v6l4 2" />
+                </svg>
+                <span
+                  >Held until {{ heldUntil(expiresAt(chosen.selection)) }}. The price is confirmed
+                  again with the airline before you pay.</span
+                >
+              </p>
+
+              @let check = priceCheck();
+              <div class="price-check">
+                @switch (check.kind) {
+                  @case ('confirmed') {
+                    <p class="confirmed" id="price-check-heading" tabindex="-1" #priceCheckHeading>
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m5 12 5 5L20 7" />
+                      </svg>
+                      Price confirmed with the airline:
+                      {{ formatMoney(check.confirmed.totalPrice) }}.
+                    </p>
+                    @if (session.signedIn()) {
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-lg sweep"
+                        appRipple
+                        [disabled]="booking().kind === 'creating'"
+                        (click)="book()"
+                      >
+                        {{
+                          booking().kind === 'creating'
+                            ? 'Starting your booking…'
+                            : 'Continue to booking'
+                        }}
+                      </button>
+                      @if (booking(); as booking) {
+                        @if (booking.kind === 'error') {
+                          <p class="alert alert-error" role="alert">
+                            {{ booking.message }}
                           </p>
-                          <button
-                            type="button"
-                            class="btn btn-dark btn-sm action"
-                            (click)="search()"
-                          >
-                            Search again
-                          </button>
-                        </div>
-                      </div>
+                        }
+                      }
+                    } @else {
+                      <p class="note" id="sign-in-to-book">
+                        Sign in to book this flight, then select it again.
+                      </p>
+                      <button type="button" class="btn btn-outline" (click)="signIn()">
+                        Sign in
+                      </button>
                     }
-                    @case ('expired') {
-                      <div class="alert alert-warning" role="alert">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M12 7v5l3 2" />
-                        </svg>
-                        <div>
-                          <h3 id="selection-heading" tabindex="-1" #selectionHeading>
-                            Offer no longer available
-                          </h3>
-                          <p>This offer has expired. Please search again for current prices.</p>
-                          <button
-                            type="button"
-                            class="btn btn-dark btn-sm action"
-                            (click)="search()"
-                          >
-                            Search again
-                          </button>
-                        </div>
-                      </div>
-                    }
-                    @case ('error') {
-                      <div class="alert alert-error" role="alert">
+                  }
+                  @default {
+                    @if (check.kind === 'changed' || check.kind === 'accepting') {
+                      <div class="alert alert-warning price-change" role="alert">
                         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                           <circle cx="12" cy="12" r="9" />
                           <path d="M12 8v5M12 16h.01" />
                         </svg>
                         <div>
-                          <h3 id="selection-heading" tabindex="-1" #selectionHeading>
-                            Selection not saved
+                          <h3 id="price-check-heading" tabindex="-1" #priceCheckHeading>
+                            The price has changed
                           </h3>
-                          <p>We couldn't save your selection. Please try again.</p>
+                          <p class="tabular">
+                            Was <s>{{ formatMoney(check.previous) }}</s>, now
+                            <strong>{{ formatMoney(check.next) }}</strong> in total.
+                          </p>
+                          @if (
+                            chargesServiceFee(check.nextFee) || chargesServiceFee(check.previousFee)
+                          ) {
+                            <p class="tabular">
+                              Service fee
+                              @if (check.previousFee; as previousFee) {
+                                was <s>{{ formatMoney(previousFee) }}</s>,
+                              }
+                              now
+                              <strong>{{
+                                check.nextFee ? formatMoney(check.nextFee) : 'none'
+                              }}</strong>, included in the total.
+                            </p>
+                          }
+                          <p>Accept the new price to continue, or choose another flight.</p>
+                          <div class="actions">
+                            <button
+                              type="button"
+                              class="btn btn-primary btn-sm"
+                              [disabled]="check.kind === 'accepting'"
+                              (click)="acceptNewPrice()"
+                            >
+                              {{ check.kind === 'accepting' ? 'Accepting…' : 'Accept new price' }}
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-outline btn-sm"
+                              (click)="chooseAnotherFlight()"
+                            >
+                              Choose another flight
+                            </button>
+                          </div>
                         </div>
                       </div>
+                    } @else {
+                      @if (check.kind === 'error' || check.kind === 'stale') {
+                        <p
+                          class="check-problem"
+                          id="price-check-heading"
+                          tabindex="-1"
+                          #priceCheckHeading
+                          role="alert"
+                        >
+                          {{
+                            check.kind === 'stale'
+                              ? 'The price changed again. Please check the latest price.'
+                              : "We couldn't check the price right now. Please try again."
+                          }}
+                        </p>
+                      }
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-lg sweep"
+                        appRipple
+                        [disabled]="check.kind === 'checking'"
+                        (click)="confirmPrice()"
+                      >
+                        {{ check.kind === 'checking' ? 'Checking price…' : 'Confirm price' }}
+                      </button>
                     }
                   }
-                </section>
-              }
-            </app-flight-results>
+                }
+                @if (check.kind !== 'changed' && check.kind !== 'accepting') {
+                  <button type="button" class="btn btn-ghost" (click)="closeChoice()">
+                    Change flight
+                  </button>
+                }
+              </div>
+            }
+            @case ('soldOut') {
+              <div class="alert alert-warning" role="alert">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M8 8l8 8M16 8l-8 8" />
+                </svg>
+                <div>
+                  <h2 id="selection-heading" tabindex="-1" #selectionHeading>
+                    This flight is sold out
+                  </h2>
+                  <p>
+                    There are no seats left at this fare. Please search again for other flights.
+                  </p>
+                  <button type="button" class="btn btn-dark btn-sm action" (click)="search()">
+                    Search again
+                  </button>
+                </div>
+              </div>
+            }
+            @case ('expired') {
+              <div class="alert alert-warning" role="alert">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                <div>
+                  <h2 id="selection-heading" tabindex="-1" #selectionHeading>
+                    Offer no longer available
+                  </h2>
+                  <p>This offer has expired. Please search again for current prices.</p>
+                  <button type="button" class="btn btn-dark btn-sm action" (click)="search()">
+                    Search again
+                  </button>
+                </div>
+              </div>
+            }
+            @case ('error') {
+              <div class="alert alert-error" role="alert">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v5M12 16h.01" />
+                </svg>
+                <div>
+                  <h2 id="selection-heading" tabindex="-1" #selectionHeading>
+                    Selection not saved
+                  </h2>
+                  <p>We couldn't save your selection. Please try again.</p>
+                </div>
+              </div>
+            }
           }
-        }
-        @case ('error') {
-          <div class="alert alert-error" role="alert">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 8v5M12 16h.01" />
-            </svg>
-            <div>
-              <p>{{ current.message }}</p>
-              @if (current.details.length) {
-                <ul>
-                  @for (detail of current.details; track $index) {
-                    <li>{{ detail }}</li>
-                  }
-                </ul>
-              }
-              @if (current.retryable) {
-                <button type="button" class="btn btn-dark btn-sm action" (click)="search()">
-                  Try again
-                </button>
-              }
-            </div>
-          </div>
-        }
+        </dialog>
       }
     </section>
   }

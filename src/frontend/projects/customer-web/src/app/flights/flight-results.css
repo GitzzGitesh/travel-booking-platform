@@ -39,10 +39,38 @@
   white-space: nowrap;
 }
 
+/* Equal columns, so one thumb can slide between them (transform only). */
 .sort .segmented {
-  flex-wrap: nowrap;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   max-width: 100%;
-  overflow-x: auto;
+}
+
+.sort .segmented::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  width: calc((100% - 6px - 4px) / 3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-thumb);
+  transform: translateX(calc(var(--seg-i, 0) * (100% + 2px)));
+  transition: transform var(--duration-toggle) var(--ease-smooth);
+}
+
+.sort .segmented label {
+  padding-inline: var(--space-4);
+  text-align: center;
+}
+
+.sort .segmented label:has(input:checked) {
+  background: transparent;
+  box-shadow: none;
 }
 
 .filters-button {
@@ -95,51 +123,63 @@
   list-style: none;
 }
 
-/* The journey's one orchestrated moment: after a search, the results arrive in order on a spring, briefly staggered.
-   Transform only, never opacity: a row caught mid-fade fails contrast (axe runs as soon as results render). The hotel
-   results share this file, so they arrive the same way. */
-.offers > li {
-  animation: offer-arrive var(--duration-spring) var(--ease-spring) both;
-}
-
-.offers > li:nth-child(2) {
-  animation-delay: var(--stagger);
-}
-
-.offers > li:nth-child(3) {
-  animation-delay: calc(var(--stagger) * 2);
-}
-
-.offers > li:nth-child(4) {
-  animation-delay: calc(var(--stagger) * 3);
-}
-
-.offers > li:nth-child(n + 5) {
-  animation-delay: calc(var(--stagger) * 4);
+/*
+ * After a search the results arrive in order: each card fades in and rises 16px, 80ms after the one before it (the
+ * class goes as soon as they are sorted or filtered, so that never replays it). The hotel results share this
+ * file, so they arrive the same way.
+ */
+.arrive {
+  animation: offer-arrive var(--duration-arrive) var(--ease-out)
+    calc(min(var(--i, 0), 8) * var(--stagger-arrive)) both;
 }
 
 @keyframes offer-arrive {
   from {
-    transform: translateY(12px);
+    opacity: 0;
+    transform: translateY(16px);
   }
 }
 
-/* A result is a card, not a link: hover raises its shadow (at once) and lifts it a little (styles.css, .outcome). */
+/* Hovered, a card lifts 3px while an orange edge and a soft shadow fade in over it (one pseudo-element's opacity). */
 .offer {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px;
+  grid-template-columns: minmax(0, 1fr) 256px;
+  transition: translate var(--duration-base) var(--ease-smooth);
 }
 
-.offer:hover {
-  box-shadow: var(--shadow-raised);
+.offer::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px var(--color-brand-line),
+    0 14px 34px -10px rgb(242 96 12 / 0.28);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-smooth);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .offer:hover {
+    translate: 0 calc(var(--lift) * 1.5);
+  }
+
+  .offer:hover::after {
+    opacity: 1;
+  }
 }
 
 .offer.selected {
-  border-color: var(--color-brand);
+  background: var(--color-field-focus);
+}
+
+.offer.selected::after {
   box-shadow:
-    0 0 0 2px var(--color-brand),
-    var(--shadow-raised);
+    inset 0 0 0 1.5px var(--color-brand),
+    0 14px 34px -10px rgb(242 96 12 / 0.28);
+  opacity: 1;
 }
 
 .selected-badge {
@@ -150,8 +190,8 @@
 
 .itinerary {
   display: grid;
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
 }
 
 .slice-head {
@@ -159,7 +199,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-  margin-block-end: var(--space-2);
+  margin-block-end: var(--space-3);
 }
 
 .slice-label {
@@ -180,12 +220,12 @@
 .carrier-code {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  background: var(--color-fill);
-  color: var(--color-ink);
-  font-size: var(--text-xs);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background: var(--color-brand-soft);
+  color: var(--color-accent-text);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 
@@ -206,7 +246,7 @@
 
 /* The itinerary as type: large bold times with tabular figures, so rows line up. */
 .time {
-  font-size: var(--text-figure);
+  font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -236,26 +276,10 @@
   gap: var(--space-1);
 }
 
-/* The route: a thin line ending in a dot at the destination. */
-.line {
-  position: relative;
-  width: 100%;
-  height: 0;
-  border-block-start: 1px solid var(--color-line-strong);
-}
-
-.line::after {
-  content: '';
-  position: absolute;
-  inset-block-start: -3.5px;
-  inset-inline-end: -3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-ink);
-}
-
 .stops {
+  padding: 2px var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-tint-hover);
   font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-ink-2);
@@ -263,6 +287,7 @@
 }
 
 .stops.nonstop {
+  background: var(--color-success-soft);
   color: var(--color-success);
 }
 
@@ -295,7 +320,7 @@
 
 /* The price is the boldest number in the row. */
 .amount {
-  font-size: var(--text-figure);
+  font-size: clamp(1.5rem, 1.35rem + 0.5vw, 1.75rem);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
@@ -309,6 +334,24 @@
 
 .select {
   width: 100%;
+}
+
+/* Chosen: the check draws itself once. */
+.check path {
+  stroke-dasharray: 1;
+  animation: draw-check 360ms var(--ease-smooth) 80ms both;
+}
+
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check path {
+    animation: none;
+  }
 }
 
 .show-button {
@@ -339,9 +382,10 @@
     align-items: stretch;
   }
 
-  .sort .segmented {
-    flex-wrap: wrap;
-    border-radius: var(--radius-field);
+  .sort .segmented label {
+    padding-inline: var(--space-1);
+    font-size: var(--text-footnote);
+    line-height: 1.2;
   }
 
   .sort legend {

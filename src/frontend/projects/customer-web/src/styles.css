@@ -139,6 +139,10 @@
   --duration-sweep-fill: 300ms;
   --duration-press: 120ms;
   --press-scale-chip: 0.96;
+  /* Results: a card arriving and the next one behind it; the selection modal. */
+  --duration-arrive: 350ms;
+  --stagger-arrive: 80ms;
+  --duration-modal: 280ms;
   /* The tick's moment; the loading sweep. */
   --duration-tick: 1600ms;
   --duration-sweep: 1200ms;
@@ -169,6 +173,9 @@
     --duration-sweep-fill: 0ms;
     --duration-press: 0ms;
     --press-scale-chip: 1;
+    --duration-arrive: 0ms;
+    --stagger-arrive: 0ms;
+    --duration-modal: 0ms;
     --duration-tick: 0ms;
   }
 
@@ -497,6 +504,61 @@ app-intro-flight .intro-plane {
 
 .btn-primary:hover:not(:disabled)::before {
   opacity: 0.14;
+}
+
+/* A primary button whose hover is a deeper orange sweeping across it, in place of the lighter overlay. */
+.btn-primary.sweep {
+  overflow: hidden;
+}
+
+.btn-primary.sweep::before {
+  border-radius: 0;
+  background: linear-gradient(180deg, #f8782a 0%, #e8590a 100%);
+  opacity: 1;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--duration-sweep-fill) var(--ease-smooth);
+}
+
+[dir='rtl'] .btn-primary.sweep::before {
+  transform-origin: right center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary.sweep:hover:not(:disabled)::before {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The circle a press opens (ui/ripple.ts); its button clips it. */
+.press-ripple {
+  position: absolute;
+  z-index: -1;
+  width: 200%;
+  aspect-ratio: 1;
+  margin: -100% 0 0 -100%;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.45);
+  pointer-events: none;
+  animation: press-ripple 450ms var(--ease-out) both;
+}
+
+@keyframes press-ripple {
+  from {
+    transform: scale(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press-ripple {
+    display: none;
+  }
 }
 
 .btn-primary:disabled,

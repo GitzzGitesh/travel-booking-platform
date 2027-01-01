@@ -47,7 +47,10 @@ export class SearchButton {
         this.phase.set('idle');
         return;
       }
-      const landsIn = flightMs - ((performance.now() - this.searchingSince) % flightMs);
+      // A flight that has only just ended counts as landed: no second one for the sake of a few milliseconds.
+      const flown = performance.now() - this.searchingSince;
+      const intoFlight = flown % flightMs;
+      const landsIn = flown >= flightMs && intoFlight < 200 ? 0 : flightMs - intoFlight;
       const landed = setTimeout(() => this.phase.set('found'), landsIn);
       const done = setTimeout(() => this.phase.set('idle'), landsIn + checkMs);
       onCleanup(() => {
