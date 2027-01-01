@@ -114,9 +114,15 @@ export class CinematicIntro {
         gsap.set(find('.window, .outside'), { opacity: 0.004 });
         let frame = 0;
         let quick = 0;
-        const began = performance.now();
-        let last = began;
+        let began = 0;
+        let last = 0;
         const settle = (now: number): void => {
+          if (document.visibilityState !== 'visible') {
+            // Loaded before it is shown (intro-gate.js): it plays when somebody is looking.
+            frame = requestAnimationFrame(settle);
+            return;
+          }
+          began ||= now;
           quick = now - last < 30 ? quick + 1 : 0;
           last = now;
           if (quick < 4 && now - began < longestSettling) {

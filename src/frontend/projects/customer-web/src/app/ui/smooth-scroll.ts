@@ -29,6 +29,14 @@ export function smoothScroll(destroyRef: DestroyRef): void {
       allowNestedScroll: true,
       prevent: (node) => node.closest('dialog, [popover], [role="listbox"]') !== null,
     });
-    stop = () => lenis.destroy();
+    // A press, a key or Back may move the page itself (another page, a field, the results): a glide still under way ends
+    // there, or it would pull the page back to where the wheel was heading.
+    const settle = (): void => lenis.scrollTo(window.scrollY, { immediate: true, force: true });
+    const moves = ['pointerdown', 'keydown', 'popstate'] as const;
+    moves.forEach((move) => addEventListener(move, settle, { capture: true, passive: true }));
+    stop = () => {
+      moves.forEach((move) => removeEventListener(move, settle, { capture: true }));
+      lenis.destroy();
+    };
   });
 }

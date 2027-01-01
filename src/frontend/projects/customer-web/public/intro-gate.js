@@ -13,14 +13,12 @@
       location.pathname !== '/' ||
       location.search ||
       location.hash ||
-      document.visibilityState !== 'visible' ||
       !matchMedia('(prefers-reduced-motion: no-preference)').matches ||
       (navigator.connection && navigator.connection.saveData) ||
       sessionStorage.getItem(key)
     ) {
       return;
     }
-    sessionStorage.setItem(key, '1');
   } catch (e) {
     return; // storage refused: treated as a repeat visit
   }
@@ -51,7 +49,22 @@
   }
   var timer;
   // The app is slow or broken: the page, never an empty sky. Once the animation plays, it has its full time.
-  var late = setTimeout(end, 2500);
+  // Browsers often load a page before showing it (a typed address, a new tab): it waits, covered, and the clock and the
+  // session's flag start when it is first seen.
+  var late;
+  function seen() {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', seen);
+    if (root.getAttribute('data-intro') !== 'on') return;
+    try {
+      if (sessionStorage.getItem(key)) return end();
+      sessionStorage.setItem(key, '1');
+    } catch (e) {
+      return end();
+    }
+    late = setTimeout(end, 2500);
+  }
+  document.addEventListener('visibilitychange', seen);
   document.addEventListener(
     'ahlan-intro-playing',
     function () {
@@ -67,4 +80,5 @@
 
   root.setAttribute('data-navigated', ''); // the search card's own load motion would play under it (styles.css)
   root.setAttribute('data-intro', 'on');
+  seen();
 })();

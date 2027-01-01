@@ -47,6 +47,31 @@ test.describe('home page intro', () => {
     });
   }
 
+  test('waits for a page that was loaded before it is shown', async ({ page }) => {
+    await page.addInitScript(() => {
+      let shown = false;
+      Object.defineProperty(document, 'visibilityState', {
+        get: () => (shown ? 'visible' : 'hidden'),
+      });
+      document.addEventListener('test-show', () => {
+        shown = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      document.addEventListener('ahlan-intro-playing', () =>
+        document.documentElement.setAttribute('data-test-played', ''),
+      );
+    });
+    await page.goto('/');
+    await page.waitForTimeout(3000); // longer than a shown page would wait for the app
+    expect(await phase(page)).toBe('on');
+    await expect(page.locator('html')).not.toHaveAttribute('data-test-played');
+
+    await page.evaluate(() => document.dispatchEvent(new Event('test-show')));
+
+    await expect(page.locator('html')).toHaveAttribute('data-test-played');
+    await expectPageAsUsual(page);
+  });
+
   test('never plays under reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
@@ -88,5 +113,18 @@ test.describe('home page intro', () => {
     await page.mouse.wheel(0, 300);
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => scrollY)).toBe(before);
+  });
+
+  test('a page opened while the last one is still gliding starts at its top', async ({ page }) => {
+    await page.goto('/');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).toHaveClass(/lenis/);
+    await page.mouse.move(600, 600);
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(120);
+    await page.locator('.site-header').getByRole('link', { name: /My trips/ }).first().click();
+    await expect(page).not.toHaveURL('/');
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
   });
 });
