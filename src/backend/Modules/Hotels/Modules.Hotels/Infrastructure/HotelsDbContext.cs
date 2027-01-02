@@ -1,9 +1,9 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TravelBooking.BuildingBlocks;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Hotels.Application;
 using TravelBooking.Modules.Hotels.Domain;
 
@@ -132,9 +132,6 @@ internal static class SelectionChargesJson
 
 internal sealed class SqlHotelSelectionStore(HotelsDbContext db) : IHotelSelectionStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public Task<HotelSelection?> FindAsync(Guid searchId, Guid offerId, string? customerId, CancellationToken cancellationToken) =>
         db.Selections.AsNoTracking().SingleOrDefaultAsync(s => s.SearchId == searchId && s.OfferId == offerId && s.CustomerId == customerId, cancellationToken);
 
@@ -168,7 +165,7 @@ internal sealed class SqlHotelSelectionStore(HotelsDbContext db) : IHotelSelecti
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.Entry(selection).State = EntityState.Detached;
             return false;

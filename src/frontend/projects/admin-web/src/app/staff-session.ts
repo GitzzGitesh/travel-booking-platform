@@ -5,6 +5,9 @@ import { Api, getStaffSession, signOutStaff } from '@travel-booking/admin-api-cl
 import type { StaffSessionResponse } from '@travel-booking/admin-api-client';
 import { firstValueFrom, tap } from 'rxjs';
 
+// False in a production build, when the code is compiled: what it guards is not in the bundle at all.
+declare const ngDevMode: boolean | undefined;
+
 export type SessionState = 'loading' | 'signed-out' | 'signed-in' | 'unavailable';
 
 /**
@@ -68,13 +71,15 @@ export class StaffSession {
    * Development builds only: signs in as the local test staff member with the Api's Development stand-in, when the Api
    * offers it (404 otherwise). False means: use the tenant's sign-in link as usual.
    */
-  async developmentSignIn(objectId: string = developmentStaffAccount): Promise<boolean> {
-    if (!this.developmentBuild) {
+  async developmentSignIn(who: 'first' | 'second' = 'first'): Promise<boolean> {
+    if (!(typeof ngDevMode === 'undefined' || ngDevMode) || !this.developmentBuild) {
       return false;
     }
     try {
       await firstValueFrom(
-        this.http.post('/api/admin/v1/session/development-sign-in', { objectId }),
+        this.http.post('/api/admin/v1/session/development-sign-in', {
+          objectId: who === 'first' ? developmentStaffAccount : developmentSecondStaffAccount,
+        }),
       );
       await this.refresh();
       return true;

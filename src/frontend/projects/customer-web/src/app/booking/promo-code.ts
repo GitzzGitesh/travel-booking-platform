@@ -23,6 +23,7 @@ import {
 } from '@travel-booking/api-client';
 import { CustomerSession } from '../customer-session';
 import { formatMoney, instantDate } from '../flights/flight-format';
+import { problemBody } from '../shared/problems';
 
 const lockedText = 'Payment has started, so the promo code cannot be changed.';
 
@@ -148,7 +149,7 @@ export class PromoCode {
       this.session.markSignedOut(); // the page shows its signed-out state
       return null;
     }
-    const problem = error.error as { type?: string; reason?: string } | null;
+    const problem = problemBody<{ type?: string; reason?: string }>(error);
     if (error.status === 400) {
       return rejections['Invalid']; // not even the form of a code
     }

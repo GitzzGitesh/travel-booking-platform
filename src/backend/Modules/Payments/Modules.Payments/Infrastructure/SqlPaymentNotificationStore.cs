@@ -1,14 +1,11 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Payments.Application;
 
 namespace TravelBooking.Modules.Payments.Infrastructure;
 
 internal sealed class SqlPaymentNotificationStore(PaymentsDbContext db) : IPaymentNotificationStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public async Task<bool> TryAddAsync(PaymentNotificationRecord notification, CancellationToken cancellationToken)
     {
         db.PaymentNotifications.Add(notification);
@@ -17,7 +14,7 @@ internal sealed class SqlPaymentNotificationStore(PaymentsDbContext db) : IPayme
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;

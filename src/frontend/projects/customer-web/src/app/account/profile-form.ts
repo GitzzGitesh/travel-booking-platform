@@ -13,11 +13,13 @@ import {
   Api,
   eraseCustomerProfile,
   saveCustomerProfile,
+  type HttpValidationProblemDetails,
   type ProfileResponse,
 } from '@travel-booking/api-client';
 import { e164Pattern } from '../shared/countries';
 import { PhoneField } from '../shared/phone-field';
 import { Icon } from '../ui/icon';
+import { problemBody } from '../shared/problems';
 
 const fieldNames = ['displayName', 'contactEmail', 'contactPhone'] as const;
 type Field = (typeof fieldNames)[number];
@@ -244,7 +246,7 @@ export class ProfileForm {
   private problem(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
       if (error.status === 400) {
-        const errors = (error.error?.errors ?? {}) as Record<string, unknown>;
+        const errors = problemBody<HttpValidationProblemDetails>(error)?.errors ?? {};
         for (const field of fieldNames) {
           if (Object.keys(errors).some((key) => key.toLowerCase() === field.toLowerCase())) {
             this.form.controls[field].setErrors({ server: true });

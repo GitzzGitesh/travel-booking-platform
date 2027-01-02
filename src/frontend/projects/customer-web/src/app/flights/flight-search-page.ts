@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -33,10 +32,8 @@ import {
   type CabinClass,
   type ConfirmedFlightOfferResponse,
   type MoneyResponse,
-  type SelectedOfferProblemResponse,
   type FlightOfferResponse,
   type FlightSearchRequest,
-  type HttpValidationProblemDetails,
   type ProblemDetails,
   type SelectedFlightOfferResponse,
 } from '@travel-booking/api-client';
@@ -56,6 +53,19 @@ import { FareFacts } from './fare-facts';
 import { formatMoney, localDate, localTime } from './flight-format';
 import { RouteLine } from './route-line';
 import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
+import { PriceChangeText } from '../booking/price-change';
+import {
+  bookingRefusal,
+  customerMoment,
+  existingOrder,
+  localToday,
+  offerGone,
+  priceChange,
+  searchFailure,
+  type PriceChange,
+  type SearchFailure,
+} from '../shared/offer-search';
+import { isProblem, problemBody } from '../shared/problems';
 import { FlightResults } from './flight-results';
 import { dayMonth, shortLabel } from '../ui/calendar';
 import { DateRangePicker } from '../ui/date-range-picker';
@@ -85,14 +95,7 @@ type SearchState =
       readonly roundTrip: boolean;
       readonly query: SearchQuery;
     }
-  | {
-      readonly kind: 'error';
-      readonly title: string;
-      readonly message: string;
-      readonly details: readonly string[];
-      /** A temporary problem: the same search may work if tried again. */
-      readonly retryable: boolean;
-    };
+  | SearchFailure;
 
 export type TripType = 'oneWay' | 'roundTrip';
 
@@ -120,15 +123,7 @@ type PriceCheckState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'checking' }
   | { readonly kind: 'confirmed'; readonly confirmed: ConfirmedFlightOfferResponse }
-  | {
-      readonly kind: 'changed' | 'accepting';
-      readonly previous: MoneyResponse;
-      readonly next: MoneyResponse;
-      /** Our service fee before and after (ADR 0038): a fee change alone is a price change too (F-05). */
-      readonly previousFee: MoneyResponse | null;
-      readonly nextFee: MoneyResponse | null;
-      readonly quoteId: string;
-    }
+  | (PriceChange & { readonly kind: 'changed' | 'accepting' })
   | { readonly kind: 'stale' }
   | { readonly kind: 'error' };
 
@@ -176,6 +171,7 @@ function crossFieldRules(group: AbstractControl): ValidationErrors | null {
     HomeSections,
     LandingIntro,
     PriceBreakdown,
+    PriceChangeText,
     Pop,
     SearchButton,
     SubmitWhenReady,
@@ -639,20 +635,12 @@ export class FlightSearchPage {
       });
       await this.router.navigate(['/booking', order.orderId]);
     } catch (error) {
-      const problem =
-        error instanceof HttpErrorResponse ? (error.error as ProblemDetails | null) : null;
-      const existing = (problem as { orderId?: unknown } | null)?.orderId;
-      if (problem?.type === 'selection-already-ordered' && typeof existing === 'string') {
+      const existing = existingOrder(error);
+      if (existing) {
         await this.router.navigate(['/booking', existing]);
         return;
       }
-      this.booking.set({
-        kind: 'error',
-        message:
-          error instanceof HttpErrorResponse && error.status === 401
-            ? 'Your session has ended. Sign in again, then select your flight.'
-            : (problem?.title ?? 'We could not start your booking. Please try again.'),
-      });
+      this.booking.set({ kind: 'error', message: bookingRefusal(error, 'flight') });
     }
   }
 
@@ -688,34 +676,20 @@ export class FlightSearchPage {
   }
 
   private applyPriceProblem(selectedOfferId: string, error: unknown): void {
-    const problem =
-      error instanceof HttpErrorResponse
-        ? (error.error as SelectedOfferProblemResponse | null)
-        : null;
-    if (
-      isProblem(error, 422, 'price-changed') &&
-      problem?.previousTotalPrice &&
-      problem.newTotalPrice &&
-      problem.priceQuoteId
-    ) {
-      this.applyPriceCheck(selectedOfferId, {
-        kind: 'changed',
-        previous: problem.previousTotalPrice,
-        next: problem.newTotalPrice,
-        previousFee: problem.previousServiceFee ?? null,
-        nextFee: problem.newServiceFee ?? null,
-        quoteId: problem.priceQuoteId,
-      });
+    const change = priceChange(error);
+    const gone = offerGone(error);
+    if (change) {
+      this.applyPriceCheck(selectedOfferId, { kind: 'changed', ...change });
     } else if (tooSoonProblem(error)) {
       // F-160 / F-161: time passed, or the airline moved the flights, since they were chosen.
       if (this.isCurrentSelection(selectedOfferId)) {
         this.selection.set({ kind: 'tooSoon', ...tooSoonProblem(error)! });
         this.openChoice();
       }
-    } else if (isProblem(error, 422, 'offer-expired') || isProblem(error, 422, 'sold-out')) {
+    } else if (gone) {
       // F-02 / F-03: this offer can no longer be booked; the customer searches again.
       if (this.isCurrentSelection(selectedOfferId)) {
-        this.selection.set({ kind: isProblem(error, 422, 'sold-out') ? 'soldOut' : 'expired' });
+        this.selection.set(gone);
         this.openChoice();
       }
     } else {
@@ -743,13 +717,7 @@ export class FlightSearchPage {
 
   /** The instant the held offer expires, in the customer's own time zone, labelled with that zone. */
   protected heldUntil(offerExpiresAt: string): string {
-    return new Intl.DateTimeFormat(displayLocale, {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    }).format(new Date(offerExpiresAt));
+    return customerMoment(offerExpiresAt);
   }
 
   // Take keyboard and screen-reader users to the first field that needs attention.
@@ -777,14 +745,6 @@ function travellersText(query: SearchQuery): string {
   return `${count} ${count === 1 ? 'traveller' : 'travellers'}`;
 }
 
-function isProblem(error: unknown, status: number, type: string): boolean {
-  return (
-    error instanceof HttpErrorResponse &&
-    error.status === status &&
-    (error.error as ProblemDetails | null)?.type === type
-  );
-}
-
 /**
  * F-160, F-161: flights that leave too soon to be sold, or a return too soon after the outbound lands. The server states the
  * limit (its own rule, never repeated here); null for any other problem.
@@ -799,62 +759,15 @@ function tooSoonProblem(error: unknown): { title: string; message: string } | nu
     ? {
         title,
         message:
-          ((error as HttpErrorResponse).error as ProblemDetails).title ??
+          problemBody<ProblemDetails>(error)?.title ??
           'These flights cannot be booked. Please choose later flights.',
       }
     : null;
 }
 
-// Branches on HTTP status, which the OpenAPI contract documents (400, 422, 503), and reads the body with the
-// generated problem types: never hand-written API shapes (frontend rules).
-function toErrorState(error: unknown): SearchState {
-  if (error instanceof HttpErrorResponse) {
-    switch (error.status) {
-      case 400: {
-        const problem = error.error as HttpValidationProblemDetails | null;
-        return {
-          kind: 'error',
-          title: 'Please check your search',
-          message: 'Some search details could not be used.',
-          details: Object.values(problem?.errors ?? {}).flat(),
-          retryable: false,
-        };
-      }
-      case 422: {
-        const tooSoon = tooSoonProblem(error);
-        if (tooSoon) {
-          return { kind: 'error', ...tooSoon, details: [], retryable: false };
-        }
-        return {
-          kind: 'error',
-          title: 'We couldn’t run this search',
-          message: 'This search could not be processed. Please change your search and try again.',
-          details: [],
-          retryable: false,
-        };
-      }
-      case 503:
-        return {
-          kind: 'error',
-          title: 'Flight search is busy right now',
-          message: 'Flight search is temporarily unavailable. Please try again in a moment.',
-          details: [],
-          retryable: true,
-        };
-    }
-  }
-  return {
-    kind: 'error',
-    title: 'Something went wrong',
-    message: 'Something went wrong. Please try again.',
-    details: [],
-    retryable: true,
-  };
-}
-
-/** Today's date in the user's own time zone, as yyyy-mm-dd for date inputs. */
-function localToday(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+function toErrorState(error: unknown): SearchFailure {
+  const tooSoon = tooSoonProblem(error);
+  return tooSoon
+    ? { kind: 'error', ...tooSoon, details: [], retryable: false }
+    : searchFailure(error, 'Flight');
 }

@@ -1,7 +1,7 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks.Audit;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Access.Application;
 using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Access.Domain;
@@ -73,9 +73,6 @@ internal sealed class AccessDbContext(DbContextOptions<AccessDbContext> options)
 
 internal sealed class SqlStaffStore(AccessDbContext db) : IStaffStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public Task<StaffMember?> FindByIdentityAsync(string issuer, string objectId, CancellationToken cancellationToken) =>
         db.StaffMembers.AsNoTracking().SingleOrDefaultAsync(m => m.IdentityIssuer == issuer && m.IdentityObjectId == objectId, cancellationToken);
 
@@ -97,7 +94,7 @@ internal sealed class SqlStaffStore(AccessDbContext db) : IStaffStore
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
@@ -125,10 +122,10 @@ internal sealed class SqlStaffStore(AccessDbContext db) : IStaffStore
             db.ChangeTracker.Clear();
             return StaffSaveOutcome.Conflict;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } sql && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
-            return sql.Message.Contains(AccessDbContext.AmadeusSignIndex, StringComparison.Ordinal) ? StaffSaveOutcome.SignTaken : StaffSaveOutcome.Conflict;
+            return exception.InnerException!.Message.Contains(AccessDbContext.AmadeusSignIndex, StringComparison.Ordinal) ? StaffSaveOutcome.SignTaken : StaffSaveOutcome.Conflict;
         }
     }
 }
@@ -191,7 +188,7 @@ internal sealed class SqlRoleGrantStore(AccessDbContext db) : IRoleGrantStore
             return true;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
-            || exception.InnerException is SqlException { Number: 2601 or 2627 })
+            || exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;

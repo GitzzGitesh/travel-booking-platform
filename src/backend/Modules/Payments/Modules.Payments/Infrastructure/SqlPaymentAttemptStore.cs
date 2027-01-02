@@ -1,7 +1,7 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TravelBooking.BuildingBlocks.Background;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Payments.Application;
 using TravelBooking.Modules.Payments.Domain;
 
@@ -9,9 +9,6 @@ namespace TravelBooking.Modules.Payments.Infrastructure;
 
 internal sealed class SqlPaymentAttemptStore(PaymentsDbContext db) : IPaymentAttemptStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     private static readonly PaymentAttemptStatus[] _holdingStatuses = PaymentAttempt.HoldingStatuses;
 
     private static readonly PaymentAttemptStatus[] _lookupStatuses =
@@ -34,7 +31,7 @@ internal sealed class SqlPaymentAttemptStore(PaymentsDbContext db) : IPaymentAtt
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
@@ -48,7 +45,7 @@ internal sealed class SqlPaymentAttemptStore(PaymentsDbContext db) : IPaymentAtt
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
@@ -127,7 +124,4 @@ internal sealed class SqlPaymentAttemptStore(PaymentsDbContext db) : IPaymentAtt
 
     public void MarkConsumed(Guid messageId, string handler, DateTimeOffset at) =>
         db.Set<InboxMessage>().Add(InboxMessage.For(messageId, handler, at));
-
-    private static bool IsUniqueViolation(DbUpdateException exception) =>
-        exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number);
 }

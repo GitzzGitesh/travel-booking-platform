@@ -18,6 +18,7 @@ import {
 } from '@travel-booking/api-client';
 import { instantDate } from '../flights/flight-format';
 import { Icon } from '../ui/icon';
+import { problemType } from '../shared/problems';
 
 /**
  * The email marketing preference (CUS-29, R-4): off until the customer ticks the box and saves. The box shows the
@@ -133,8 +134,7 @@ export class MarketingPreference {
   }
 
   private async problem(error: unknown): Promise<void> {
-    const type =
-      error instanceof HttpErrorResponse ? (error.error?.type as string | undefined) : undefined;
+    const type = problemType(error);
     if (type === 'contact-email-required') {
       this.needsEmail.set(true);
       return;

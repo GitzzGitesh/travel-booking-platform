@@ -1,18 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import {
-  Api,
-  downloadTripDocument,
-  resendTripDocument,
-  type ProblemDetails,
-} from '@travel-booking/api-client';
-
-/** The server's problem type, when it answered with one (a PDF request's error body is a Blob: its status decides). */
-function problemType(error: HttpErrorResponse): string | null {
-  return error.error instanceof Blob
-    ? null
-    : ((error.error as ProblemDetails | null)?.type ?? null);
-}
+import { Api, downloadTripDocument, resendTripDocument } from '@travel-booking/api-client';
+import { problemType } from '../shared/problems';
 
 /**
  * The customer's travel documents (CUS-16, ADR 0053): download the PDF the server renders, or have it emailed again. The
@@ -147,7 +136,7 @@ export class TripDocument {
     if (failed?.status === 401) {
       return 'You have been signed out. Sign in again to get your travel documents.';
     }
-    if (failed && problemType(failed) === 'resend-limit-reached') {
+    if (problemType(failed) === 'resend-limit-reached') {
       return 'We have already sent your documents again several times today. Download them here, or try again tomorrow.';
     }
     if (failed?.status === 429) {

@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { DEVELOPMENT_BUILD, StaffSession, developmentSecondStaffAccount } from '../staff-session';
+import { DEVELOPMENT_BUILD, StaffSession } from '../staff-session';
 import { Dashboard } from './dashboard';
 
 /** Sign-in (signed out) or the operations start page (signed in). */
@@ -92,6 +92,6 @@ export class Home {
 
   // Development builds only: the second local test staff member (for example Finance, to approve a refund).
   protected async signInAsSecond(): Promise<void> {
-    await this.session.developmentSignIn(developmentSecondStaffAccount);
+    await this.session.developmentSignIn('second');
   }
 }

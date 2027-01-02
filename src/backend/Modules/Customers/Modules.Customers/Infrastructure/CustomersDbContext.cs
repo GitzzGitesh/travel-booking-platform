@@ -1,8 +1,8 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks.Audit;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Customers.Application;
 using TravelBooking.Modules.Customers.Contracts;
 using TravelBooking.Modules.Customers.Domain;
@@ -161,9 +161,6 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
 
 internal sealed class SqlPersonalDataStore(CustomersDbContext db) : IPersonalDataStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public Task<OrderTravellerSet?> FindSetAsync(Guid orderId, CancellationToken cancellationToken) =>
         db.Set<OrderTravellerSet>().Include(s => s.Travellers).SingleOrDefaultAsync(s => s.OrderId == orderId, cancellationToken);
 
@@ -197,7 +194,7 @@ internal sealed class SqlPersonalDataStore(CustomersDbContext db) : IPersonalDat
             return true;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
-            || exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+            || exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
@@ -236,9 +233,6 @@ internal sealed class SqlLegalHoldReleaseStore(CustomersDbContext db) : ILegalHo
 
 internal sealed class SqlCustomerStore(CustomersDbContext db) : ICustomerStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public Task<Customer?> FindByIdentityAsync(string issuer, string subject, CancellationToken cancellationToken) =>
         db.Customers.AsNoTracking().SingleOrDefaultAsync(c => c.IdentityIssuer == issuer && c.IdentitySubject == subject, cancellationToken);
 
@@ -250,7 +244,7 @@ internal sealed class SqlCustomerStore(CustomersDbContext db) : ICustomerStore
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
@@ -260,9 +254,6 @@ internal sealed class SqlCustomerStore(CustomersDbContext db) : ICustomerStore
 
 internal sealed class SqlCustomerAccountStore(CustomersDbContext db) : ICustomerAccountStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public Task<CustomerProfile?> FindProfileAsync(string customerId, CancellationToken cancellationToken) =>
         db.Set<CustomerProfile>().SingleOrDefaultAsync(p => p.CustomerId == customerId, cancellationToken);
 
@@ -304,7 +295,7 @@ internal sealed class SqlCustomerAccountStore(CustomersDbContext db) : ICustomer
             return true;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
-            || exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+            || exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
