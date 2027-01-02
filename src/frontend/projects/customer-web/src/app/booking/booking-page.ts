@@ -89,6 +89,7 @@ import { PriceBreakdown, chargesServiceFee } from './price-breakdown';
 import { PromoCode } from './promo-code';
 import { TripDocument } from './trip-document';
 import { STRIPE_JS, minorUnits, type StripeElements, type StripeJs } from './stripe';
+import { problemBody, problemType } from '../shared/problems';
 
 /** Mirrors the API's rules (OrderTravellerSet, TravelDocument); the server remains the authority. */
 const latinName = /^[A-Za-z][A-Za-z '-]{0,59}$/;
@@ -931,11 +932,7 @@ export class BookingPage {
         if (error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500) {
           this.cancellationKey = null;
         }
-        const type =
-          error instanceof HttpErrorResponse
-            ? (error.error as { type?: string } | null)?.type
-            : null;
-        if (type !== 'cancellation-already-requested') {
+        if (problemType(error) !== 'cancellation-already-requested') {
           throw error;
         }
         this.message.set({ tone: 'info', text: 'You have already asked to cancel this booking.' });
@@ -1356,7 +1353,7 @@ export class BookingPage {
       this.state.set({ kind: 'signed-out' });
       return 'Your session has ended. Sign in again to continue.';
     }
-    const problem = error.error as (ProblemDetails & { type?: string }) | null;
+    const problem = problemBody<ProblemDetails>(error);
     switch (problem?.type) {
       case 'price-changed':
         this.endAttempt();
@@ -1417,10 +1414,7 @@ export class BookingPage {
         ? `The price is now ${formatMoney(confirmed.totalPrice)} before your promo code. Your card has not been charged.`
         : `The price is now ${formatMoney(confirmed.totalPrice)}. Your card has not been charged; you can pay the new price.`;
     } catch (error) {
-      const problem =
-        error instanceof HttpErrorResponse
-          ? (error.error as SelectedOfferProblemResponse | null)
-          : null;
+      const problem = problemBody<SelectedOfferProblemResponse>(error);
       if (problem?.type === 'price-changed' && problem.priceQuoteId && problem.newTotalPrice) {
         this.priceChange.set({
           quoteId: problem.priceQuoteId,

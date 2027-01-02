@@ -24,6 +24,7 @@ import { DateField } from '../shared/date-field';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { Icon } from '../ui/icon';
 import { calendarDate } from '../flights/flight-format';
+import { problemType } from '../shared/problems';
 
 const latinName = /^[A-Za-z][A-Za-z '-]{0,59}$/;
 
@@ -368,8 +369,7 @@ export class SavedTravellers {
   }
 
   private async saveProblem(error: unknown): Promise<void> {
-    const type =
-      error instanceof HttpErrorResponse ? (error.error?.type as string | undefined) : undefined;
+    const type = problemType(error);
     switch (type) {
       case 'saved-traveller-limit':
         this.formError.set(

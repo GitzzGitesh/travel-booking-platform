@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using TravelBooking.BuildingBlocks.Persistence;
 
 namespace TravelBooking.BuildingBlocks.Background.Persistence;
 
@@ -13,9 +13,6 @@ namespace TravelBooking.BuildingBlocks.Background.Persistence;
 public sealed class EfJobLeaseStore<TContext>(TContext db, TimeProvider timeProvider) : IJobLeaseStore
     where TContext : DbContext
 {
-    // SQL Server duplicate-key errors: unique index (2601) and primary key or unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public async Task<bool> TryAcquireAsync(string jobName, string owner, TimeSpan duration, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -40,7 +37,7 @@ public sealed class EfJobLeaseStore<TContext>(TContext db, TimeProvider timeProv
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             lease.State = EntityState.Detached;
             return false;

@@ -124,6 +124,7 @@ async function sites() {
   if (built) {
     await npm('customer-web error page CSP', ['run', 'check:customer-web-error-page-csp']);
     await npm('admin-web CSP', ['run', 'check:admin-web-csp']);
+    await npm('No test sign-in in production', ['run', 'check:no-development-sign-in']);
   }
   for (const site of ['customer-web', 'admin-web']) {
     await check(`Unit tests ${site}`, process.execPath, [ng, 'test', site, '--watch=false'], { cwd: frontend, env: ngEnv });

@@ -1,8 +1,8 @@
 using System.Linq.Expressions;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using TravelBooking.BuildingBlocks.Background;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Orders.Application;
 using TravelBooking.Modules.Orders.Contracts;
 using TravelBooking.Modules.Orders.Domain;
@@ -11,9 +11,6 @@ namespace TravelBooking.Modules.Orders.Infrastructure;
 
 internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     /// <summary>Loads tried before giving up when the order keeps changing underneath (see <see cref="LoadAsync"/>).</summary>
     internal const int MaxLoadAttempts = 5;
 
@@ -40,7 +37,7 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;
@@ -55,7 +52,7 @@ internal sealed class SqlOrderStore(OrdersDbContext db) : IOrderStore
             return true;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
-            || exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+            || exception.IsDuplicateKey())
         {
             // Forget this unit of work (its changes and outbox rows), so the next read sees the order as stored, not as
             // this request had changed it. A unique violation (e.g. a refund case's idempotency key) is a concurrent repeat.

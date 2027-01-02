@@ -477,24 +477,7 @@
                           <h3 id="price-check-heading" tabindex="-1" #priceCheckHeading>
                             The price has changed
                           </h3>
-                          <p class="tabular">
-                            Was <s>{{ formatMoney(check.previous) }}</s>, now
-                            <strong>{{ formatMoney(check.next) }}</strong> in total.
-                          </p>
-                          @if (
-                            chargesServiceFee(check.nextFee) || chargesServiceFee(check.previousFee)
-                          ) {
-                            <p class="tabular">
-                              Service fee
-                              @if (check.previousFee; as previousFee) {
-                                was <s>{{ formatMoney(previousFee) }}</s>,
-                              }
-                              now
-                              <strong>{{
-                                check.nextFee ? formatMoney(check.nextFee) : 'none'
-                              }}</strong>, included in the total.
-                            </p>
-                          }
+                          <app-price-change [price]="check" />
                           <p>Accept the new price to continue, or choose another flight.</p>
                           <div class="actions">
                             <button

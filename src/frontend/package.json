@@ -12,6 +12,7 @@
     "check:api-client": "tsc -p projects/api-client/tsconfig.json && tsc -p projects/admin-api-client/tsconfig.json",
     "check:admin-web-csp": "node tools/check-strict-csp.mjs dist/admin-web/browser/index.html",
     "check:customer-web-error-page-csp": "node tools/check-strict-csp.mjs dist/customer-web/browser/errors/500.html",
+    "check:no-development-sign-in": "node tools/check-no-development-sign-in.mjs dist/customer-web && node tools/check-no-development-sign-in.mjs dist/admin-web",
     "check:format": "prettier --check projects/customer-web/src projects/admin-web/src projects/design-system tools",
     "check:app-boundaries": "node tools/check-app-boundaries.mjs"
   },

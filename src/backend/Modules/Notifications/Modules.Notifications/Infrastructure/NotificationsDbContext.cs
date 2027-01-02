@@ -1,7 +1,7 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Notifications.Application;
 using TravelBooking.Modules.Notifications.Domain;
 
@@ -44,9 +44,6 @@ internal sealed class NotificationsDbContext(DbContextOptions<NotificationsDbCon
 
 internal sealed class SqlNotificationStore(NotificationsDbContext db) : INotificationStore
 {
-    // SQL Server duplicate-key errors: unique index (2601) and unique constraint (2627).
-    private static readonly int[] _uniqueViolations = [2601, 2627];
-
     public async Task<bool> TryAddAsync(Notification notification, CancellationToken cancellationToken)
     {
         db.Notifications.Add(notification);
@@ -55,7 +52,7 @@ internal sealed class SqlNotificationStore(NotificationsDbContext db) : INotific
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: var number } && _uniqueViolations.Contains(number))
+        catch (DbUpdateException exception) when (exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;

@@ -970,23 +970,6 @@ a.pill-link.active .product-icon .fill {
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * Tiles on a carbon surface: the same tile, reading the night tokens. Scoped to the tiles, so a dialog they open stays
- * light.
- */
-.on-night .tile {
-  --color-surface: var(--color-night-2);
-  color-scheme: dark;
-  --color-ink: var(--color-on-night);
-  --color-line: var(--color-line-on-night);
-  --color-line-strong: var(--color-on-night-muted);
-  --color-muted: var(--color-on-night-muted);
-  --color-label: var(--color-on-night-muted);
-  --color-danger: var(--color-danger-on-night);
-  --color-focus: var(--color-focus-on-night);
-  color: var(--color-on-night);
-}
-
 /* Form fields */
 .field-label {
   display: block;

@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -34,8 +33,6 @@ import {
   type HotelCancellationResponse,
   type HotelOfferResponse,
   type HotelSelectionProblemResponse,
-  type HttpValidationProblemDetails,
-  type ProblemDetails,
   type SelectedHotelOfferResponse,
 } from '@travel-booking/api-client';
 import { HomeSections } from '../home/home-sections';
@@ -49,6 +46,19 @@ import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from '../flights/flight-format';
 import { PriceBreakdown, chargesServiceFee } from '../booking/price-breakdown';
+import { PriceChangeText } from '../booking/price-change';
+import {
+  bookingRefusal,
+  customerMoment,
+  existingOrder,
+  localToday,
+  offerGone,
+  priceChange,
+  searchFailure,
+  type PriceChange,
+  type SearchFailure,
+} from '../shared/offer-search';
+import { isProblem, problemBody } from '../shared/problems';
 import { boardLabel } from './hotel-format';
 import { Icon } from '../ui/icon';
 
@@ -77,13 +87,7 @@ type SearchState =
       readonly offers: readonly HotelOfferResponse[];
       readonly query: SearchQuery;
     }
-  | {
-      readonly kind: 'error';
-      readonly title: string;
-      readonly message: string;
-      readonly details: readonly string[];
-      readonly retryable: boolean;
-    };
+  | SearchFailure;
 
 type SelectionState =
   | { readonly kind: 'none' }
@@ -101,19 +105,13 @@ type PriceCheckState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'checking' }
   | { readonly kind: 'confirmed'; readonly confirmed: ConfirmedHotelOfferResponse }
-  | {
+  | (PriceChange & {
       readonly kind: 'changed' | 'accepting';
-      readonly previous: HotelAmountResponse;
-      readonly next: HotelAmountResponse;
-      /** Our service fee before and after (ADR 0038): a fee change alone is a price change too (F-05). */
-      readonly previousFee: HotelAmountResponse | null;
-      readonly nextFee: HotelAmountResponse | null;
-      readonly quoteId: string;
       readonly termsChanged: boolean;
       readonly cancellation: HotelCancellationResponse | null;
       readonly room: string | null;
       readonly board: BoardBasis | null;
-    }
+    })
   | { readonly kind: 'stale' }
   | { readonly kind: 'error' };
 
@@ -139,6 +137,7 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
     SearchHero,
     HomeSections,
     PriceBreakdown,
+    PriceChangeText,
     Pop,
     KeepTyped,
     SearchButton,
@@ -298,7 +297,7 @@ export class HotelSearchPage {
         query,
       });
     } catch (error) {
-      this.state.set(toErrorState(error));
+      this.state.set(searchFailure(error, 'Hotel'));
     }
     this.focus(this.resultsHeading);
   }
@@ -398,10 +397,8 @@ export class HotelSearchPage {
       // Selecting and searching are disabled while the order is created, so this is still the customer's stay.
       await this.router.navigate(['/booking', order.orderId]);
     } catch (error) {
-      const problem =
-        error instanceof HttpErrorResponse ? (error.error as ProblemDetails | null) : null;
-      const existing = (problem as { orderId?: unknown } | null)?.orderId;
-      if (problem?.type === 'selection-already-ordered' && typeof existing === 'string') {
+      const existing = existingOrder(error);
+      if (existing) {
         await this.router.navigate(['/booking', existing]);
         return;
       }
@@ -412,18 +409,13 @@ export class HotelSearchPage {
         this.priceCheck.set({ kind: 'idle' }); // the price or terms changed meanwhile: check again
         return;
       }
-      if (isProblem(error, 422, 'offer-expired') || isProblem(error, 422, 'sold-out')) {
-        this.selection.set({ kind: isProblem(error, 422, 'sold-out') ? 'soldOut' : 'expired' });
+      const gone = offerGone(error);
+      if (gone) {
+        this.selection.set(gone);
         this.focus(this.selectionHeading);
         return;
       }
-      this.booking.set({
-        kind: 'error',
-        message:
-          error instanceof HttpErrorResponse && error.status === 401
-            ? 'Your session has ended. Sign in again, then select your room.'
-            : (problem?.title ?? 'We could not start your booking. Please try again.'),
-      });
+      this.booking.set({ kind: 'error', message: bookingRefusal(error, 'room') });
     }
   }
 
@@ -504,13 +496,7 @@ export class HotelSearchPage {
     const check = this.priceCheck();
     const expiresAt =
       check.kind === 'confirmed' ? check.confirmed.offerExpiresAt : selection.offerExpiresAt;
-    return new Intl.DateTimeFormat(displayLocale, {
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    }).format(new Date(expiresAt));
+    return customerMoment(expiresAt);
   }
 
   protected shortDate(date: string): string {
@@ -518,31 +504,21 @@ export class HotelSearchPage {
   }
 
   private applyPriceProblem(selectedOfferId: string, error: unknown): void {
-    const problem =
-      error instanceof HttpErrorResponse
-        ? (error.error as HotelSelectionProblemResponse | null)
-        : null;
-    if (
-      isProblem(error, 422, 'price-changed') &&
-      problem?.previousTotalPrice &&
-      problem.newTotalPrice &&
-      problem.priceQuoteId
-    ) {
+    const change = priceChange(error);
+    const gone = offerGone(error);
+    if (change) {
+      const problem = problemBody<HotelSelectionProblemResponse>(error);
       this.applyPriceCheck(selectedOfferId, {
         kind: 'changed',
-        previous: problem.previousTotalPrice,
-        next: problem.newTotalPrice,
-        previousFee: problem.previousServiceFee ?? null,
-        nextFee: problem.newServiceFee ?? null,
-        quoteId: problem.priceQuoteId,
-        termsChanged: problem.termsChanged === true,
-        cancellation: problem.cancellation ?? null,
-        room: problem.room ?? null,
-        board: problem.board ?? null,
+        ...change,
+        termsChanged: problem?.termsChanged === true,
+        cancellation: problem?.cancellation ?? null,
+        room: problem?.room ?? null,
+        board: problem?.board ?? null,
       });
-    } else if (isProblem(error, 422, 'offer-expired') || isProblem(error, 422, 'sold-out')) {
+    } else if (gone) {
       if (this.isCurrentSelection(selectedOfferId)) {
-        this.selection.set({ kind: isProblem(error, 422, 'sold-out') ? 'soldOut' : 'expired' });
+        this.selection.set(gone);
         this.focus(this.selectionHeading);
       }
     } else {
@@ -575,54 +551,6 @@ export class HotelSearchPage {
   }
 }
 
-function isProblem(error: unknown, status: number, type: string): boolean {
-  return (
-    error instanceof HttpErrorResponse &&
-    error.status === status &&
-    (error.error as ProblemDetails | null)?.type === type
-  );
-}
-
-function toErrorState(error: unknown): SearchState {
-  if (error instanceof HttpErrorResponse) {
-    switch (error.status) {
-      case 400: {
-        const problem = error.error as HttpValidationProblemDetails | null;
-        return {
-          kind: 'error',
-          title: 'Please check your search',
-          message: 'Some search details could not be used.',
-          details: Object.values(problem?.errors ?? {}).flat(),
-          retryable: false,
-        };
-      }
-      case 422:
-        return {
-          kind: 'error',
-          title: 'We couldn’t run this search',
-          message: 'This search could not be processed. Please change your search and try again.',
-          details: [],
-          retryable: false,
-        };
-      case 503:
-        return {
-          kind: 'error',
-          title: 'Hotel search is busy right now',
-          message: 'Hotel search is temporarily unavailable. Please try again in a moment.',
-          details: [],
-          retryable: true,
-        };
-    }
-  }
-  return {
-    kind: 'error',
-    title: 'Something went wrong',
-    message: 'Something went wrong. Please try again.',
-    details: [],
-    retryable: true,
-  };
-}
-
 /** A local date (yyyy-mm-dd) as "Fri, 10 Apr", without shifting it through a time zone. */
 function shortDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
@@ -632,11 +560,4 @@ function shortDate(date: string): string {
     month: 'short',
     timeZone: 'UTC',
   }).format(new Date(Date.UTC(year, month - 1, day)));
-}
-
-/** Today's date in the user's own time zone, as yyyy-mm-dd for date inputs. */
-function localToday(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

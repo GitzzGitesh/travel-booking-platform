@@ -19,6 +19,9 @@ import {
 } from '@travel-booking/api-client';
 import { firstValueFrom, tap } from 'rxjs';
 
+// False in a production build, when the code is compiled: what it guards is not in the bundle at all.
+declare const ngDevMode: boolean | undefined;
+
 /** Whether a customer is signed in, and as whom (our internal customer id, never the identity provider's subject). */
 export type CustomerSessionState =
   | { kind: 'loading' }
@@ -68,7 +71,8 @@ export const hintCookie = 'tb-customer-hint';
  * their trips) comes back after every local sign-in. Never a real account; the Api accepts it only in Development
  * with `Authentication:CustomerSession:DevelopmentSignIn` = `true`.
  */
-export const developmentCustomerAccount = '0c0de000-0000-4000-8000-00000000c001';
+export const developmentCustomerAccount =
+  typeof ngDevMode === 'undefined' || ngDevMode ? '0c0de000-0000-4000-8000-00000000c001' : '';
 
 /** Whether this build may use the Development stand-in: a development build (`ng serve`) only, never a production build. */
 export const DEVELOPMENT_BUILD = new InjectionToken<boolean>('customer-web development build', {
@@ -165,6 +169,9 @@ export class CustomerSession {
   // Development builds only: the Api maps this endpoint only in Development with its setting (404 otherwise), and the
   // CSRF header comes from the interceptor. Any failure falls back to the tenant's sign-in.
   private async developmentSignIn(): Promise<boolean> {
+    if (!(typeof ngDevMode === 'undefined' || ngDevMode)) {
+      return false;
+    }
     try {
       await firstValueFrom(
         this.http.post('/api/v1/session/development-sign-in', {

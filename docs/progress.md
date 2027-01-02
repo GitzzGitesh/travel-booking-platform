@@ -9,11 +9,18 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, audit batch 6, small refactors:** no visible change, no migration, no API change.
+> - The flight and hotel searches share their error texts, price-change reading and price-change text (`shared/offer-search.ts`, `booking/price-change.ts`). customer-web reads the API's problem type in one place (`shared/problems.ts`), and the backend recognises a duplicate key in one place (`BuildingBlocks/Persistence/DuplicateKey.cs`).
+> - The local test sign-in is compiled out of both production builds; `npm run check:no-development-sign-in` proves it, in CI too.
+> - The penalty timeline and the name check have unit tests. Of T-5, saved travellers, the profile form, the marketing choice and the date picker still have none of their own.
+> - Removed: the Libre Caslon Display fonts and `.on-night .tile`. Kept: customer-web's `.alert-success`, one of the four tones of the shared alert.
+> - **Next:** batch 7 (large refactors) or B2B (BO-10), when the product owner says so.
+
 > **2027-01-02, audit batch 5, automation (`tools/README.md`):** no change to the product.
 > - `release-review` skill and script: every check before a pull request, then the `production-review` checklist, in one report. It never commits, pushes or merges.
 > - `start-local` and `stop-local` run the whole platform on a development computer, and refuse to start without enough free memory.
 > - `list-database-updates` writes the SQL a release must apply, for review. `walk-pages` and `compare-pictures` (`tests/e2e/tools`) show pages at several widths.
-> - **Next:** batch 6 (small refactors) or B2B (BO-10), when the product owner says so.
+> - **Next:** batch 6 (small refactors), below.
 
 > **2027-01-02, audit batch 4, data and speed (ADR 0060, Q37, F-83, F-162):**
 > - My trips reads what all its trips booked in one query per product (flights, hotels), not one per trip.

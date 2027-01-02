@@ -112,6 +112,9 @@ jobs:
       - name: Check admin-web is strict-CSP compatible
         run: npm run check:admin-web-csp
 
+      - name: Check the local test sign-in is in neither production build
+        run: npm run check:no-development-sign-in
+
       - name: Test admin-web
         run: npx ng test admin-web --watch=false
 

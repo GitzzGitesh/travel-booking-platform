@@ -1,7 +1,7 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks.Audit;
+using TravelBooking.BuildingBlocks.Persistence;
 using TravelBooking.Modules.Pricing.Application;
 using TravelBooking.Modules.Pricing.Contracts;
 using TravelBooking.Modules.Pricing.Domain;
@@ -218,7 +218,7 @@ internal sealed class SqlPricingStore(PricingDbContext db) : IPricingStore
             return true;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
-            || exception.InnerException is SqlException { Number: 2601 or 2627 })
+            || exception.IsDuplicateKey())
         {
             db.ChangeTracker.Clear();
             return false;

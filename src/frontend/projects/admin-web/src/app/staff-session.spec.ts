@@ -115,7 +115,7 @@ describe('StaffSession', () => {
   });
 
   it('signs in as the second local staff member, for maker-checker steps', async () => {
-    const signingIn = session.developmentSignIn(developmentSecondStaffAccount);
+    const signingIn = session.developmentSignIn('second');
     const request = http.expectOne('/api/admin/v1/session/development-sign-in');
     expect(request.request.body).toEqual({ objectId: developmentSecondStaffAccount });
     request.flush(null, { status: 204, statusText: 'No Content' });
