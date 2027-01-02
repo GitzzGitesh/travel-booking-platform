@@ -190,6 +190,7 @@ internal static class OrderEndpoints
             "The total with your promo code changed. Check the new total before paying. You have not been charged."),
         CheckoutFailure.OfferExpired => Problem(StatusCodes.Status422UnprocessableEntity, "offer-expired", "This offer is no longer available. Please search again."),
         CheckoutFailure.SoldOut => Problem(StatusCodes.Status422UnprocessableEntity, "sold-out", "This flight is no longer available. Please search again."),
+        CheckoutFailure.CannotBeSold refused => CannotBeSold(refused.Reason),
         CheckoutFailure.SupplierCannotBook => Problem(StatusCodes.Status422UnprocessableEntity, "not-bookable", "This flight cannot be booked online yet. Please search again."),
         CheckoutFailure.InvalidPaymentMethod => Problem(StatusCodes.Status422UnprocessableEntity, "invalid-payment-method", "This payment method cannot be used."),
         CheckoutFailure.TravellersIncomplete incomplete => Problem(StatusCodes.Status422UnprocessableEntity, "travellers-incomplete",
@@ -213,11 +214,19 @@ internal static class OrderEndpoints
             "This offer is no longer available. Please search again."),
         ItemUnavailable.SoldOut => Problem(StatusCodes.Status422UnprocessableEntity, "sold-out",
             product is OrderProduct.Hotel ? "This room is no longer available. Please search again." : "This flight is no longer available. Please search again."),
+        ItemUnavailable.DepartsTooSoon or ItemUnavailable.ReturnTooSoon => CannotBeSold(reason),
         ItemUnavailable.SupplierCannotBook => Problem(StatusCodes.Status422UnprocessableEntity, "not-bookable",
             product is OrderProduct.Hotel ? "This stay cannot be booked online yet. Please search again." : "This flight cannot be booked online yet. Please search again."),
         _ => Problem(StatusCodes.Status503ServiceUnavailable, "try-again",
             product is OrderProduct.Hotel ? "We could not check this stay right now. Please try again." : "We could not check this flight right now. Please try again."),
     };
+
+    // F-160 and F-161, as Flights says them at search and selection.
+    private static ProblemHttpResult CannotBeSold(ItemUnavailable reason) => reason is ItemUnavailable.ReturnTooSoon
+        ? Problem(StatusCodes.Status422UnprocessableEntity, "return-too-soon",
+            "The return leaves too soon after the outbound flight lands. Please search again with a later return.")
+        : Problem(StatusCodes.Status422UnprocessableEntity, "departure-too-soon",
+            "This flight leaves too soon to be booked. Please search again for a later flight.");
 
     private static ProblemHttpResult Problem(int status, string type, string title, IDictionary<string, object?>? extensions = null) =>
         TypedResults.Problem(statusCode: status, type: type, title: title, extensions: extensions);

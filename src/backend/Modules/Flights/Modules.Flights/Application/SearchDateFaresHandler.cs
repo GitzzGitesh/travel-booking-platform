@@ -14,7 +14,7 @@ internal sealed record PricedDateFare(DateOnly DepartureDate, Money? FromPrice);
 /// included as in a search (ADR 0038). One supplier call, and only to a supplier with a fare calendar; any other gives no
 /// dates, and no strip. An indication: choosing a date runs a full search.
 /// </summary>
-internal sealed class SearchDateFaresHandler(FlightProviders providers, ICustomerPricing pricing, TimeProvider timeProvider)
+internal sealed class SearchDateFaresHandler(FlightProviders providers, ICustomerPricing pricing, BookingWindow window, TimeProvider timeProvider)
 {
     internal const int Days = 7;
 
@@ -35,7 +35,8 @@ internal sealed class SearchDateFaresHandler(FlightProviders providers, ICustome
             return Result<IReadOnlyList<PricedDateFare>, ProviderError>.Failure(result.Error);
         }
 
-        var fares = result.Value.Where(fare => searchable.Contains(fare.DepartureDate)).DistinctBy(fare => fare.DepartureDate).ToList();
+        // No price for a flight a search would not offer (F-160).
+        var fares = result.Value.Where(fare => searchable.Contains(fare.DepartureDate) && window.Check(fare.Lowest.Slices) is null).DistinctBy(fare => fare.DepartureDate).ToList();
         var passengers = criteria.Passengers;
         var charges = await FlightPricing.PriceAsync(
             pricing, [.. fares.Select(f => f.Lowest)], passengers.Adults + passengers.Children + passengers.Infants, criteria.Cabin, cancellationToken);

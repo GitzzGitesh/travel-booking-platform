@@ -89,8 +89,8 @@ test.describe('customer booking', () => {
     await expect(page.getByText('We are emailing your travel documents')).toBeVisible();
     await expectNoAccessibilityViolations(page);
 
-    // CUS-16: the printable itinerary of this booking. Tickets are issued by the Worker (ADR 0036), which this suite
-    // does not run, so the page may still say the itinerary follows; either way it passes axe. Ticket numbers on the
+    // CUS-16: the printable itinerary of this booking. Tickets may still be on their way (ADR 0036), so
+    // the page may still say the itinerary follows; either way it passes axe. Ticket numbers on the
     // booking page and the itinerary are covered by the unit specs and the API tests.
     const bookingUrl = page.url();
     await page.goto(`${bookingUrl}/itinerary`);

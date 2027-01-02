@@ -28,11 +28,16 @@ internal static class SelectFlightOfferEndpoint
 
         if (!result.IsSuccess)
         {
-            // F-02 (failure-scenarios.md): the search or offer is no longer available; the customer searches again.
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status422UnprocessableEntity,
-                type: "offer-expired",
-                title: "This offer is no longer available. Please search again.");
+            return result.Error switch
+            {
+                SelectFlightOfferFailure.DepartsTooSoon => NotSellableProblems.For(NotSellable.DepartsTooSoon),
+                SelectFlightOfferFailure.ReturnTooSoon => NotSellableProblems.For(NotSellable.ReturnTooSoon),
+                // F-02 (failure-scenarios.md): the search or offer is no longer available; the customer searches again.
+                _ => TypedResults.Problem(
+                    statusCode: StatusCodes.Status422UnprocessableEntity,
+                    type: "offer-expired",
+                    title: "This offer is no longer available. Please search again."),
+            };
         }
 
         var response = SelectedFlightOfferResponse.From(result.Value.Offer, airports);

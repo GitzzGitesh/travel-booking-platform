@@ -274,7 +274,7 @@ public sealed class FlightProvidersTests
         var offer = SelectedOfferStateTests.NewSelection(); // offered by "stub"
         var stub = new IdProvider("stub") { Offer = SelectedOfferStateTests.Current(270m, _now.AddMinutes(40)) };
         var other = new IdProvider("other");
-        var handler = new RevalidateSelectedOfferHandler(new OneOfferStore(offer), new FlightProviders([other, stub]), new FakeCustomerPricing(), new FakeTimeProvider(_now));
+        var handler = new RevalidateSelectedOfferHandler(new OneOfferStore(offer), new FlightProviders([other, stub]), new FakeCustomerPricing(), BookingWindowTests.At(new FakeTimeProvider(_now)), new FakeTimeProvider(_now));
 
         (await handler.HandleAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken)).IsSuccess.ShouldBeTrue();
 

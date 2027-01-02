@@ -631,6 +631,52 @@ describe('FlightSearchPage', () => {
       expect(offerCards().length).toBe(1);
     });
 
+    it.each([
+      [
+        'departure-too-soon',
+        'Too close to departure',
+        'Flights can be booked up to 4 hours before.',
+      ],
+      ['return-too-soon', 'The return leaves too soon', 'The return must leave 2 hours after.'],
+    ])(
+      'F-160 F-161 says why a flight refused as %s cannot be chosen',
+      async (type, title, says) => {
+        const buttons = await searchWithTwoOffers();
+
+        buttons[0].click();
+        await fixture.whenStable();
+        http
+          .expectOne(selectUrl)
+          .flush(
+            { type, title: says, status: 422 },
+            { status: 422, statusText: 'Unprocessable Entity' },
+          );
+        await settle();
+
+        const alert = $('.choice [role="alert"]');
+        expect(alert.textContent).toContain(title);
+        expect(alert.textContent).toContain(says);
+        expect(button('Search again', $('.choice'))).toBeTruthy();
+      },
+    );
+
+    it('F-160 says why when every flight of a search leaves too soon', async () => {
+      await searchWithTwoOffers();
+      await submit();
+      http.expectOne(url).flush(
+        {
+          type: 'departure-too-soon',
+          title: 'Flights can be booked up to 4 hours before.',
+          status: 422,
+        },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+      await settle();
+
+      expect(element.textContent).toContain('Too close to departure');
+      expect(element.textContent).toContain('Flights can be booked up to 4 hours before.');
+    });
+
     it('treats a 422 that is not offer-expired as a failed save', async () => {
       const buttons = await searchWithTwoOffers();
 
@@ -823,6 +869,17 @@ describe('FlightSearchPage', () => {
         http.expectOne(url).flush({ searchId: 'search-2', offers: [offer('ZZ101', '250')] });
         await settle();
         expect(element.querySelector('.choice')).toBeNull();
+      });
+
+      it('F-160 a flight that came too close to departure is refused at the price check', async () => {
+        await saveSelection();
+        await click(button('Confirm price', bar()));
+
+        http.expectOne(revalidateUrl).flush(...problem(422, 'departure-too-soon'));
+        await settle();
+
+        expect(bar().textContent).toContain('Too close to departure');
+        expect(document.activeElement?.id).toBe('selection-heading');
       });
 
       it('keeps the selection when the price cannot be checked right now', async () => {

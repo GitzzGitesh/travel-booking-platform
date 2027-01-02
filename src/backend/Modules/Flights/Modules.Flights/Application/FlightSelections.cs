@@ -9,7 +9,7 @@ namespace TravelBooking.Modules.Flights.Application;
 /// The Flights side of <see cref="IFlightSelections"/>: <see cref="GetBookableAsync"/> reads the stored selection only;
 /// <see cref="RevalidateAsync"/> asks the supplier first.
 /// </summary>
-internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSelectedOfferHandler revalidation, FlightProviders providers, TimeProvider timeProvider) : IFlightSelections
+internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSelectedOfferHandler revalidation, FlightProviders providers, BookingWindow window, TimeProvider timeProvider) : IFlightSelections
 {
     public async Task<Result<BookableFlightSelection, FlightSelectionUnavailable>> GetBookableAsync(Guid selectedOfferId, string customerId, CancellationToken cancellationToken) =>
         Bookable(Owned(await store.FindByIdAsync(selectedOfferId, cancellationToken), customerId));
@@ -42,12 +42,16 @@ internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSele
             SelectedOfferFailure.PriceChanged => FlightSelectionUnavailable.NeedsPriceCheck,
             SelectedOfferFailure.OfferExpired => FlightSelectionUnavailable.Expired,
             SelectedOfferFailure.SoldOut => FlightSelectionUnavailable.SoldOut,
+            SelectedOfferFailure.CannotBeSold refused => For(refused.Reason),
             _ => FlightSelectionUnavailable.TryAgain, // Conflict or ProviderFailed: nothing changed
         });
     }
 
     // Only the selection's owner may order it: an anonymous selection, or another customer's, is simply not found.
     private static SelectedOffer? Owned(SelectedOffer? offer, string customerId) => offer is not null && offer.IsOwnedBy(customerId) ? offer : null;
+
+    private static FlightSelectionUnavailable For(NotSellable reason) =>
+        reason is NotSellable.DepartsTooSoon ? FlightSelectionUnavailable.DepartsTooSoon : FlightSelectionUnavailable.ReturnTooSoon;
 
     private Result<BookableFlightSelection, FlightSelectionUnavailable> Bookable(SelectedOffer? offer)
     {
@@ -56,6 +60,7 @@ internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSele
             null => FlightSelectionUnavailable.NotFound,
             { Status: SelectedOfferStatus.SoldOut } => FlightSelectionUnavailable.SoldOut,
             { Status: SelectedOfferStatus.Expired } => FlightSelectionUnavailable.Expired,
+            _ when window.Check(offer.Slices) is { } notSellable => For(notSellable),
             { Status: not SelectedOfferStatus.Confirmed } => FlightSelectionUnavailable.NeedsPriceCheck,
             _ when offer.OfferExpiresAt <= timeProvider.GetUtcNow() => FlightSelectionUnavailable.Expired,
             _ => null,

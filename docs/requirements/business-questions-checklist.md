@@ -4,7 +4,7 @@ This page lists every question the development team needs the business (Ahlan Tr
 
 Most rows have a **default in the code**. That default is safe: the application already works with it and does nothing irreversible. Each answer replaces a default; none of the defaults block development.
 
-Last updated: 2027-01-01. Problems found and not fixed yet are in [`../quality/known-issues.md`](../quality/known-issues.md).
+Last updated: 2027-01-02. Problems found and not fixed yet are in [`../quality/known-issues.md`](../quality/known-issues.md).
 
 **Needed first, before Staging:** the issuer details printed on tickets and vouchers (CQ-5, Q30) and the public website address (CQ-7, Q32).
 
@@ -57,7 +57,7 @@ These go to Amadeus or the account manager, not to the business itself. The ques
 - rate limits;
 - how long a priced offer stays bookable (our placeholder is 15 minutes);
 - which error codes mean sold out, expired or price changed;
-- whether a search can return a flight that has already left, or a same-day return that leaves before the outbound lands, and how close to departure a ticket can still be issued ([known issues](../quality/known-issues.md) KI-1 and KI-2).
+- whether a search can return a flight that has already left, or a same-day return that leaves before the outbound lands (we refuse both ourselves), and how close to departure a ticket can still be issued (we stop selling 4 hours before, Q36).
 
 ## 4b. Back office (from the back-office plan, 2026-12-28)
 
@@ -116,6 +116,7 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 
 These are working and recorded in their ADRs. The business can keep them or change them:
+- A return flight must leave at least 2 hours after the outbound lands (Q36). The 4 hours before departure are the product owner's own decision.
 - Hotels are not in the launch scope; flights come first (Q1, Q3).
 - Combined flight and hotel orders are not at launch (Q7).
 - Group bookings (10 or more passengers) and child-only bookings are refused online and sent to support (Q13).

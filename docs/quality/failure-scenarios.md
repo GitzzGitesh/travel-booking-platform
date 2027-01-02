@@ -6,7 +6,7 @@ Status: `Planned` → `Covered (link to test)` → `Verified E2E`.
 
 Levels: U = domain/application unit · I = integration (real DB) · A = API · C = concurrency · P = provider contract · E = Playwright E2E.
 
-**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **109 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-159) is not the count:
+**Identifiers and count.** This file is the only authoritative source for scenario IDs and the scenario count. It currently holds **111 scenarios in 11 categories**. IDs are numbered in bands of ten per category, so gaps are intentional, and the highest ID (F-161) is not the count:
 
 | Band | Category | Scenarios |
 |---|---|---|
@@ -20,7 +20,7 @@ Levels: U = domain/application unit · I = integration (real DB) · A = API · C
 | `F-7x` | Customer notices | F-70–F-72 (3) |
 | `F-8x` | Operations and recovery | F-80–F-82 (3) |
 | `F-9x` | Customer site and back office | F-90–F-92 (3) |
-| `F-125`–`F-159` | Customer account and site (F-125–F-154 reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-159 (35) |
+| `F-125`–`F-161` | Customer account and site (F-125–F-154 reserved by `docs/product/customer-site-plan.md`; F-93–F-124 are reserved by the back-office plan) | F-125–F-161 (37) |
 
 Add a new scenario with the next free ID in its category's band, and update this table in the same change. Never renumber or reuse an ID, because tests and PRs reference them. Other documents refer to scenarios by ID and must not restate the count.
 
@@ -179,3 +179,5 @@ Reserved by [`../product/customer-site-plan.md`](../product/customer-site-plan.m
 | F-157 | A fare does not state its bags, seat, meal or penalties, or states only part of a penalty | "Ask the airline"; no half timeline; never a guessed amount | U, frontend U | **Done** (ADR 0056; Vitest: fare-terms.spec.ts) |
 | F-158 | A customer lists coupons: a private code exists, the order is another customer's, or is no longer unpaid | Private codes are never listed; 404; an empty list | U, A | **Done** (ADR 0058; U: PromoCodeHandlerTests, PromoCodeReservationTests; A: PromoCodeApiTests) |
 | F-159 | A script is injected into a customer page, or another site puts the page in a frame | The browser refuses both (Content Security Policy by hash, `frame-ancestors 'none'`); our own scripts and Stripe still run | U, E | **Done** (ADR 0059; U: security-headers.spec.ts; E: security-headers.spec.ts, and every customer-web journey fails on a refused script) |
+| F-160 | A flight has left, or leaves in less than 4 hours, at search, selection, price check, order or checkout (also when time passes between two steps) | Left out of the results; 422 `departure-too-soon` when none is left, and at every later step; nothing is authorized; the times are compared in the airport's time zone, and an unknown zone counts as the earliest | U, A, frontend U | **Done** (Q36; U: BookingWindowTests, AuthorizeCheckoutHandlerTests; A: BookingCutoffTests; Vitest: flight-search-page.spec.ts) |
+| F-161 | A return leaves before the outbound lands, or less than 2 hours after, including after the supplier moved a flight | As F-160, with 422 `return-too-soon` | U, A, frontend U | **Done** (Q36; U: BookingWindowTests, AuthorizeCheckoutHandlerTests; A: BookingCutoffTests; Vitest: flight-search-page.spec.ts) |

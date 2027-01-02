@@ -425,8 +425,11 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         return _families.SelectMany(family => _departureTimes.Select((time, index) =>
         {
             var outbound = Slice(criteria.Origin, criteria.Destination, criteria.DepartureDate, time, routeSeed, index);
+            // The same day, the return is the next departure; the last flight of the day has none later, and pairs with itself:
+            // an itinerary nobody can fly, which a supplier must never get us to sell (F-161).
+            var back = criteria.ReturnDate == criteria.DepartureDate ? Math.Min(index + 1, _departureTimes.Length - 1) : index;
             IReadOnlyList<FlightSlice> slices = criteria.ReturnDate is { } returnDate
-                ? [outbound, Slice(criteria.Destination, criteria.Origin, returnDate, time, routeSeed + 500, index)]
+                ? [outbound, Slice(criteria.Destination, criteria.Origin, returnDate, _departureTimes[back], routeSeed + 500, back)]
                 : [outbound];
 
             var fare = FarePerSeat(criteria.Cabin, routeSeed, index, criteria.DepartureDate, family) * slices.Count;

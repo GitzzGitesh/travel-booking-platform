@@ -31,6 +31,12 @@ internal enum SelectFlightOfferFailure
 {
     /// <summary>F-02: the search expired or was evicted, the offer is unknown, or the offer itself has expired.</summary>
     OfferExpired,
+
+    /// <summary>F-160.</summary>
+    DepartsTooSoon,
+
+    /// <summary>F-161.</summary>
+    ReturnTooSoon,
 }
 
 /// <summary>
@@ -38,7 +44,7 @@ internal enum SelectFlightOfferFailure
 /// Idempotent: selecting the same offer of the same search again returns the stored snapshot. Our charges are priced now,
 /// with the current rules (ADR 0038), and fail closed: no selection is stored without them.
 /// </summary>
-internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, ISelectedOfferStore store, ICustomerPricing pricing, TimeProvider timeProvider)
+internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, ISelectedOfferStore store, ICustomerPricing pricing, BookingWindow window, TimeProvider timeProvider)
 {
     /// <param name="customerId">The signed-in customer (from a validated token only), or null: the selection's owner.</param>
     public async Task<Result<SelectedOfferResult, SelectFlightOfferFailure>> HandleAsync(Guid searchId, Guid offerId, string? customerId, CancellationToken cancellationToken)
@@ -47,6 +53,11 @@ internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, IS
         // Selections are per owner: another caller selecting the same offer gets their own, and learns nothing of this one.
         if (await store.FindAsync(searchId, offerId, customerId, cancellationToken) is { } existing)
         {
+            if (window.Check(existing.Slices) is { } tooLate)
+            {
+                return NotSold(tooLate);
+            }
+
             return Result<SelectedOfferResult, SelectFlightOfferFailure>.Success(new SelectedOfferResult(existing, Created: false));
         }
 
@@ -56,6 +67,11 @@ internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, IS
         if (search is null || cached is null || cached.Offer.ExpiresAt <= now)
         {
             return Result<SelectedOfferResult, SelectFlightOfferFailure>.Failure(SelectFlightOfferFailure.OfferExpired);
+        }
+
+        if (window.Check(cached.Offer.Slices) is { } notSellable)
+        {
+            return NotSold(notSellable);
         }
 
         var passengers = search.Criteria.Passengers;
@@ -73,4 +89,8 @@ internal sealed class SelectFlightOfferHandler(FlightSearchCache searchCache, IS
             ?? throw new InvalidOperationException("The selected offer disappeared after a unique-constraint conflict.");
         return Result<SelectedOfferResult, SelectFlightOfferFailure>.Success(new SelectedOfferResult(winner, Created: false));
     }
+
+    private static Result<SelectedOfferResult, SelectFlightOfferFailure> NotSold(NotSellable reason) =>
+        Result<SelectedOfferResult, SelectFlightOfferFailure>.Failure(
+            reason is NotSellable.DepartsTooSoon ? SelectFlightOfferFailure.DepartsTooSoon : SelectFlightOfferFailure.ReturnTooSoon);
 }

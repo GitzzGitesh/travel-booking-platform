@@ -81,5 +81,34 @@ export default defineConfig({
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,
     },
+    // The Worker charges for bookings and sends refunds (after-sales.spec.ts). Its mock suppliers keep their bookings in
+    // their own process, so it cannot look up what the Api booked: no journey here leaves a booking unsettled. Emails are
+    // only recorded in memory. It has no port, so each run starts its own and waits for it to say it runs.
+    ...(process.env['E2E_FLIGHTS_DB']
+      ? [
+          {
+            command: `dotnet run --project ../../src/backend/Hosts/Worker --no-launch-profile${process.env['CI'] ? ' --no-build' : ''}`,
+            wait: { stdout: /Application started/ },
+            env: {
+              DOTNET_ENVIRONMENT: 'Development',
+              ...Object.fromEntries(
+                [
+                  'Flights',
+                  'Orders',
+                  'Payments',
+                  'Customers',
+                  'Hotels',
+                  'Pricing',
+                  'Notifications',
+                ].map((module) => [
+                  `ConnectionStrings__${module}`,
+                  process.env['E2E_FLIGHTS_DB'] ?? '',
+                ]),
+              ),
+            },
+            timeout: 180_000,
+          },
+        ]
+      : []),
   ],
 });

@@ -75,6 +75,12 @@ public enum FlightSelectionUnavailable
     /// <summary>F-03: search again.</summary>
     SoldOut,
 
+    /// <summary>F-160: it leaves too soon to be booked, or has left. Choose a later flight.</summary>
+    DepartsTooSoon,
+
+    /// <summary>F-161: the return leaves before, or too soon after, the outbound lands. Choose a later return.</summary>
+    ReturnTooSoon,
+
     /// <summary>The supplier could not answer, or another request changed the selection at the same time: nothing changed, try again.</summary>
     TryAgain,
 

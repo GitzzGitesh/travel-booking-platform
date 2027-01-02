@@ -109,6 +109,7 @@ type SelectionState =
   | { readonly kind: 'saved'; readonly selection: SelectedFlightOfferResponse }
   | { readonly kind: 'expired' }
   | { readonly kind: 'soldOut' }
+  | { readonly kind: 'tooSoon'; readonly title: string; readonly message: string }
   | { readonly kind: 'error' };
 
 /**
@@ -436,7 +437,12 @@ export class FlightSearchPage {
     } catch (error) {
       // F-02: the search or offer is no longer available; the customer searches again. Branch on the problem
       // type, the stable machine-readable key, so a different 422 is never shown as "expired".
-      outcome = isProblem(error, 422, 'offer-expired') ? { kind: 'expired' } : { kind: 'error' };
+      const tooSoon = tooSoonProblem(error);
+      outcome = tooSoon
+        ? { kind: 'tooSoon', ...tooSoon }
+        : isProblem(error, 422, 'offer-expired')
+          ? { kind: 'expired' }
+          : { kind: 'error' };
     }
     // The customer may have searched again meanwhile: never show an old search's selection under new results.
     const current = this.state();
@@ -700,6 +706,12 @@ export class FlightSearchPage {
         nextFee: problem.newServiceFee ?? null,
         quoteId: problem.priceQuoteId,
       });
+    } else if (tooSoonProblem(error)) {
+      // F-160 / F-161: time passed, or the airline moved the flights, since they were chosen.
+      if (this.isCurrentSelection(selectedOfferId)) {
+        this.selection.set({ kind: 'tooSoon', ...tooSoonProblem(error)! });
+        this.openChoice();
+      }
     } else if (isProblem(error, 422, 'offer-expired') || isProblem(error, 422, 'sold-out')) {
       // F-02 / F-03: this offer can no longer be booked; the customer searches again.
       if (this.isCurrentSelection(selectedOfferId)) {
@@ -773,6 +785,26 @@ function isProblem(error: unknown, status: number, type: string): boolean {
   );
 }
 
+/**
+ * F-160, F-161: flights that leave too soon to be sold, or a return too soon after the outbound lands. The server states the
+ * limit (its own rule, never repeated here); null for any other problem.
+ */
+function tooSoonProblem(error: unknown): { title: string; message: string } | null {
+  const title = isProblem(error, 422, 'departure-too-soon')
+    ? 'Too close to departure'
+    : isProblem(error, 422, 'return-too-soon')
+      ? 'The return leaves too soon'
+      : null;
+  return title
+    ? {
+        title,
+        message:
+          ((error as HttpErrorResponse).error as ProblemDetails).title ??
+          'These flights cannot be booked. Please choose later flights.',
+      }
+    : null;
+}
+
 // Branches on HTTP status, which the OpenAPI contract documents (400, 422, 503), and reads the body with the
 // generated problem types: never hand-written API shapes (frontend rules).
 function toErrorState(error: unknown): SearchState {
@@ -788,7 +820,11 @@ function toErrorState(error: unknown): SearchState {
           retryable: false,
         };
       }
-      case 422:
+      case 422: {
+        const tooSoon = tooSoonProblem(error);
+        if (tooSoon) {
+          return { kind: 'error', ...tooSoon, details: [], retryable: false };
+        }
         return {
           kind: 'error',
           title: 'We couldn’t run this search',
@@ -796,6 +832,7 @@ function toErrorState(error: unknown): SearchState {
           details: [],
           retryable: false,
         };
+      }
       case 503:
         return {
           kind: 'error',

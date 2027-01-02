@@ -387,7 +387,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
         await Handler(store, new StubProvider(Success(310.5m))).HandleAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
         store.SaveSucceeds = false;
 
-        var result = await new AcceptSelectedOfferPriceHandler(store, _clock).HandleAsync(offer.Id, offer.PriceQuoteId!.Value, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
+        var result = await new AcceptSelectedOfferPriceHandler(store, BookingWindowTests.At(_clock), _clock).HandleAsync(offer.Id, offer.PriceQuoteId!.Value, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
         result.Error.ShouldBeOfType<SelectedOfferFailure.Conflict>();
     }
@@ -418,7 +418,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
     {
         var (store, offer) = StoreWith(SelectedOfferStateTests.NewSelection());
         await Handler(store, new StubProvider(Success(310.5m))).HandleAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
-        var accept = new AcceptSelectedOfferPriceHandler(store, _clock);
+        var accept = new AcceptSelectedOfferPriceHandler(store, BookingWindowTests.At(_clock), _clock);
 
         var stale = await accept.HandleAsync(offer.Id, Guid.NewGuid(), SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
         var accepted = await accept.HandleAsync(offer.Id, offer.PriceQuoteId!.Value, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
@@ -437,7 +437,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
         var (store, offer) = StoreWith(SelectedOfferStateTests.NewSelection());
         var provider = new StubProvider(Success((decimal)amount));
 
-        var result = await new FlightSelections(store, Handler(store, provider), new FlightProviders([provider]), _clock).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
+        var result = await new FlightSelections(store, Handler(store, provider), new FlightProviders([provider]), BookingWindowTests.At(_clock), _clock).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
         provider.Revalidated.ShouldHaveSingleItem();
         if (expected is { } reason)
@@ -459,7 +459,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
     {
         var (store, offer) = StoreWith(SelectedOfferStateTests.NewSelection());
 
-        var result = await new FlightSelections(store, Handler(store, new StubProvider(Failure(kind))), new FlightProviders([new StubProvider(Failure(kind))]), _clock).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
+        var result = await new FlightSelections(store, Handler(store, new StubProvider(Failure(kind))), new FlightProviders([new StubProvider(Failure(kind))]), BookingWindowTests.At(_clock), _clock).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
         result.Error.ShouldBe(expected);
     }
@@ -470,7 +470,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
         var (store, offer) = StoreWith(SelectedOfferStateTests.NewSelection());
         store.SaveSucceeds = false;
 
-        var result = await new FlightSelections(store, Handler(store, new StubProvider(Success(270m))), new FlightProviders([new StubProvider(Success(270m))]), _clock).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
+        var result = await new FlightSelections(store, Handler(store, new StubProvider(Success(270m))), new FlightProviders([new StubProvider(Success(270m))]), BookingWindowTests.At(_clock), _clock).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
         result.Error.ShouldBe(FlightSelectionUnavailable.TryAgain);
     }
@@ -479,7 +479,7 @@ public sealed class RevalidateSelectedOfferHandlerTests
         new(new AirportCode("LHR"), new AirportCode("JFK"), new DateOnly(2027, 2, 14), null, new PassengerMix(1), CabinClass.Economy);
 
     private RevalidateSelectedOfferHandler Handler(ISelectedOfferStore store, IFlightProvider provider, FakeCustomerPricing? pricing = null) =>
-        new(store, new FlightProviders([provider]), pricing ?? new FakeCustomerPricing(), _clock);
+        new(store, new FlightProviders([provider]), pricing ?? new FakeCustomerPricing(), BookingWindowTests.At(_clock), _clock);
 
     private static (FakeStore Store, SelectedOffer Offer) StoreWith(SelectedOffer offer) => (new FakeStore(offer), offer);
 

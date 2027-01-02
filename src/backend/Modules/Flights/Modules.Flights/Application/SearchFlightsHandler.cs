@@ -12,6 +12,9 @@ internal abstract record SearchFlightsFailure
 {
     internal sealed record InvalidDates(string Field, string Message) : SearchFlightsFailure;
 
+    /// <summary>F-160, F-161: the supplier has flights, but none we may sell (<see cref="BookingWindow"/>).</summary>
+    internal sealed record NothingSellable(NotSellable Reason) : SearchFlightsFailure;
+
     internal sealed record ProviderFailed(ProviderError Error) : SearchFlightsFailure;
 }
 
@@ -27,6 +30,7 @@ internal sealed partial class SearchFlightsHandler(
     FlightProviders providers,
     FlightSearchCache searchCache,
     ICustomerPricing pricing,
+    BookingWindow window,
     TimeProvider timeProvider,
     ILogger<SearchFlightsHandler> logger)
 {
@@ -47,11 +51,21 @@ internal sealed partial class SearchFlightsHandler(
         var result = await provider.SearchAsync(criteria, cancellationToken);
         if (result.IsSuccess)
         {
+            var sellable = result.Value.Offers.Where(offer => window.Check(offer.Slices) is null).ToList();
+            if (sellable.Count == 0 && result.Value.Offers.Count > 0)
+            {
+                // A flight that leaves in time but returns too soon is the customer's to fix first: say that, if any does.
+                var reason = result.Value.Offers.Any(offer => window.Check(offer.Slices) is NotSellable.ReturnTooSoon)
+                    ? NotSellable.ReturnTooSoon
+                    : NotSellable.DepartsTooSoon;
+                return Result<PricedFlightSearch, SearchFlightsFailure>.Failure(new SearchFlightsFailure.NothingSellable(reason));
+            }
+
             // Random (not time-ordered) ids: they identify a search and an offer, and must not be guessable.
             var search = new CachedFlightSearch(
                 Guid.NewGuid(),
                 criteria,
-                result.Value.Offers.Select(offer => new CachedFlightOffer(Guid.NewGuid(), Checked(offer, provider.Id))).ToList());
+                sellable.Select(offer => new CachedFlightOffer(Guid.NewGuid(), Checked(offer, provider.Id))).ToList());
             await searchCache.StoreAsync(search, CacheLifetime(search), cancellationToken);
 
             // One pricing read for the whole result; it fails closed (PricingUnavailableException: 503 try-again).
