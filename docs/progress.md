@@ -9,6 +9,10 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, full suite and its fix:** the one full run passed except three browser journeys with one cause, now fixed. With a mouse, a press within a moment of the page growing made it jump, so the click did nothing (smooth scrolling, ADR 0055). Test: shell.spec.ts.
+> - **Admin audit:** `ADMIN_AUDIT_REPORT.md` (repository root). Nothing was built from it.
+> - **Next:** what the product owner chooses from the audit, batch 7 or B2B.
+
 > **2027-01-02, account features (ADR 0062, F-165 to F-167):** wishlist with the price then and now, price alerts, notifications with a bell, wallet, signed-in devices, default traveller, deletion request, and "Manage your booking" with refund steps.
 > - **Only a preview:** the wallet is example data in Development and not offered in production; it never pays. Saving a card is not available.
 > - **Limits, said on the pages:** alerts are compared when opened, never emailed; airline schedule changes are not shown; date changes, bags and meals after booking are an email to our team.

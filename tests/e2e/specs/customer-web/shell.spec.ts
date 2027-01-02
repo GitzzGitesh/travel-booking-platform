@@ -119,3 +119,24 @@ test.describe('customer-web shell', () => {
     }
   });
 });
+
+// Smooth scrolling (ADR 0055) learns the page's new length a moment late. A press just after the page grew (add-ons or
+// results arriving, a section opened) must not move the page: the click would land elsewhere and do nothing.
+test('a press just after the page grew leaves the page where it is', async ({ page }) => {
+  await page.goto('/help');
+  await expect(page.locator('html.lenis')).toBeAttached();
+
+  const [before, after] = await page.evaluate(async () => {
+    const added = document.createElement('div');
+    added.style.height = '4000px';
+    document.body.append(added);
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    const from = window.scrollY;
+    added.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return [from, window.scrollY];
+  });
+
+  expect(before).toBeGreaterThan(3000);
+  expect(after).toBe(before);
+});
