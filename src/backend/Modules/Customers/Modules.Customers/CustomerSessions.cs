@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Customers.Application;
+using TravelBooking.Modules.Customers.Domain;
 using TravelBooking.Modules.Customers.Endpoints;
 
 namespace TravelBooking.Modules.Customers;
@@ -79,6 +80,12 @@ internal static partial class CustomerSessions
 
     internal const string SignedInAtKey = "tb_signed_in_at";
 
+    /// <summary>The signed-in device (ADR 0062): a random id in the encrypted cookie, looked up on every request.</summary>
+    internal const string DeviceKey = "tb_device";
+
+    /// <summary>How often a device's last use is written.</summary>
+    private static readonly TimeSpan _seenEvery = TimeSpan.FromMinutes(5);
+
     public static AuthenticationBuilder AddCustomerSession(this AuthenticationBuilder builder, IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<CustomerSessionOptions>()
@@ -113,16 +120,17 @@ internal static partial class CustomerSessions
             options.Events = new CookieAuthenticationEvents
             {
                 OnValidatePrincipal = ValidateSessionAsync,
+                OnSigningIn = RememberDeviceAsync,
                 OnSignedIn = context =>
                 {
                     context.Response.Cookies.Append(HintCookieName, "1", HintCookie());
                     return Task.CompletedTask;
                 },
                 // Signing out, or a refused session (which signs out): the hint goes too.
-                OnSigningOut = context =>
+                OnSigningOut = async context =>
                 {
                     context.Response.Cookies.Delete(HintCookieName, HintCookie());
-                    return Task.CompletedTask;
+                    await ForgetDeviceAsync(context.HttpContext);
                 },
                 // An API: no redirects to a login page, just the status. A cookie sent and still not signed in is of no use.
                 OnRedirectToLogin = async context =>
@@ -273,9 +281,62 @@ internal static partial class CustomerSessions
             return;
         }
 
+        // The device was signed out (here or from another one): its cookie is of no more use. A session from before
+        // devices were kept has none, and ends at its maximum lifetime.
+        if (context.Properties.Items.TryGetValue(DeviceKey, out var deviceText))
+        {
+            var devices = http.RequestServices.GetRequiredService<IAccountListsStore>();
+            if (!Guid.TryParseExact(deviceText, "N", out var deviceId)
+                || await devices.FindDeviceAsync(deviceId, http.RequestAborted) is not { } device || device.CustomerId != customerId)
+            {
+                await RejectAsync(context, "device-signed-out");
+                return;
+            }
+
+            http.Items[DeviceKey] = (customerId, deviceId);
+            if (now - device.LastSeenAt > _seenEvery)
+            {
+                await devices.SeenAsync(deviceId, now, http.RequestAborted);
+            }
+        }
+
         // For this request only: a sliding renewal re-issues the original session, never the mapping.
         context.ReplacePrincipal(new ClaimsPrincipal(
             [identity, new ClaimsIdentity([new Claim(CustomerIdentity.CustomerIdClaim, customerId)], CustomerIdentity.MappedIdentityType)]));
+    }
+
+    /// <summary>The device the request came from, once its session is validated; null with a token.</summary>
+    public static Guid? DeviceOf(HttpContext http) => http.Items[DeviceKey] is (string _, Guid deviceId) ? deviceId : null;
+
+    // A new session, whichever way the customer signed in: the browser is listed on the account until it signs out.
+    private static async Task RememberDeviceAsync(CookieSigningInContext context)
+    {
+        var services = context.HttpContext.RequestServices;
+        var aborted = context.HttpContext.RequestAborted;
+        if (context.Principal is not { } principal || await services.GetRequiredService<CustomerDirectory>()
+                .ResolveAsync(principal.FindFirst("iss")?.Value, principal.FindFirst("oid")?.Value, aborted) is not { } customerId)
+        {
+            return;
+        }
+
+        var store = services.GetRequiredService<IAccountListsStore>();
+        var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
+        await store.DeleteDevicesSignedInBeforeAsync(
+            customerId, now - services.GetRequiredService<IOptionsMonitor<CustomerSessionOptions>>().CurrentValue.MaxLifetime, aborted);
+        var device = SignedInDevice.For(customerId, context.Request.Headers.UserAgent, now);
+        store.Add(device);
+        if (await store.TrySaveAsync(aborted))
+        {
+            context.Properties.Items[DeviceKey] = device.Id.ToString("N");
+        }
+    }
+
+    private static async Task ForgetDeviceAsync(HttpContext http)
+    {
+        if (http.Items[DeviceKey] is (string customerId, Guid deviceId))
+        {
+            await http.RequestServices.GetRequiredService<IAccountListsStore>().DeleteDeviceAsync(customerId, deviceId, http.RequestAborted);
+        }
     }
 
     private static CookieOptions HintCookie() =>

@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { HotelOfferResponse, SelectedHotelOfferResponse } from '@travel-booking/api-client';
@@ -103,7 +103,14 @@ describe('HotelSearchPage', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: CustomerSession, useValue: { signedIn, openSignIn: vi.fn() } },
+        {
+          provide: CustomerSession,
+          useValue: {
+            signedIn,
+            state: computed(() => ({ kind: signedIn() ? 'signed-in' : 'signed-out' })),
+            openSignIn: vi.fn(),
+          },
+        },
         provideRouter([]),
       ],
     }).compileComponents();
@@ -115,7 +122,10 @@ describe('HotelSearchPage', () => {
     await fixture.whenStable();
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match('/api/v1/customers/me/wishlist'); // the hearts (account-lists.spec.ts)
+    http.verify();
+  });
 
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) =>
     element.querySelector<T>(selector)!;

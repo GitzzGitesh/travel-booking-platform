@@ -200,12 +200,13 @@ internal sealed record SavedTravellersResponse(IReadOnlyList<SavedTravellerRespo
 }
 
 internal sealed record SavedTravellerResponse(
-    Guid TravellerId, string GivenNames, string Surname, DateOnly DateOfBirth, TravellerGenderType Gender, string ConsentWordingVersion, DateTimeOffset ConsentedAt)
+    Guid TravellerId, string GivenNames, string Surname, DateOnly DateOfBirth, TravellerGenderType Gender, string ConsentWordingVersion, DateTimeOffset ConsentedAt,
+    bool IsDefault = false)
 {
     public static SavedTravellerResponse From(SavedTraveller traveller) => new(
         traveller.Id, traveller.GivenNames, traveller.Surname, traveller.DateOfBirth,
         traveller.Gender is TravellerGender.Male ? TravellerGenderType.Male : TravellerGenderType.Female,
-        traveller.ConsentWordingVersion, traveller.ConsentedAt);
+        traveller.ConsentWordingVersion, traveller.ConsentedAt, traveller.IsDefault);
 
     public override string ToString() => $"SavedTravellerResponse {{ TravellerId = {TravellerId} }}";
 }

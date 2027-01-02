@@ -34,10 +34,13 @@ import { problemType } from '../shared/problems';
       <h2 id="marketing-heading" class="titled">
         <span class="tile-icon"><app-icon name="bell" /></span>Email preferences
       </h2>
-      <p class="note">
-        Service emails about your bookings (confirmations, tickets, changes and refunds) are always
-        sent.
-      </p>
+      <label class="checkbox wording">
+        <input type="checkbox" checked disabled />
+        <span
+          ><strong>Emails about your bookings</strong><br />Confirmations, tickets, changes and
+          refunds. Always sent: you need them to travel.</span
+        >
+      </label>
       <form class="fields" (submit)="$event.preventDefault(); save()" novalidate>
         <label class="checkbox wording">
           <input type="checkbox" [formControl]="optIn" />

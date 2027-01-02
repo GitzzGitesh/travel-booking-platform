@@ -101,6 +101,8 @@ type SearchState =
 export type TripType = 'oneWay' | 'roundTrip';
 
 /** The search as sent: the request with every field present. */
+const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+
 type SearchQuery = Required<FlightSearchRequest> & {
   readonly departureDate: string;
   readonly returnDate: string | null;
@@ -299,6 +301,7 @@ export class FlightSearchPage {
       .queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((params) => {
         // Only the ends the link gives: a link to a destination keeps an origin already typed.
+        this.prefillDates(params.get('depart') ?? '', params.get('return') ?? '');
         const from = params.get('from') ?? '';
         const to = params.get('to') ?? '';
         const route = {
@@ -309,6 +312,19 @@ export class FlightSearchPage {
           this.prefillRoute(route);
         }
       });
+  }
+
+  /** Dates from a saved flight or a price alert (ADR 0062), unless they have passed. */
+  private prefillDates(departureDate: string, returnDate: string): void {
+    const usable = (date: string) => isoDate.test(date) && date >= localToday();
+    if (usable(departureDate)) {
+      const back = usable(returnDate) && returnDate >= departureDate ? returnDate : '';
+      this.form.patchValue({
+        tripType: back ? 'roundTrip' : 'oneWay',
+        departureDate,
+        returnDate: back,
+      });
+    }
   }
 
   /** Fills in the route (or the end given), then moves on to what is still missing: origin, destination or date. */

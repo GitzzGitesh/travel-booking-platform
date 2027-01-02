@@ -16,6 +16,7 @@ import {
   deleteSavedTraveller,
   listSavedTravellers,
   saveSavedTraveller,
+  setDefaultTraveller,
   type SavedTravellerResponse,
   type SavedTravellersResponse,
   type TravellerGenderType,
@@ -59,10 +60,25 @@ type Field = 'givenNames' | 'surname' | 'dateOfBirth' | 'gender' | 'consent';
                 <span class="initials" aria-hidden="true"
                   >{{ traveller.givenNames.charAt(0) }}{{ traveller.surname.charAt(0) }}</span
                 >
-                <strong>{{ traveller.givenNames }} {{ traveller.surname }}</strong>
+                <strong
+                  >{{ traveller.givenNames }} {{ traveller.surname }}
+                  @if (traveller.isDefault) {
+                    <span class="badge badge-success">Default</span>
+                  }
+                </strong>
                 <span class="meta">Born {{ calendarDate(traveller.dateOfBirth) }}</span>
               </span>
               <span class="actions">
+                @if (!traveller.isDefault) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    [disabled]="busy()"
+                    (click)="makeDefault(traveller)"
+                  >
+                    Set as default<span class="visually-hidden">: {{ traveller.givenNames }}</span>
+                  </button>
+                }
                 <button type="button" class="btn btn-outline btn-sm" (click)="edit(traveller)">
                   Edit<span class="visually-hidden"> {{ traveller.givenNames }}</span>
                 </button>
@@ -323,6 +339,22 @@ export class SavedTravellers {
       this.status.set(`${saved.givenNames} is saved.`);
     } catch (error) {
       await this.saveProblem(error);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** The default traveller comes first here and in the booking form; nobody is ticked for the customer. */
+  protected async makeDefault(traveller: SavedTravellerResponse): Promise<void> {
+    this.busy.set(true);
+    this.listError.set(null);
+    this.status.set('');
+    try {
+      await this.api.invoke(setDefaultTraveller, { travellerId: traveller.travellerId });
+      await this.refresh();
+      this.status.set(`${traveller.givenNames} is your default traveller.`);
+    } catch {
+      this.listError.set('We could not set the default traveller. Please try again.');
     } finally {
       this.busy.set(false);
     }

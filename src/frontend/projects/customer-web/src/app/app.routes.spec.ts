@@ -23,6 +23,10 @@ describe('app routes', () => {
     for (const path of [
       'trips',
       'account',
+      'account/wishlist',
+      'account/price-alerts',
+      'account/wallet',
+      'account/notifications',
       'sign-in',
       'booking/:orderId',
       'booking/:orderId/itinerary',

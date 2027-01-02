@@ -12,7 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   AbstractControl,
   FormArray,
@@ -68,6 +68,9 @@ import { boardLabel } from '../hotels/hotel-format';
 import { countries, splitPhone } from '../shared/countries';
 import type { FareTerms } from '../flights/fare-terms';
 import { RouteLine } from '../flights/route-line';
+import { ManageBooking } from './manage-booking';
+import { RefundSteps } from './refund-steps';
+import { WalletShare } from './wallet-share';
 import { contactChannels } from '../site-footer/contact-channels';
 import { Icon, type IconName } from '../ui/icon';
 import { PageBand } from '../ui/page-band';
@@ -167,6 +170,9 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
     AddOnsStep,
     AddOnsSummary,
     BookingSteps,
+    ManageBooking,
+    RefundSteps,
+    WalletShare,
     FareTermsCard,
     Icon,
     NameCheck,
@@ -200,6 +206,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
 })
 export class BookingPage {
   private readonly api = inject(Api);
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly destroyed = signal(false);
@@ -561,7 +568,12 @@ export class BookingPage {
     this.invoiceWanted.valueChanges.subscribe((wanted) =>
       wanted ? this.invoice.enable() : this.invoice.disable(),
     );
-    inject(DestroyRef).onDestroy(() => this.destroyed.set(true));
+    const again = () => void this.refreshBooked();
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed.set(true);
+      this.document.removeEventListener('visibilitychange', again);
+    });
+    afterNextRender(() => this.document.addEventListener('visibilitychange', again));
     afterNextRender(() => void this.load()); // client-rendered only (ADR 0009)
   }
 
@@ -1501,6 +1513,33 @@ export class BookingPage {
       this.stripe = null;
     }
     return this.stripe;
+  }
+
+  /** "Cancel, see refund": to the cancellation part, with the estimate of what would come back. */
+  protected toCancellation(): void {
+    const heading = this.document.getElementById('cancellation-heading');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.scrollIntoView?.({ block: 'center' });
+    heading?.focus({ preventScroll: true });
+    const state = this.state();
+    if (state.kind === 'ready' && state.order.cancellationRequest?.status !== 'Open') {
+      void this.seeQuote();
+    }
+  }
+
+  /** Back on this page or tab: what our team changed meanwhile (a cancellation, a refund) shows without a reload. */
+  private async refreshBooked(): Promise<void> {
+    const state = this.state();
+    if (this.document.visibilityState !== 'visible' || state.kind !== 'ready' || this.busy()) {
+      return;
+    }
+    if (['AwaitingPayment', 'Pending'].includes(state.order.status)) {
+      return; // the payment and its polling look after these
+    }
+    const order = await this.api.invoke(getOrder, { orderId: this.orderId }).catch(() => null);
+    if (order && !this.busy() && this.state().kind === 'ready') {
+      this.state.set({ kind: 'ready', order });
+    }
   }
 
   private async load(): Promise<void> {

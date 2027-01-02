@@ -53,6 +53,8 @@ describe('BookingPage', () => {
   });
 
   afterEach(() => {
+    // The wallet beside the payment never holds it up (account-lists.spec.ts); none here.
+    http.match((r) => r.url === '/api/v1/customers/me/wallet');
     http.verify();
     vi.useRealTimers();
     document.cookie = 'tb-customer-hint=; Path=/; Max-Age=0';
@@ -1468,6 +1470,8 @@ describe('BookingPage travellers step', () => {
   });
 
   afterEach(() => {
+    // The wallet beside the payment never holds it up (account-lists.spec.ts); none here.
+    http.match((r) => r.url === '/api/v1/customers/me/wallet');
     http.verify();
     vi.useRealTimers();
     document.cookie = 'tb-customer-hint=; Path=/; Max-Age=0';

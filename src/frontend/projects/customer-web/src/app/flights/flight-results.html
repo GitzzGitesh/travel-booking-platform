@@ -80,6 +80,10 @@
       </div>
     }
 
+    @if (query(); as query) {
+      <app-price-alert-button [query]="query" />
+    }
+
     <p class="count" aria-live="polite">
       <span class="tabular">
         @if (activeCount()) {
@@ -192,6 +196,9 @@
           </div>
 
           <div class="fare">
+            @if (query(); as query) {
+              <app-wish-heart class="heart" [entry]="flightWish(offer, query)" />
+            }
             <div class="price">
               @if (fareCount(offer) > 1) {
                 <span class="price-note">{{ offer.fare.family }} fare</span>

@@ -18,6 +18,7 @@ import {
 import { CustomerSession } from '../customer-session';
 import { formatMoney, instantDate, localDate, localTime } from '../flights/flight-format';
 import { orderStatusLabel } from '../booking/order-status';
+import { AccountNav } from '../account/account-shell';
 import { EmptyScene } from '../ui/empty-scene';
 import { Icon, type IconName } from '../ui/icon';
 import { PageBand } from '../ui/page-band';
@@ -35,11 +36,12 @@ type Tab = When | 'cancelled';
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EmptyScene, Icon, PageBand, Reveal, RouteLine],
+  imports: [RouterLink, AccountNav, EmptyScene, Icon, PageBand, Reveal, RouteLine],
   selector: 'app-trips-page',
   template: `
     <app-page-band heading="My trips" [crumbs]="[{ label: 'My account', path: '/account' }]" />
     <div class="page trips">
+      <app-account-nav />
       @switch (state()) {
         @case ('loading') {
           <p role="status">Loading your trips…</p>

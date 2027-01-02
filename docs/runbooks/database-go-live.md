@@ -28,6 +28,14 @@ Both only add columns. Without them, the new code's queries on travellers and pr
 
 They only add. Without them, the new Api cannot store a selection, and the cleanup fails. Apply the `orders` migrations too: the cleanup asks Orders which selections are in use (ADR 0060).
 
+## Also needed for the account features (ADR 0062)
+
+| Migration | Schema | What it adds |
+|---|---|---|
+| `AddAccountLists` | `customers` | Tables `WishlistItems`, `PriceAlerts`, `SignedInDevices`, `AccountDeletionRequests`, `ReadNotices`; column `SavedTravellers.IsDefault` (false for every row) |
+
+It only adds. Without it, **no customer can sign in**: each sign-in records its device.
+
 ## First release: apply everything
 
 A new database needs **every** migration of all eight modules, not only these: Flights, Orders, Access, Payments, Customers, Hotels, Pricing and Notifications.

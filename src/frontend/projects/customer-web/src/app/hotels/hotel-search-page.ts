@@ -19,7 +19,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   Api,
   acceptSelectedHotelOfferPrice,
@@ -42,6 +42,8 @@ import { KeepTyped } from '../ui/keep-typed';
 import { SearchButton } from '../ui/search-button';
 import { SubmitWhenReady } from '../ui/submit-when-ready';
 import { DateRangePicker } from '../ui/date-range-picker';
+import { WishHeart } from '../account/wish-heart';
+import { hotelWish } from '../account/wishlist';
 import { CustomerSession } from '../customer-session';
 import { displayLocale } from '../display-locale';
 import { formatMoney } from '../flights/flight-format';
@@ -132,6 +134,7 @@ function stayRules(group: AbstractControl): ValidationErrors | null {
   selector: 'app-hotel-search-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    WishHeart,
     Icon,
     ReactiveFormsModule,
     DateRangePicker,
@@ -165,6 +168,7 @@ export class HotelSearchPage {
   protected readonly adultOptions = Array.from({ length: maxAdults }, (_, i) => i + 1);
   protected readonly ageOptions = Array.from({ length: maxChildAge + 1 }, (_, i) => i);
   protected readonly today = localToday();
+  protected readonly hotelWish = hotelWish;
   protected readonly formatMoney = formatMoney;
   protected readonly chargesServiceFee = chargesServiceFee;
 
@@ -235,6 +239,31 @@ export class HotelSearchPage {
   private readonly priceCheckHeading = viewChild<ElementRef<HTMLElement>>('priceCheckHeading');
   private readonly destinationInput =
     viewChild.required<ElementRef<HTMLInputElement>>('destinationInput');
+
+  constructor() {
+    // A stay from the wishlist (ADR 0062) fills in the search; dates that have passed are left to choose again.
+    const params = inject(ActivatedRoute).snapshot.queryParamMap;
+    const city = params.get('city') ?? '';
+    if (new RegExp(cityCode).test(city)) {
+      const [checkIn, checkOut] = [params.get('checkIn') ?? '', params.get('checkOut') ?? ''];
+      const dates =
+        [checkIn, checkOut].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) &&
+        checkIn >= this.today &&
+        checkIn < checkOut;
+      const adults = Number(params.get('adults'));
+      this.form.patchValue({
+        destination: city,
+        ...(dates ? { checkIn, checkOut } : {}),
+        ...(adults >= 1 && adults <= maxAdults ? { adults } : {}),
+      });
+      for (const age of (params.get('children') ?? '').split('_').filter(Boolean).map(Number)) {
+        if (Number.isInteger(age) && age >= 0 && age <= maxChildAge) {
+          this.addChild();
+          this.form.controls.childAges.at(-1)?.setValue(age);
+        }
+      }
+    }
+  }
 
   protected showError(name: 'destination' | 'checkIn' | 'checkOut' | 'adults'): boolean {
     const control = this.form.controls[name];

@@ -8,6 +8,7 @@ export interface SavedTravellerResponse {
   dateOfBirth: string;
   gender: TravellerGenderType;
   givenNames: string;
+  isDefault?: boolean;
   surname: string;
   travellerId: string;
 }

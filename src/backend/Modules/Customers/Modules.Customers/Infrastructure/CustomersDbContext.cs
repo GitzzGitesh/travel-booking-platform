@@ -37,6 +37,7 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
         modelBuilder.AddAuditLog(); // ADR 0022: staff actions on personal data (legal holds), saved with the action
         MapPersonalData(modelBuilder);
         MapAccount(modelBuilder);
+        SqlAccountListsStore.Map(modelBuilder); // ADR 0062
     }
 
     // The customer's own account data (ADR 0051): keyed by our customer id, no foreign key to the Customers table or any other schema.
@@ -62,6 +63,7 @@ internal sealed class CustomersDbContext(DbContextOptions<CustomersDbContext> op
         saved.Property(t => t.ConsentWordingVersion).HasMaxLength(64).IsUnicode(false);
         saved.Property<byte[]>("RowVersion").IsRowVersion();
         saved.HasIndex(t => new { t.CustomerId, t.CreatedAt });
+        saved.HasIndex(t => t.CustomerId).IsUnique().HasFilter("[IsDefault] = 1").HasDatabaseName("IX_SavedTravellers_CustomerId_Default"); // one default each
 
         var consent = modelBuilder.Entity<MarketingConsentRecord>();
         consent.ToTable("MarketingConsents", table => table.HasCheckConstraint("CK_MarketingConsents_Channel", "[Channel] IN ('Email')")); // append-only
@@ -275,7 +277,7 @@ internal sealed class SqlCustomerAccountStore(CustomersDbContext db) : ICustomer
     public async Task<IReadOnlyList<SavedTraveller>> ListTravellersAsync(string customerId, CancellationToken cancellationToken) =>
         await db.Set<SavedTraveller>().AsNoTracking()
             .Where(t => t.CustomerId == customerId)
-            .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
+            .OrderByDescending(t => t.IsDefault).ThenByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
             .ToListAsync(cancellationToken);
 
     public Task<int> CountTravellersAsync(string customerId, CancellationToken cancellationToken) =>

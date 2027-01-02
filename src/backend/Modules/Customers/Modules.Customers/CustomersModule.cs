@@ -84,6 +84,13 @@ public static class CustomersModule
         services.AddScoped<SavedTravellersQuery>();
         services.AddScoped<SaveSavedTravellerHandler>();
         services.AddScoped<DeleteSavedTravellerHandler>();
+        // Wishlist, price alerts, devices, read notices, deletion request (ADR 0062). The wallet is example data, in Development only.
+        services.AddScoped<IAccountListsStore, SqlAccountListsStore>();
+        services.AddScoped<AccountListsHandler>();
+        services.AddScoped<AccountDeletionHandler>();
+        services.AddSingleton<ICustomerWallet>(provider => provider.GetRequiredService<IHostEnvironment>().IsDevelopment()
+            ? new SampleCustomerWallet(provider.GetRequiredService<TimeProvider>())
+            : new NoCustomerWallet());
         services.AddValidation(); // the request types in this module's Endpoints namespace (ADR 0003)
         return services;
     }
@@ -308,6 +315,8 @@ public static class CustomersModule
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        AccountListsEndpoints.Map(me);
     }
 
     // The customer-web session (ADR 0028, ADR 0052). Sign-in, its options and end-session are anonymous by nature;

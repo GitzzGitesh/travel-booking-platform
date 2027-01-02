@@ -113,6 +113,8 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 | CQ-10 (Q35) | Customers can now give a company name, tax (GST) number, address and state. Do we have to issue an official tax invoice, and for which country? | The details are printed on the payment receipt, and the page says it is not an official GST invoice (ADR 0057) | Product owner, Accountant |
 | CQ-11 | The names and contents of the three fares (Saver, Flexi, Refundable Plus), and the fees shown, are invented for testing until the real airline supplier is connected. Which fares should we sell then? | Whatever the supplier returns is shown; nothing is added (ADR 0056) | Product owner |
 | CQ-12 (Q38) | Selling add-ons: our margin on seats, meals and bags; the refund rules; what we do when a flight is booked but an extra is refused; which insurer, and our right to sell its policy | The Add-ons step shows and prices them, but never books or charges them; not for go-live before this is answered | Product owner |
+| CQ-13 (Q39) | Should customers have a wallet? It holds their money, so: is that allowed in Tunisia without a licence, which gateway fills it, do refunds go there, does it expire? May we offer to save a card? | Example amounts in development only; in production the page says the wallet is not open, and no card is saved (ADR 0062) | Product owner, Counsel |
+| CQ-14 (Q40) | When a customer asks us to delete their account: how many days do we have, who does it, and what must we keep? | Recorded and logged, never automatic; the customer can withdraw (ADR 0062) | Product owner, Counsel |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

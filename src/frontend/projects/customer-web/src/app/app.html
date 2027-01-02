@@ -82,6 +82,7 @@
 
     <div class="actions">
       @if (session.signedIn()) {
+        <app-notice-bell />
         <!-- A disclosure (ADR 0052): a button that shows a list of links; Escape or Tab out closes it. -->
         <div
           #accountMenu
@@ -123,6 +124,16 @@
                 <app-icon name="user" />Account
               </a>
               <span id="menu-account" class="about">Your details and saved travellers</span>
+            </li>
+            <li>
+              <a
+                routerLink="/account/wishlist"
+                aria-describedby="menu-wishlist"
+                (click)="closeAccount(false)"
+              >
+                <app-icon name="heart" />Wishlist
+              </a>
+              <span id="menu-wishlist" class="about">Flights and rooms you saved</span>
             </li>
             <li class="leave">
               <button type="button" class="link-button" (click)="signOut()">

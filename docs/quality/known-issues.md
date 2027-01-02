@@ -5,6 +5,7 @@ Problems that were found and deliberately not fixed yet. Remove a row in the cha
 | # | Issue | Effect | Why not fixed | What to do, and when |
 |---|---|---|---|---|
 | KI-3 | 74 backend tests do not run (Amadeus 27, Duffel 27, Stripe 20) | The real supplier and payment adapters are not proven against their test systems | They need sandbox credentials | Run them once credentials exist (checklist rows 2 and 4) |
+| KI-4 | No staff screen lists the customers who asked for their account to be deleted (ADR 0062) | A request is seen only in the log (`AccountDeletionRequested`) | Deleting needs the audited staff tool (CMP-03) and the deadline of Q40 | Follow the `personal-data-retention.md` runbook until then; build the screen before going live |
 
 ## Constraints to remember
 
