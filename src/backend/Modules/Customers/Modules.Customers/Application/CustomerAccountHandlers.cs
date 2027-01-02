@@ -23,7 +23,7 @@ internal interface ICustomerAccountStore
     /// <summary>A saved traveller by id, whoever owns it (the caller checks the owner), tracked.</summary>
     Task<SavedTraveller?> FindTravellerAsync(Guid travellerId, CancellationToken cancellationToken);
 
-    /// <summary>The customer's saved travellers, newest first, untracked.</summary>
+    /// <summary>The customer's saved travellers, the default one first, then newest first, untracked.</summary>
     Task<IReadOnlyList<SavedTraveller>> ListTravellersAsync(string customerId, CancellationToken cancellationToken);
 
     Task<int> CountTravellersAsync(string customerId, CancellationToken cancellationToken);

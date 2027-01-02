@@ -152,6 +152,9 @@ internal sealed class SavedTraveller
 
     public TravellerGender Gender { get; private set; }
 
+    /// <summary>The traveller the customer books for most, listed first; at most one (ADR 0062), set by the store in one statement.</summary>
+    public bool IsDefault { get; private set; }
+
     /// <summary>The consent wording the customer confirmed for this traveller (ConsentWordings).</summary>
     public string ConsentWordingVersion { get; private set; } = string.Empty;
 

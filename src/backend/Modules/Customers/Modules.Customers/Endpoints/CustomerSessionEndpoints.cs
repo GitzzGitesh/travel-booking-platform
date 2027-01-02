@@ -71,6 +71,7 @@ internal static class CustomerSessionEndpoints
     // to the signed-out page. A tenant step that cannot start never leaves the customer signed in here.
     public static async Task<Results<EmptyHttpResult, RedirectHttpResult>> EndSession(HttpContext http, IAuthenticationSchemeProvider schemes)
     {
+        await http.AuthenticateAsync(CustomerIdentity.SessionScheme); // anonymous route: read the session, so its device is forgotten too (ADR 0062)
         await http.SignOutAsync(CustomerIdentity.SessionScheme);
         if (await SignInConfigured(schemes))
         {

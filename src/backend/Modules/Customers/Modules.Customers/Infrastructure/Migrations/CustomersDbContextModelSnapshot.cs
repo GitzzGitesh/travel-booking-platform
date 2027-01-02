@@ -120,6 +120,21 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                     b.ToTable("JobLeases", "customers");
                 });
 
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.AccountDeletionRequest", b =>
+                {
+                    b.Property<string>("CustomerId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CustomerId");
+
+                    b.ToTable("AccountDeletionRequests", "customers");
+                });
+
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.Customer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -408,6 +423,88 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                     b.ToTable("TravellerSets", "customers");
                 });
 
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.PriceAlert", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateOnly>("DepartureDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly?>("ReturnDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<decimal>("StartAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<decimal>("TargetAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "Origin", "Destination", "DepartureDate", "ReturnDate")
+                        .IsUnique();
+
+                    b.ToTable("PriceAlerts", "customers");
+                });
+
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.ReadNotice", b =>
+                {
+                    b.Property<string>("CustomerId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("NoticeKey")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTimeOffset>("ReadAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CustomerId", "NoticeKey");
+
+                    b.ToTable("ReadNotices", "customers");
+                });
+
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.RetentionEvent", b =>
                 {
                     b.Property<long>("Id")
@@ -485,6 +582,9 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -500,12 +600,47 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SavedTravellers_CustomerId_Default")
+                        .HasFilter("[IsDefault] = 1");
+
                     b.HasIndex("CustomerId", "CreatedAt");
 
                     b.ToTable("SavedTravellers", "customers", t =>
                         {
                             t.HasCheckConstraint("CK_SavedTravellers_Gender", "[Gender] IN ('Female','Male')");
                         });
+                });
+
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.SignedInDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<DateTimeOffset>("SignedInAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "SignedInAt");
+
+                    b.ToTable("SignedInDevices", "customers");
                 });
 
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.TravelDocument", b =>
@@ -599,6 +734,69 @@ namespace TravelBooking.Modules.Customers.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Travellers", "customers");
+                });
+
+            modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.WishlistItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("MatchKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("PriceAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<string>("PriceCurrency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("char(3)")
+                        .IsFixedLength();
+
+                    b.Property<string>("Product")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Search")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "Product", "MatchKey")
+                        .IsUnique();
+
+                    b.ToTable("WishlistItems", "customers", t =>
+                        {
+                            t.HasCheckConstraint("CK_WishlistItems_Product", "[Product] IN ('Flight','Hotel')");
+                        });
                 });
 
             modelBuilder.Entity("TravelBooking.Modules.Customers.Domain.Traveller", b =>
