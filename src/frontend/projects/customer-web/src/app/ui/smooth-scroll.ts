@@ -31,7 +31,9 @@ export function smoothScroll(destroyRef: DestroyRef): void {
     });
     // A press, a key or Back may move the page itself (another page, a field, the results): a glide still under way ends
     // there, or it would pull the page back to where the wheel was heading.
-    const settle = (): void => lenis.scrollTo(window.scrollY, { immediate: true, force: true });
+    // Stopped where it is, never scrolled there: Lenis learns a longer page a moment late, and would move the page to its
+    // old length, away from under the press.
+    const settle = (): void => lenis.reset();
     const moves = ['pointerdown', 'keydown', 'popstate'] as const;
     moves.forEach((move) => addEventListener(move, settle, { capture: true, passive: true }));
     stop = () => {

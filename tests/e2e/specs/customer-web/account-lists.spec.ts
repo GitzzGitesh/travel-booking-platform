@@ -112,8 +112,13 @@ test('a booking gives a notice to read, and is managed from its page; the wallet
   await expect(page.getByRole('link', { name: 'Booking confirmed' })).toBeVisible();
   await picture(page, 'notifications');
   await expectFitsEveryWidth(page);
+  // Shown as read at once; the reload waits until the server has kept it.
+  const kept = page.waitForResponse(
+    (r) => r.url().endsWith('/read-notices') && r.request().method() === 'PUT',
+  );
   await page.getByRole('button', { name: 'Mark all as read' }).click();
   await expect(page.getByText('0 unread')).toBeAttached();
+  expect((await kept).ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole('link', { name: 'Booking confirmed' })).toBeVisible();
   await expect(page.getByText('0 unread')).toBeAttached();
