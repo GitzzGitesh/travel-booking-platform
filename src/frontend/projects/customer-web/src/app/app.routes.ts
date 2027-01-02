@@ -48,6 +48,26 @@ export const routes: Routes = [
     loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
   },
   {
+    path: 'account/wishlist',
+    title: 'Wishlist | Ahlan Trips',
+    loadComponent: () => import('./account/wishlist-page').then((m) => m.WishlistPage),
+  },
+  {
+    path: 'account/price-alerts',
+    title: 'Price alerts | Ahlan Trips',
+    loadComponent: () => import('./account/price-alerts-page').then((m) => m.PriceAlertsPage),
+  },
+  {
+    path: 'account/wallet',
+    title: 'Wallet | Ahlan Trips',
+    loadComponent: () => import('./account/wallet-page').then((m) => m.WalletPage),
+  },
+  {
+    path: 'account/notifications',
+    title: 'Notifications | Ahlan Trips',
+    loadComponent: () => import('./account/notifications-page').then((m) => m.NotificationsPage),
+  },
+  {
     // Every sign-in starts here (ADR 0052): sign in or create an account, and the cancelled or failed returns.
     path: 'sign-in',
     title: 'Sign in | Ahlan Trips',

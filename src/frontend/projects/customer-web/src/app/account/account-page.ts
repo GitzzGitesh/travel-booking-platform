@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
   effect,
@@ -26,6 +27,8 @@ import { CustomerSession } from '../customer-session';
 import { MarketingPreference } from './marketing-preference';
 import { ProfileForm } from './profile-form';
 import { SavedTravellers } from './saved-travellers';
+import { AccountNav } from './account-shell';
+import { DeleteAccount, PaymentMethods, SignedInDevices } from './account-security';
 import { EmptyScene } from '../ui/empty-scene';
 import { Icon, type IconName } from '../ui/icon';
 import { PageBand } from '../ui/page-band';
@@ -43,7 +46,19 @@ interface Account {
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyScene, Icon, PageBand, Reveal, ProfileForm, MarketingPreference, SavedTravellers],
+  imports: [
+    AccountNav,
+    DeleteAccount,
+    EmptyScene,
+    Icon,
+    PageBand,
+    PaymentMethods,
+    Reveal,
+    ProfileForm,
+    MarketingPreference,
+    SavedTravellers,
+    SignedInDevices,
+  ],
   selector: 'app-account-page',
   template: `
     <app-page-band heading="My account" photo="/images/hero/hotels-1280.webp">
@@ -84,6 +99,7 @@ interface Account {
       }
     </app-page-band>
     <div class="page account">
+      <app-account-nav />
       @switch (state()) {
         @case ('loading') {
           <p role="status">Loading your account…</p>
@@ -116,7 +132,7 @@ interface Account {
       }
       @if (account(); as account) {
         <div class="columns">
-          <nav class="card menu arrive" aria-label="My account" [style.--at]="section()">
+          <nav class="card menu arrive" aria-label="On this page" [style.--at]="section()">
             <span class="indicator" aria-hidden="true"></span>
             @for (name of sections; track name; let i = $index) {
               <button
@@ -150,6 +166,9 @@ interface Account {
               [style.--i]="2"
               [initial]="account.travellers"
             />
+            <app-payment-methods appReveal class="arrive" [style.--i]="3" />
+            <app-signed-in-devices appReveal class="arrive" [style.--i]="4" />
+            <app-delete-account appReveal class="arrive" [style.--i]="5" />
           </div>
         </div>
       }
@@ -264,6 +283,7 @@ interface Account {
       color: var(--color-accent-text);
     }
     .menu button[aria-current] {
+      background: var(--color-brand-soft);
       color: var(--color-accent-text);
       font-weight: 700;
     }
@@ -272,7 +292,7 @@ interface Account {
       inset-block: var(--space-2);
       inset-inline-start: var(--space-2);
       z-index: -1;
-      width: calc((100% - 2 * var(--space-2)) / 3);
+      display: none; /* the sections take two rows here: the current one has its own background */
       border-radius: var(--radius-md);
       background: var(--color-brand-soft);
       transform: translateX(calc(var(--at) * 100%));
@@ -295,6 +315,10 @@ interface Account {
         inset-block-start: calc(var(--header-height) + var(--space-4));
         grid-template-columns: minmax(0, 1fr);
       }
+      .menu button,
+      .menu button[aria-current] {
+        background: none;
+      }
       .menu button {
         grid-template-columns: auto minmax(0, 1fr);
         justify-items: start;
@@ -305,6 +329,7 @@ interface Account {
       }
       .indicator,
       :host-context([dir='rtl']) .indicator {
+        display: block;
         inset: var(--space-2) var(--space-2) auto;
         width: auto;
         height: 48px;
@@ -339,13 +364,28 @@ export class AccountPage {
   private readonly api = inject(Api);
   private readonly session = inject(CustomerSession);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
 
   protected readonly state = signal<'loading' | 'signed-out' | 'error' | 'loaded'>('loading');
   protected readonly account = signal<Account | null>(null);
 
   /** The menu: the page's sections in order, and the one in view. */
-  protected readonly sections = ['Your details', 'Email preferences', 'Saved travellers'] as const;
-  protected readonly sectionIcons: readonly IconName[] = ['user', 'bell', 'users'];
+  protected readonly sections = [
+    'Your details',
+    'Email preferences',
+    'Saved travellers',
+    'Payment methods',
+    'Signed-in devices',
+    'Delete account',
+  ] as const;
+  protected readonly sectionIcons: readonly IconName[] = [
+    'user',
+    'mail',
+    'users',
+    'wallet',
+    'shield',
+    'cancel',
+  ];
   protected readonly section = signal(0);
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private menuHoldsUntil = 0;
@@ -433,6 +473,9 @@ export class AccountPage {
       ]);
       this.account.set({ profile, consent, travellers });
       this.state.set('loaded');
+      if (this.router.parseUrl(this.router.url).fragment === 'email') {
+        afterNextRender(() => this.goTo(1), { injector: this.injector });
+      }
     } catch (error) {
       this.state.set(
         error instanceof HttpErrorResponse && error.status === 401 ? 'signed-out' : 'error',

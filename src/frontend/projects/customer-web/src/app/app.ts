@@ -27,6 +27,7 @@ import { SiteFooter } from './site-footer/site-footer';
 import { closeOnBackdropClick, openSheet } from './ui/dialog';
 import { CinematicIntro } from './ui/cinematic-intro';
 import { rippleOnPress } from './ui/ripple';
+import { NoticeBell } from './account/notice-bell';
 import { Icon } from './ui/icon';
 import { smoothScroll } from './ui/smooth-scroll';
 
@@ -51,7 +52,15 @@ const scrolledAfter = 24;
     '[class.pro]': 'pro()',
     '[class.immersive]': 'immersive()',
   },
-  imports: [CinematicIntro, Icon, RouterLink, RouterLinkActive, RouterOutlet, SiteFooter],
+  imports: [
+    CinematicIntro,
+    Icon,
+    NoticeBell,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    SiteFooter,
+  ],
   selector: 'app-root',
   styleUrls: ['./app.css', './app-pro.css'],
   templateUrl: './app.html',

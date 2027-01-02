@@ -12,13 +12,20 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import type { FlightOfferResponse, FlightSliceResponse } from '@travel-booking/api-client';
+import type {
+  FlightOfferResponse,
+  FlightSearchRequest,
+  FlightSliceResponse,
+} from '@travel-booking/api-client';
 import { closeOnBackdropClick, openSheet } from '../ui/dialog';
 import { recordPositions } from '../ui/flip';
 import { FareFacts } from './fare-facts';
 import { RouteLine } from './route-line';
 import { FareDialog } from './fare-dialog';
 import { fareOptions } from './fare-terms';
+import { PriceAlertButton } from '../account/price-alert-button';
+import { WishHeart } from '../account/wish-heart';
+import { flightWish } from '../account/wishlist';
 import { FlightFilters } from './flight-filters';
 import {
   type FareFeature,
@@ -49,13 +56,15 @@ import { chargesServiceFee } from '../booking/price-breakdown';
 @Component({
   selector: 'app-flight-results',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FlightFilters, FareDialog, FareFacts, RouteLine],
+  imports: [FlightFilters, FareDialog, FareFacts, PriceAlertButton, RouteLine, WishHeart],
   templateUrl: './flight-results.html',
   styleUrls: ['./flight-results.css', './smart-filters.css'],
 })
 export class FlightResults {
   readonly offers = input.required<readonly FlightOfferResponse[]>();
   readonly roundTrip = input(false);
+  /** The search these came from, to keep a flight or watch the route; without it neither is offered. */
+  readonly query = input<FlightSearchRequest | null>(null);
   /** Airline names by code, from the search (our airline list); a carrier it does not know shows its code. */
   readonly airlines = input<ReadonlyMap<string, string>>(new Map());
   readonly selectedOfferId = input<string | null>(null);
@@ -103,6 +112,7 @@ export class FlightResults {
     filterChips(this.filters(), this.facets(), this.airlines()),
   );
 
+  protected readonly flightWish = flightWish;
   protected readonly formatMoney = formatMoney;
   protected readonly chargesServiceFee = chargesServiceFee;
   protected readonly localTime = localTime;

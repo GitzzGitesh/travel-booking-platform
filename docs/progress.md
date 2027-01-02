@@ -9,6 +9,14 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, account features (ADR 0062, F-165 to F-167):** wishlist with the price then and now, price alerts, notifications with a bell, wallet, signed-in devices, default traveller, deletion request, and "Manage your booking" with refund steps.
+> - **Only a preview:** the wallet is example data in Development and not offered in production; it never pays. Saving a card is not available.
+> - **Limits, said on the pages:** alerts are compared when opened, never emailed; airline schedule changes are not shown; date changes, bags and meals after booking are an email to our team.
+> - A change by staff shows on the booking when the customer comes back to it, and in the notifications.
+> - **Migration** (local databases only): `AddAccountLists` in `customers`. Nobody can sign in without it. Runbook `database-go-live.md`.
+> - **Open:** Q39 (wallet, saved cards), Q40 (deletion), KI-4 (no staff screen for deletion requests).
+> - **Next:** the admin audit the product owner asked for.
+
 > **2027-01-02, Add-ons step (ADR 0061, F-164):** seats on an aircraft map, meals with photos and a veg filter, extra bags and travel insurance, per traveller and flight, with a subtotal the server prices.
 > - **Not booked or charged:** the order, the payment and the supplier booking are unchanged, and the page says so. The seats, meals, prices and insurance terms are mock data. Q38 asks the business what must be settled first.
 > - The offers come through `IFlightProvider.ListAddOnsAsync`, so a real supplier replaces the mock without a page change. A supplier without it shows the earlier "included in your fare" card only.

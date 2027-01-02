@@ -72,3 +72,16 @@
   display: block;
   grid-column: 1 / -1;
 }
+
+.heart {
+  align-self: flex-end;
+  margin-block: calc(-1 * var(--space-2));
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+
+@media (max-width: 767.98px) {
+  .heart {
+    order: 1;
+    align-self: center;
+  }
+}

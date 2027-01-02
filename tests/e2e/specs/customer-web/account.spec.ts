@@ -50,7 +50,7 @@ test.describe('customer account', () => {
 
     // Marketing is off by default.
     const optIn = page.locator(
-      'app-marketing-preference input[type="checkbox"]',
+      'app-marketing-preference input:not([disabled])',
     );
     await expect(optIn).not.toBeChecked();
 
@@ -76,10 +76,10 @@ test.describe('customer account', () => {
     await editor.getByRole('checkbox').check();
     await expectNoAccessibilityViolations(page);
     await editor.getByRole('button', { name: 'Save traveller' }).click();
-    await expect(page.locator('.list')).toContainText('Grace Testperson');
+    await expect(page.locator('app-saved-travellers .list')).toContainText('Grace Testperson');
 
     await page.reload();
-    await expect(page.locator('.list')).toContainText('Grace Testperson');
+    await expect(page.locator('app-saved-travellers .list')).toContainText('Grace Testperson');
     await expect(page.locator('#profile-phone')).toHaveValue('20123456');
     await expect(optIn).toBeChecked();
 
@@ -88,7 +88,7 @@ test.describe('customer account', () => {
       .getByRole('dialog', { name: 'Delete this traveller?' })
       .getByRole('button', { name: 'Delete' })
       .click();
-    await expect(page.locator('.list')).toHaveCount(0);
+    await expect(page.locator('app-saved-travellers .list')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 });

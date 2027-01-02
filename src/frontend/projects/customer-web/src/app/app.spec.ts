@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Component, computed, signal } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
+import { Notices } from './account/notices';
 import { CustomerSession } from './customer-session';
 import { installDialogShim } from './ui/dialog.testing';
 
@@ -14,6 +15,8 @@ describe('App', () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [
+        // The bell reads its notices itself (account-lists.spec.ts).
+        { provide: Notices, useValue: { unread: signal(2), load: () => Promise.resolve() } },
         provideRouter([
           { path: '', component: Blank },
           { path: 'hotels', component: Blank },
@@ -115,6 +118,8 @@ describe('App account menu and site notice (ADR 0052)', () => {
     TestBed.configureTestingModule({
       imports: [App],
       providers: [
+        // The bell reads its notices itself (account-lists.spec.ts).
+        { provide: Notices, useValue: { unread: signal(2), load: () => Promise.resolve() } },
         provideRouter([
           { path: '', component: Blank },
           { path: 'hotels', component: Blank },
@@ -184,6 +189,7 @@ describe('App account menu and site notice (ADR 0052)', () => {
     expect([...list.querySelectorAll('a, button')].map((e) => e.textContent?.trim())).toEqual([
       'My trips',
       'Account',
+      'Wishlist',
       'Sign out',
     ]);
     expect(list.querySelector('a[href="/account"]')).not.toBeNull();

@@ -238,6 +238,7 @@
                     }
                   </div>
                   <div class="fare">
+                    <app-wish-heart class="heart" [entry]="hotelWish(offer, current.query)" />
                     <p class="price">
                       <span class="amount tabular" [id]="'offer-' + offerIndex + '-price'">{{
                         formatMoney(offer.totalPrice)

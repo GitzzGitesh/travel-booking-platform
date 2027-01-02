@@ -23,6 +23,23 @@ const noTravellers = {
   consentWording: { version: 'traveller-shown-v1', text: 'They agree to be saved.' },
 };
 
+const devices = [
+  {
+    deviceId: 'd1',
+    name: 'Chrome on Windows',
+    signedInAt: '2026-12-31T08:00:00+00:00',
+    lastSeenAt: '2026-12-31T11:00:00+00:00',
+    current: true,
+  },
+  {
+    deviceId: 'd2',
+    name: 'Safari on iPhone',
+    signedInAt: '2026-12-30T08:00:00+00:00',
+    lastSeenAt: '2026-12-30T09:00:00+00:00',
+    current: false,
+  },
+];
+
 describe('AccountPage', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<AccountPage>;
@@ -42,6 +59,9 @@ describe('AccountPage', () => {
   });
 
   afterEach(() => {
+    // Each of these sections reads its own and shows its own error.
+    http.match('/api/v1/customers/me/devices');
+    http.match('/api/v1/customers/me/deletion-request');
     http.verify();
     vi.useRealTimers();
     document.cookie = 'tb-customer-hint=; Path=/; Max-Age=0';
@@ -65,6 +85,9 @@ describe('AccountPage', () => {
     http.expectOne('/api/v1/customers/me/marketing-consent').flush(account.consent);
     http.expectOne('/api/v1/customers/me/travellers').flush(account.travellers);
     await settle();
+    http.expectOne('/api/v1/customers/me/devices').flush({ devices });
+    http.expectOne('/api/v1/customers/me/deletion-request').flush({ requestedAt: null });
+    await settle();
   }
 
   function button(text: string): HTMLButtonElement {
@@ -86,7 +109,7 @@ describe('AccountPage', () => {
 
   it('The_menu_marks_a_section_and_moves_focus_to_its_heading', async () => {
     await open();
-    const menu = element().querySelector('nav[aria-label="My account"]')!;
+    const menu = element().querySelector('nav[aria-label="On this page"]')!;
     const current = () => menu.querySelector('[aria-current="true"]')?.textContent?.trim();
     expect(current()).toBe('Your details');
 
@@ -119,7 +142,7 @@ describe('AccountPage', () => {
     expect(element().querySelector<HTMLInputElement>('#profile-phone')?.value).toBe('20123456');
     expect(element().textContent).toContain('never a passport or ID number');
     expect(element().textContent).toContain('Send me offers by email.');
-    expect(element().textContent).toContain('always');
+    expect(element().textContent).toContain('Always sent');
   });
 
   it('An_error_offers_a_retry_that_loads_again', async () => {
@@ -180,7 +203,7 @@ describe('AccountPage', () => {
   it('The_marketing_box_starts_unchecked_and_the_save_sends_the_shown_wording_version', async () => {
     await open();
     const box = element().querySelector<HTMLInputElement>(
-      'app-marketing-preference input[type="checkbox"]',
+      'app-marketing-preference input:not([disabled])',
     )!;
     expect(box.checked).toBe(false);
 
@@ -206,7 +229,7 @@ describe('AccountPage', () => {
   it('An_opt_in_without_a_contact_email_points_to_the_profile_and_sends_nothing', async () => {
     await open({ profile: { ...profile, contactEmail: null }, consent, travellers: noTravellers });
     element()
-      .querySelector<HTMLInputElement>('app-marketing-preference input[type="checkbox"]')!
+      .querySelector<HTMLInputElement>('app-marketing-preference input:not([disabled])')!
       .click();
     fixture.detectChanges();
 

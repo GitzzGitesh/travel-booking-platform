@@ -36,6 +36,10 @@ export const serverRoutes: ServerRoute[] = [
   // Signed-in and booking pages: rendered in the browser only, never on the server (ADR 0028: no cookie is forwarded).
   { path: 'trips', renderMode: RenderMode.Client },
   { path: 'account', renderMode: RenderMode.Client },
+  { path: 'account/wishlist', renderMode: RenderMode.Client },
+  { path: 'account/price-alerts', renderMode: RenderMode.Client },
+  { path: 'account/wallet', renderMode: RenderMode.Client },
+  { path: 'account/notifications', renderMode: RenderMode.Client },
   { path: 'sign-in', renderMode: RenderMode.Client }, // reads the session and the query (ADR 0052)
   { path: 'booking/:orderId', renderMode: RenderMode.Client },
   { path: 'booking/:orderId/itinerary', renderMode: RenderMode.Client },
