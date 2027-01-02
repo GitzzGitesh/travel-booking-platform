@@ -112,6 +112,7 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 | CQ-9 (Q34) | The booking form asks every flight traveller for a passport. Should it be stored even when the airline does not require it? | Asked for always; sent and stored only when the airline requires it (ADR 0020) | Product owner, Counsel |
 | CQ-10 (Q35) | Customers can now give a company name, tax (GST) number, address and state. Do we have to issue an official tax invoice, and for which country? | The details are printed on the payment receipt, and the page says it is not an official GST invoice (ADR 0057) | Product owner, Accountant |
 | CQ-11 | The names and contents of the three fares (Saver, Flexi, Refundable Plus), and the fees shown, are invented for testing until the real airline supplier is connected. Which fares should we sell then? | Whatever the supplier returns is shown; nothing is added (ADR 0056) | Product owner |
+| CQ-12 (Q38) | Selling add-ons: our margin on seats, meals and bags; the refund rules; what we do when a flight is booked but an extra is refused; which insurer, and our right to sell its policy | The Add-ons step shows and prices them, but never books or charges them; not for go-live before this is answered | Product owner |
 
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 

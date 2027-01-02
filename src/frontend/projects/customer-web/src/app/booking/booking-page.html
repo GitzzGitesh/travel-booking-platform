@@ -332,6 +332,9 @@
                   [total]="breakdown.total"
                 />
               }
+              @if (step() !== 'travellers') {
+                <app-add-ons-summary />
+              }
               <dl class="fare-facts">
                 @if (party(); as party) {
                   <div>
@@ -915,15 +918,23 @@
                       traveller
                     </h3>
                     <app-fare-terms-card [fare]="fare" />
-                    <p class="note">
-                      Extra bags, seats and meals cannot be bought here yet. You can ask the airline
-                      for them once you are booked, with your booking reference.
-                    </p>
+                    @if (addOns.nothingOffered()) {
+                      <p class="note">
+                        Extra bags, seats and meals cannot be bought here yet. You can ask the
+                        airline for them once you are booked, with your booking reference.
+                      </p>
+                    }
                   </div>
                 }
+                <app-add-ons-step />
                 <div class="go-bar">
                   @if (!totalToCome() && price(); as total) {
-                    <span class="go-total"><small>Total</small>{{ formatMoney(total) }}</span>
+                    <span class="go-total"
+                      ><small>Flight total</small>{{ formatMoney(total) }}
+                      @if (addOns.quote(); as extras) {
+                        <small class="tabular">Add-ons {{ formatMoney(extras.total) }}</small>
+                      }
+                    </span>
                   }
                   <button type="submit" class="btn btn-primary btn-lg">Continue to payment</button>
                 </div>

@@ -44,6 +44,8 @@ public sealed class EndpointAuthorizationTests(WebApplicationFactory<Program> fa
         "/api/v1/flights/selected-offers",
         "/api/v1/flights/selected-offers/{selectedOfferId:guid}/revalidations",
         "/api/v1/flights/selected-offers/{selectedOfferId:guid}/price-acceptances",
+        "/api/v1/flights/selected-offers/{selectedOfferId:guid}/add-ons", // ListFlightAddOns: as the price check (ADR 0061)
+        "/api/v1/flights/selected-offers/{selectedOfferId:guid}/add-on-quotes",
 
         // Hotels (ADR 0030): the same public search and selection as flights.
         "/api/v1/hotels/searches",

@@ -84,11 +84,15 @@ export async function selectFlight(page: Page, result: Locator): Promise<void> {
   await chooseFare(page);
 }
 
-/** From the filled-in travellers of a flight, past the name check and the add-ons, to the payment. */
-export async function continueToPayment(page: Page): Promise<void> {
+/** From the filled-in travellers of a flight, past the name check and the add-ons (optional), to the payment. */
+export async function continueToPayment(
+  page: Page,
+  onAddOns?: () => Promise<void>,
+): Promise<void> {
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const names = page.getByRole('dialog', { name: 'Name exactly as on passport?' });
   await names.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('heading', { name: 'Add-ons' })).toBeFocused();
+  await onAddOns?.();
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 }

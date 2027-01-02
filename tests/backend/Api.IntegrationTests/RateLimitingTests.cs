@@ -34,6 +34,8 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
         ["/api/v1/flights/selected-offers"] = RateLimitPolicies.Anonymous,
         ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/revalidations"] = RateLimitPolicies.SupplierCalls,
         ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/price-acceptances"] = RateLimitPolicies.Anonymous,
+        ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/add-ons"] = RateLimitPolicies.Anonymous, // mostly from a cache
+        ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/add-on-quotes"] = RateLimitPolicies.Anonymous,
 
         // Hotels (ADR 0030): search and revalidation call the supplier.
         ["/api/v1/hotels/searches"] = RateLimitPolicies.SupplierCalls,

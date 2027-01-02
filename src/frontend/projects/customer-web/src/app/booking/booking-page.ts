@@ -78,6 +78,9 @@ import { recordPositions } from '../ui/flip';
 import { Reveal } from '../ui/reveal';
 import { DateField } from '../shared/date-field';
 import { PhoneField } from '../shared/phone-field';
+import { AddOnsStep } from './add-ons/add-ons-step';
+import { AddOnsStore } from './add-ons/add-ons-store';
+import { AddOnsSummary } from './add-ons/add-ons-summary';
 import { type BookingStep, BookingSteps } from './booking-steps';
 import { cancellationTermsText } from './cancellation-terms';
 import { FareTermsCard } from './fare-terms-card';
@@ -161,6 +164,8 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AddOnsStep,
+    AddOnsSummary,
     BookingSteps,
     FareTermsCard,
     Icon,
@@ -181,6 +186,7 @@ type Message = { tone: 'info' | 'error' | 'success'; text: string };
     TripDocument,
     RouteLine,
   ],
+  providers: [AddOnsStore],
   selector: 'app-booking-page',
   styleUrls: [
     './booking-page.css',
@@ -198,6 +204,8 @@ export class BookingPage {
   private readonly injector = inject(Injector);
   private readonly destroyed = signal(false);
   protected readonly session = inject(CustomerSession);
+  /** The extras chosen on the Add-ons step: kept while the page is open, not part of the order yet (ADR 0061). */
+  protected readonly addOns = inject(AddOnsStore);
   protected readonly formatMoney = formatMoney;
   protected readonly instantDate = instantDate;
   protected readonly statusLabel = orderStatusLabel;
@@ -522,6 +530,7 @@ export class BookingPage {
     this.message.set(null);
     this.entry.set(null);
     this.quote.set(null);
+    this.addOns.clear();
     this.state.set({ kind: 'signed-out' });
   });
   protected readonly contact = new FormGroup({
@@ -1447,7 +1456,25 @@ export class BookingPage {
     }${total} Your card has not been charged.`;
   }
 
+  /** Who the extras are for (the names just entered), on which flights, and what the supplier offers. */
+  private openAddOns(): void {
+    const item = this.item();
+    if (item?.flight) {
+      this.addOns.open(
+        item.selectedOfferId,
+        item.flight.legs,
+        this.travellers.controls.map((traveller, index) => ({
+          name: this.travellerName(traveller) || `Traveller ${index + 1}`,
+          type: traveller.controls.type.value,
+        })),
+      );
+    }
+  }
+
   private goTo(step: Step, toTrip = false): void {
+    if (step === 'addons') {
+      this.openAddOns();
+    }
     this.step.set(step);
     if (step !== 'payment') {
       this.cardMount?.destroy(); // its container leaves the page; mounted again on the payment step

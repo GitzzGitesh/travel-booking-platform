@@ -33,6 +33,10 @@ import { type FareTerms, localMoment, penaltyPeriods } from './fare-terms';
     }
   `,
   styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
     h3 {
       margin-block-end: var(--space-3);
       font-size: var(--text-footnote);
@@ -109,6 +113,47 @@ import { type FareTerms, localMoment, penaltyPeriods } from './fare-terms';
     @keyframes timeline-grow {
       from {
         transform: scaleX(0);
+      }
+    }
+    /* Too narrow for the periods side by side: one under the other, so no charge or date runs into the next. */
+    @container (max-width: 30rem) {
+      ol {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      li {
+        grid-template-rows: none;
+        grid-template-columns: 6px minmax(0, 1fr) auto;
+        grid-row: auto;
+        column-gap: var(--space-4);
+        align-items: center;
+        padding-block-end: var(--space-3);
+      }
+      .bar {
+        grid-row: 1;
+        grid-column: 1;
+        align-self: stretch;
+        height: auto;
+        min-height: 2.75rem;
+        margin: 0;
+        transform-origin: top;
+        animation-name: timeline-drop;
+      }
+      :host-context([dir='rtl']) .bar {
+        transform-origin: top;
+      }
+      .bar::after {
+        inset-block: auto -3px;
+        inset-inline: auto;
+        left: 50%;
+        translate: -50% 0;
+      }
+      .charge {
+        align-self: center;
+      }
+    }
+    @keyframes timeline-drop {
+      from {
+        transform: scaleY(0);
       }
     }
     @media (prefers-reduced-motion: reduce) {

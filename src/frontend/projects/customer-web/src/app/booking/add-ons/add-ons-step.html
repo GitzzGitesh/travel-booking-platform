@@ -1,0 +1,112 @@
+@switch (store.status()) {
+  @case ('loading') {
+    <p role="status">Loading seats, meals and bags…</p>
+    <div class="card loading" aria-hidden="true">
+      <span class="skeleton"></span>
+      <span class="skeleton"></span>
+    </div>
+  }
+  @case ('error') {
+    <div class="alert alert-info" role="alert">
+      <p>We could not load the add-ons. They are optional: you can continue to payment.</p>
+      <button type="button" class="btn btn-outline btn-sm" (click)="store.load()">Try again</button>
+    </div>
+  }
+  @case ('ready') {
+    @if (sections().length) {
+      <p class="tip">
+        <span
+          >Choose extras and see their price. They are <strong>not booked or charged yet</strong>:
+          today you pay for your flight only.</span
+        >
+      </p>
+    }
+    @for (section of sections(); track section.id) {
+      <section class="card">
+        <h3>
+          <button
+            type="button"
+            [id]="'add-on-' + section.id"
+            [attr.aria-expanded]="opened().has(section.id)"
+            [attr.aria-controls]="'add-on-' + section.id + '-body'"
+            (click)="toggle(section.id)"
+          >
+            <span class="tile"><app-icon [name]="section.icon" /></span>
+            <span class="title"
+              >{{ section.title }} <small>{{ section.state }}</small></span
+            >
+            @if (section.done) {
+              <svg class="done" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="11" />
+                <path d="m7 12.5 3.5 3.5L17 9" />
+              </svg>
+              <span class="visually-hidden">Done</span>
+            }
+            <svg class="icon arrow" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </h3>
+        <div
+          class="body"
+          role="region"
+          [id]="'add-on-' + section.id + '-body'"
+          [attr.aria-labelledby]="'add-on-' + section.id"
+          [hidden]="!opened().has(section.id)"
+        >
+          @switch (section.id) {
+            @case ('seats') {
+              <app-seat-picker />
+              <button type="button" class="btn btn-ghost btn-sm skip" (click)="skipSeats()">
+                Skip seats
+              </button>
+            }
+            @case ('meals') {
+              <app-meal-picker />
+            }
+            @case ('bags') {
+              <app-bag-picker />
+            }
+            @case ('insurance') {
+              <ng-container [ngTemplateOutlet]="insurance" />
+            }
+          }
+        </div>
+      </section>
+    }
+  }
+}
+
+<ng-template #insurance>
+  @if (store.offered()?.insurance; as policy) {
+    <ul class="benefits">
+      @for (benefit of policy.benefits; track benefit) {
+        <li><app-icon name="check" />{{ benefit }}</li>
+      }
+    </ul>
+    <p>
+      <strong class="tabular">{{ formatMoney(policy.pricePerTraveller) }}</strong> per traveller
+    </p>
+    <fieldset>
+      <legend>Add travel insurance for everyone on this trip?</legend>
+      <label class="checkbox" [class.chosen]="store.insurance() === true">
+        <input
+          type="radio"
+          name="insurance"
+          [checked]="store.insurance() === true"
+          (change)="store.chooseInsurance(true)"
+        />
+        Yes, add insurance
+      </label>
+      <label class="checkbox" [class.chosen]="store.insurance() === false">
+        <input
+          type="radio"
+          name="insurance"
+          [checked]="store.insurance() === false"
+          (change)="store.chooseInsurance(false)"
+        />
+        No, continue without it
+      </label>
+    </fieldset>
+  }
+</ng-template>

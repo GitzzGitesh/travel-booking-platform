@@ -15,6 +15,10 @@ export type { RevalidateSelectedFlightOffer$Params as RevalidateSelectedFlightOf
 export { revalidateSelectedFlightOffer as revalidateSelectedFlightOffer } from './fn/flights/revalidate-selected-flight-offer';
 export type { AcceptSelectedFlightOfferPrice$Params as AcceptSelectedFlightOfferPrice$Params } from './fn/flights/accept-selected-flight-offer-price';
 export { acceptSelectedFlightOfferPrice as acceptSelectedFlightOfferPrice } from './fn/flights/accept-selected-flight-offer-price';
+export type { ListFlightAddOns$Params as ListFlightAddOns$Params } from './fn/flights/list-flight-add-ons';
+export { listFlightAddOns as listFlightAddOns } from './fn/flights/list-flight-add-ons';
+export type { QuoteFlightAddOns$Params as QuoteFlightAddOns$Params } from './fn/flights/quote-flight-add-ons';
+export { quoteFlightAddOns as quoteFlightAddOns } from './fn/flights/quote-flight-add-ons';
 export type { SearchHotels$Params as SearchHotels$Params } from './fn/hotels/search-hotels';
 export { searchHotels as searchHotels } from './fn/hotels/search-hotels';
 export type { SelectHotelOffer$Params as SelectHotelOffer$Params } from './fn/hotels/select-hotel-offer';

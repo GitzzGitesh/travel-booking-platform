@@ -37,7 +37,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
         [
             ProviderOperation.Search, ProviderOperation.Revalidate, ProviderOperation.Book, ProviderOperation.RetrieveBooking,
             ProviderOperation.IssueTickets, ProviderOperation.CancelBooking, ProviderOperation.QuoteCancellation,
-            ProviderOperation.SearchDateFares,
+            ProviderOperation.SearchDateFares, ProviderOperation.ListAddOns,
         ],
         new Dictionary<FlightCapability, CapabilityDeclaration>
         {
@@ -60,8 +60,8 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
             [FlightCapability.Exchanges] = new(CapabilitySupport.Unsupported),
             [FlightCapability.ScheduleChangeNotifications] = new(CapabilitySupport.Unsupported),
             [FlightCapability.Ticketing] = new(CapabilitySupport.Supported, "Issued on request, within 24 hours of booking"),
-            [FlightCapability.Ancillaries] = new(CapabilitySupport.Unsupported),
-            [FlightCapability.SeatSelection] = new(CapabilitySupport.Unsupported),
+            [FlightCapability.Ancillaries] = new(CapabilitySupport.RequiresConfirmation, "Offered and priced; booking them is not built"),
+            [FlightCapability.SeatSelection] = new(CapabilitySupport.RequiresConfirmation, "Seat maps and prices; booking a seat is not built"),
             [FlightCapability.RequestedCurrency] = new(CapabilitySupport.Unsupported, "Always prices in TND (the development display currency)"),
             [FlightCapability.MarketCoverage] = new(CapabilitySupport.Supported, "Any airport pair (synthetic)"),
         });
@@ -114,6 +114,21 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
 
         var current = Reprice(offer, out _);
         return Task.FromResult(current);
+    }
+
+    public Task<Result<FlightAddOns, ProviderError>> ListAddOnsAsync(ProviderOfferRef offer, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (ConfiguredFailure() is { } failure)
+        {
+            return Task.FromResult(Result<FlightAddOns, ProviderError>.Failure(failure));
+        }
+
+        var current = Reprice(offer, out _);
+        return Task.FromResult(current.IsSuccess
+            ? Result<FlightAddOns, ProviderError>.Success(MockAddOns.For(current.Value))
+            : Result<FlightAddOns, ProviderError>.Failure(current.Error));
     }
 
     public Task<Result<FlightBookingConfirmation, ProviderError>> BookAsync(FlightBookingDetails details, CancellationToken cancellationToken)
@@ -574,7 +589,7 @@ internal sealed partial class MockFlightProvider(IOptions<MockFlightProviderOpti
     }
 
     // string.GetHashCode is randomised per process; this is stable across runs and machines.
-    private static int StableHash(string value) => value.Aggregate(17, (hash, c) => unchecked((hash * 31) + c)) & int.MaxValue;
+    internal static int StableHash(string value) => value.Aggregate(17, (hash, c) => unchecked((hash * 31) + c)) & int.MaxValue;
 
     private static bool TryParseReference(string value, out FlightSearchCriteria criteria)
     {
