@@ -40,7 +40,7 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
         ["/api/v1/hotels/selected-offers/{selectedOfferId:guid}/revalidations"] = RateLimitPolicies.SupplierCalls,
         ["/api/v1/hotels/selected-offers/{selectedOfferId:guid}/price-acceptances"] = RateLimitPolicies.Anonymous,
 
-        // Staff sign-in (ADR 0023): per client, through the admin group. The Development stand-in is mapped only with its setting.
+        // Staff sign-in (ADR 0023): per client, tighter than the rest of the admin group. The Development stand-in is mapped only with its setting.
         ["/api/admin/v1/session/sign-in"] = RateLimitPolicies.Anonymous,
         ["/api/admin/v1/session/development-sign-in"] = RateLimitPolicies.Anonymous,
 
@@ -205,6 +205,8 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
     [InlineData("RateLimiting:SupplierCalls:PermitLimit", "0")]
     [InlineData("RateLimiting:Anonymous:WindowSeconds", "0")]
     [InlineData("RateLimiting:PaymentNotifications:PermitLimit", "0")]
+    [InlineData("RateLimiting:Staff:PermitLimit", "0")]
+    [InlineData("RateLimiting:StaffAddresses:PermitLimit", "0")]
     public void Invalid_configuration_stops_the_host_at_startup(string key, string value)
     {
         using var host = Host(settings: new() { [key] = value });

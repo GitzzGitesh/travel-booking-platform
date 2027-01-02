@@ -24,7 +24,14 @@ Secrets come from Key Vault, never from Git, this file or a ticket.
 
 1. Open `/` and `/hotels`: a page, not "Bad Request". If it is 400, the server's log says `URL with hostname "…" is not allowed`: correct `NG_ALLOWED_HOSTS` and restart.
 2. Open `/robots.txt`: closed on every site but production.
-3. Open the Api's `/health`. It says only that the Api is running, not that the database answers (audit R-3).
+3. Open the Api's `/health/ready`: `Healthy` means every module's database answers. On 503, the Api's log names the one that failed.
+
+## Health probes
+
+| Probe | Address | On failure |
+|---|---|---|
+| Liveness | `/health` | Restart the instance. It does not look at the database, so an outage there restarts nothing |
+| Readiness | `/health/ready` | Send no traffic. The answer is kept for 5 seconds; give the probe a timeout of at least 5 seconds |
 
 ## Do NOT
 

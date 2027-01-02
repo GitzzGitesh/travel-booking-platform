@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Customers.Application;
@@ -44,6 +45,7 @@ public static class CustomersModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<CustomerDirectory>();
         services.AddScoped<ICustomerStore, SqlCustomerStore>();
+        services.AddDatabaseReadiness<CustomersDbContext>();
         services.AddDbContext<CustomersDbContext>(options => options.UseSqlServer(
             configuration.GetConnectionString(CustomersDbContext.ConnectionStringName)
                 ?? throw new InvalidOperationException($"Connection string '{CustomersDbContext.ConnectionStringName}' is not configured."),

@@ -59,7 +59,7 @@ public static class CustomerWriteLimits
             return lease.IsAcquired ? await next(context) : Refused(http, lease);
         });
 
-    private static IResult Refused(HttpContext http, RateLimitLease lease)
+    internal static IResult Refused(HttpContext http, RateLimitLease lease)
     {
         if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {

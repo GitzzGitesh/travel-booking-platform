@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Orders.Contracts;
@@ -51,6 +52,7 @@ public static class PaymentsModule
 
         // The module's own schema. The connection string is resolved on first use; migrations are never applied at
         // startup (database rules).
+        services.AddDatabaseReadiness<PaymentsDbContext>();
         services.AddDbContext<PaymentsDbContext>(options => options.UseSqlServer(
             configuration.GetConnectionString(PaymentsDbContext.ConnectionStringName)
                 ?? throw new InvalidOperationException($"Connection string '{PaymentsDbContext.ConnectionStringName}' is not configured."),

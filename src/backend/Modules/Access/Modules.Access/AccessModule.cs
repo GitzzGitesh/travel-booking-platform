@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Application;
 using TravelBooking.Modules.Access.Contracts;
@@ -40,6 +41,7 @@ public static partial class AccessModule
             .Validate(o => o.IsValid(), "Access:RoleAssignments needs one entry per object id, each with known roles.")
             .ValidateOnStart();
 
+        services.AddDatabaseReadiness<AccessDbContext>();
         services.AddDbContext<AccessDbContext>(options => options.UseSqlServer(
             configuration.GetConnectionString(AccessDbContext.ConnectionStringName)
                 ?? throw new InvalidOperationException($"Connection string '{AccessDbContext.ConnectionStringName}' is not configured."),
@@ -284,6 +286,7 @@ public static partial class AccessModule
             .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         session.MapGet("/sign-in", StaffSessionEndpoints.SignIn)
+            .RequireRateLimiting(RateLimitPolicies.Anonymous) // per address, tighter than the rest of the staff API
             .WithName("SignInStaff")
             .AllowAnonymous()
             .Produces(StatusCodes.Status302Found)
@@ -299,6 +302,7 @@ public static partial class AccessModule
             && services.GetRequiredService<IOptions<StaffSessionOptions>>().Value.DevelopmentSignIn)
         {
             session.MapPost("/development-sign-in", StaffSessionEndpoints.DevelopmentSignIn)
+                .RequireRateLimiting(RateLimitPolicies.Anonymous)
                 .WithName("SignInStaffForDevelopment")
                 .AllowAnonymous()
                 .ProducesValidationProblem()

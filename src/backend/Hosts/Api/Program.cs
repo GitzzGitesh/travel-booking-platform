@@ -106,7 +106,7 @@ builder.Services.AddTravelportFlightProvider(builder.Configuration);
 // an explicit AllowAnonymous. No fallback policy: ASP.NET applies it to requests that match no endpoint too, which
 // would turn every unknown route's 404 into a 401.
 builder.Services.AddAuthorization();
-builder.Services.AddHealthChecks();
+builder.Services.AddApiHealth();
 builder.Services.AddApiCors(builder.Configuration);
 builder.Services.AddApiForwardedHeaders(builder.Configuration);
 builder.Services.AddApiRateLimiting(builder.Configuration);
@@ -143,7 +143,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapApiHealth();
 
 if (app.Environment.IsDevelopment())
 {
@@ -171,8 +171,8 @@ if (app.Environment.IsDevelopment())
     v1.MapOrdersEndpoints();
 
     // Staff endpoints (ADR 0022): a separate route group, staff scheme and permission policies only, rate limited per
-    // client, and kept out of the customer API document ("v1") and its generated client.
-    var admin = app.MapGroup("/api/admin/v1").RequireRateLimiting(RateLimitPolicies.Anonymous).WithGroupName("admin-v1");
+    // address and per staff member, and kept out of the customer API document ("v1") and its generated client.
+    var admin = app.MapGroup("/api/admin/v1").RequireRateLimiting(RateLimitPolicies.StaffAddresses).RequireStaffRequestLimit().WithGroupName("admin-v1");
     admin.MapOrdersAdminEndpoints();
     admin.MapPaymentsAdminEndpoints();
     admin.MapCustomersAdminEndpoints();
