@@ -9,7 +9,7 @@ describe('inlineScriptHashes', () => {
     const page =
       '<script src="/main.js"></script><script>run()</script>' +
       '<script id="ng-state" type="application/json">{"a":1}</script>' +
-      '<script type="text/javascript" id="x">\nother()\n</script>';
+      '<script type="text/javascript" id="x">\nother()\n</script >';
 
     expect(inlineScriptHashes([page, '<script>run()</script>'])).toEqual(
       [hashOf('run()'), hashOf('\nother()\n')].sort(),

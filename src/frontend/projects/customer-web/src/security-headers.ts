@@ -15,7 +15,9 @@ const stripe = {
 export function inlineScriptHashes(pages: readonly string[]): string[] {
   const hashes = new Set<string>();
   for (const page of pages) {
-    for (const [, attributes, code] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    for (const [, attributes, code] of page.matchAll(
+      /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi,
+    )) {
       if (!/\bsrc=|type="application\/json"/i.test(attributes)) {
         hashes.add(`'sha256-${createHash('sha256').update(code).digest('base64')}'`);
       }
