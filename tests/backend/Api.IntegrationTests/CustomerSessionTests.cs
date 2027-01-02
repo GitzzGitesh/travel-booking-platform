@@ -166,6 +166,46 @@ public sealed class CustomerSessionTests(SqlApiFactory api) : IClassFixture<SqlA
         withoutHeader.StatusCode.ShouldBe(HttpStatusCode.Unauthorized); // refused, never anonymous
     }
 
+    // F-163: a cookie the server can no longer read, or past its idle time, is never seen by the session's own checks.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_session_that_is_too_old_is_refused_once_and_removed_so_the_next_selection_is_anonymous(bool unreadable)
+    {
+        using var host = Host();
+        using var client = Client(host);
+        if (unreadable)
+        {
+            client.DefaultRequestHeaders.Add("Cookie", "__Host-tb-customer=made-with-keys-we-no-longer-hold");
+        }
+        else
+        {
+            (await SignIn(client, NewAccount())).Dispose();
+            api.Clock.Advance(TimeSpan.FromMinutes(61));
+        }
+
+        using var refused = await Send(client, HttpMethod.Post, "/api/v1/flights/selected-offers", await SearchedOffer(client));
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized); // never silently anonymous (ADR 0028)
+        SessionCleared(refused);
+        client.DefaultRequestHeaders.Remove("Cookie"); // as the browser does now
+        (await Selected(client)).ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
+    public async Task A_session_that_is_too_old_is_removed_by_a_signed_in_page_too()
+    {
+        using var host = Host();
+        using var client = Client(host);
+        (await SignIn(client, NewAccount())).Dispose();
+        api.Clock.Advance(TimeSpan.FromMinutes(61));
+
+        using var refused = await client.GetAsync(_me, Ct);
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        SessionCleared(refused);
+    }
+
     private async Task<object> SearchedOffer(HttpClient client)
     {
         var departure = DateOnly.FromDateTime(api.Clock.GetUtcNow().UtcDateTime).AddDays(30).ToString("yyyy-MM-dd");

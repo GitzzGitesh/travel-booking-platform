@@ -745,6 +745,16 @@ describe('FlightSearchPage', () => {
 
       const bar = () => $('.choice');
 
+      it('asks to select again when the sign-in ended before the price check (F-163)', async () => {
+        await saveSelection();
+
+        await click(button('Confirm price', bar()));
+        http.expectOne(revalidateUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+        await settle();
+
+        expect($('.choice [role="alert"]').textContent).toContain('Your sign-in had ended.');
+      });
+
       it('confirms an unchanged price with one request, even when clicked twice', async () => {
         await saveSelection();
 
@@ -892,6 +902,24 @@ describe('FlightSearchPage', () => {
         expect(bar().textContent).toContain("We couldn't check the price right now.");
         expect(bar().textContent).toContain('Your selection');
       });
+    });
+
+    it('asks to select again when an old sign-in had ended, and the next try is a new request (F-163)', async () => {
+      const buttons = await searchWithTwoOffers();
+
+      buttons[0].click();
+      await fixture.whenStable();
+      http.expectOne(selectUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+      await settle();
+
+      expect($('.choice [role="alert"]').textContent).toContain('Your sign-in had ended.');
+      buttons[0].click();
+      await fixture.whenStable();
+      http
+        .expectOne(selectUrl)
+        .flush(selected('offer-ZZ101'), { status: 201, statusText: 'Created' });
+      await settle();
+      expect($('.choice').textContent).toContain('Confirm price');
     });
 
     it('reports a failed save without losing the results', async () => {

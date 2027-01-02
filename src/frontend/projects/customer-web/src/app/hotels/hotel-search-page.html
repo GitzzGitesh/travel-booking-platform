@@ -470,7 +470,13 @@
                         <h3 id="selection-heading" tabindex="-1" #selectionHeading>
                           Selection not saved
                         </h3>
-                        <p>We couldn't save your selection. Please try again.</p>
+                        <p>
+                          {{
+                            chosen.ended
+                              ? 'Your sign-in had ended. Please select again to continue.'
+                              : "We couldn't save your selection. Please try again."
+                          }}
+                        </p>
                       </div>
                     </div>
                   }
