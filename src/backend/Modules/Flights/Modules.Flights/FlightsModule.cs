@@ -42,6 +42,7 @@ public static class FlightsModule
         services.AddScoped<SelectFlightOfferHandler>();
         services.AddScoped<RevalidateSelectedOfferHandler>();
         services.AddScoped<AcceptSelectedOfferPriceHandler>();
+        services.AddScoped<FlightAddOnsHandler>();
 
         // Supplier booking calls for the Phase 3 order orchestration; no endpoint maps them yet (ADR 0005).
         services.AddScoped<FlightSupplierBooking>();
@@ -143,6 +144,29 @@ public static class FlightsModule
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .Produces<SelectedOfferProblemResponse>(StatusCodes.Status422UnprocessableEntity, "application/problem+json")
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .AllowAnonymous();
+
+        // Seats, meals, bags and insurance for a selection, and the price of the customer's choices (ADR 0061): reads, with
+        // the same ownership rule as the price check. Mostly answered from a cache, so the group's own limit applies.
+        group.MapGet("/selected-offers/{selectedOfferId:guid}/add-ons", FlightAddOnsEndpoints.List)
+            .WithName("ListFlightAddOns")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
+            .AllowAnonymous();
+
+        group.MapPost("/selected-offers/{selectedOfferId:guid}/add-on-quotes", FlightAddOnsEndpoints.Quote)
+            .WithName("QuoteFlightAddOns")
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .AllowAnonymous();
 

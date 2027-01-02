@@ -67,7 +67,22 @@ test.describe('customer booking', () => {
     // CUS-09: +216 stays preselected; only the national number is typed.
     await expect(page.getByRole('button', { name: 'Country code: Tunisia +216' })).toBeVisible();
     await page.locator('#contact-phone').fill('20 123 456');
-    await continueToPayment(page);
+    await continueToPayment(page, async () => {
+      // ADR 0061: extras are priced by the server and shown apart from the total, which stays the flight's.
+      const summary = page.locator('.fare-rail');
+      const total = (await summary.locator('.sum').first().textContent())!;
+      await page.getByRole('radio', { name: /^Seat 20A, / }).check();
+      await expect(summary).toContainText(/1 seat.*Add-ons subtotal/s);
+      for (const section of ['Meals', 'Extra baggage', 'Travel insurance']) {
+        await page.getByRole('button', { name: new RegExp(`^${section}`) }).click();
+      }
+      await page.getByRole('button', { name: 'One more Fresh fruit plate' }).click();
+      await page.getByRole('radio', { name: /^\+10 kg/ }).check();
+      await page.getByRole('radio', { name: 'Yes, add insurance' }).check();
+      await expect(summary).toContainText(/1 seat.*1 meal.*1 extra bag.*Travel insurance/s);
+      await expect(summary.locator('.sum').first()).toHaveText(total);
+      await expectFitsEveryWidth(page);
+    });
 
     await expect(page.getByRole('heading', { name: 'Payment' })).toBeFocused();
     await expect(page.getByLabel('Test payment: approved')).toBeChecked();

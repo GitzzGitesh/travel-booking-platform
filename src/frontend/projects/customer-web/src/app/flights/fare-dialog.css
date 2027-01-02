@@ -4,6 +4,7 @@ dialog.fares {
   max-width: min(920px, calc(100vw - 2 * var(--space-4)));
   max-height: min(92dvh, 820px);
   padding: 0;
+  overflow: hidden; /* the fares scroll between the title and the button, which stay in view */
 }
 
 /* Only an open dialog is laid out: an author display would show a closed one. */
@@ -45,6 +46,11 @@ dialog.fares[open]::backdrop {
   }
 }
 
+.head,
+.foot {
+  flex: none;
+}
+
 .head {
   position: relative;
   padding: var(--space-5) var(--space-8) var(--space-2) var(--space-6);
@@ -76,9 +82,12 @@ dialog.fares[open]::backdrop {
   display: grid;
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
   gap: var(--space-4);
+  flex: 1 1 auto;
+  align-items: stretch;
   min-height: 0;
   padding: var(--space-5) var(--space-6);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .fare-card {
@@ -236,7 +245,19 @@ dialog.fares[open]::backdrop {
   transform: none;
 }
 
+/* The fares fade out under the button: there is more to scroll to. */
+.foot::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 100%;
+  height: var(--space-5);
+  background: linear-gradient(transparent, var(--color-surface));
+  pointer-events: none;
+}
+
 .foot {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: flex-end;

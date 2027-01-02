@@ -50,8 +50,8 @@
 | ID | Feature | Ours today | Backlog | Needs | Pri | Confirmed |
 |---|---|---|---|---|---|---|
 | CMP-F-16 | Fare summary: base fare, taxes, fees, per passenger type | Search returns `fare.priceBreakdown`, not rendered; the order (`OrderItemResponse`) returns only `agreedPrice` | CUS-06 | UI (on results); API (in checkout, and the agency fee, BIZ-03) | P0 | ☐ |
-| CMP-F-17 | Seat map and seat selection | None | — | Supplier, API, UI | P2 | ☐ |
-| CMP-F-18 | Paid extras: meals, extra baggage | None | — | Supplier, Business | P2 | ☐ |
+| CMP-F-17 | Seat map and seat selection | Shown and priced on mock data; not booked or charged (ADR 0061) | — | Supplier, API, UI | P2 | ☐ |
+| CMP-F-18 | Paid extras: meals, extra baggage | Shown and priced on mock data; not booked or charged (ADR 0061) | — | Supplier, Business | P2 | ☐ |
 | CMP-F-19 | Travel insurance offer | None | — | Business (partner, licence) | P3 | ☐ |
 | CMP-F-20 | Coupons and offers on the review page | None | CUS-26 | Business, API | P2 | ☐ |
 | CMP-F-21 | Price lock for a fee | None | — | Business (holds money risk) | P3 | ☐ |

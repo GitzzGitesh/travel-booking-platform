@@ -9,6 +9,13 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, Add-ons step (ADR 0061, F-164):** seats on an aircraft map, meals with photos and a veg filter, extra bags and travel insurance, per traveller and flight, with a subtotal the server prices.
+> - **Not booked or charged:** the order, the payment and the supplier booking are unchanged, and the page says so. The seats, meals, prices and insurance terms are mock data. Q38 asks the business what must be settled first.
+> - The offers come through `IFlightProvider.ListAddOnsAsync`, so a real supplier replaces the mock without a page change. A supplier without it shows the earlier "included in your fare" card only.
+> - Also: the fare pop-up scrolls inside, with its title and button in view; the penalty timeline stacks its periods where it is narrow.
+> - No migration. Two new endpoints, nothing changed in the existing ones.
+> - **Next:** ordering and charging add-ons (needs Q38 and Q6), or what the product owner chooses.
+
 > **2027-01-02, old sign-in blocked every selection (F-163):** a browser that still held an expired session got 401 on each selection until it signed in again. The refusal now removes the cookie, and the page asks to select again. No migration, no API change.
 
 > **2027-01-02, audit batch 6, small refactors:** no visible change, no migration, no API change.

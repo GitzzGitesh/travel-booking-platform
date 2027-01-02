@@ -1,0 +1,89 @@
+<app-who-tabs
+  [flights]="store.flightNames()"
+  [travellers]="who()"
+  [(flight)]="flight"
+  [(traveller)]="traveller"
+/>
+
+@if (map(); as map) {
+  <ul class="legend">
+    <li>
+      <span class="key" aria-hidden="true"></span>
+      <span
+        >Available <small>{{ prices().standard }}</small></span
+      >
+    </li>
+    <li>
+      <span class="key extra" aria-hidden="true"></span>
+      <span
+        >Extra legroom <small>{{ prices().extra }}</small></span
+      >
+    </li>
+    <li><span class="key taken" aria-hidden="true"></span> Taken</li>
+    <li><span class="key mine" aria-hidden="true"></span> Your choice</li>
+  </ul>
+
+  <div class="cabin">
+    <div class="nose" aria-hidden="true">
+      <span>{{ map.aircraft ?? 'Front of the aircraft' }}</span>
+    </div>
+    <div
+      class="seats"
+      role="radiogroup"
+      [attr.aria-label]="'Seat for ' + who()[traveller()].name"
+      [style.--columns]="map.columns.length"
+    >
+      <div class="row letters" aria-hidden="true">
+        @for (column of map.columns; track $index) {
+          <span>{{ column }}</span>
+        }
+      </div>
+      @for (row of rows(); track row.number) {
+        <div class="row" [class.exit]="row.exit">
+          @for (cell of row.cells; track $index) {
+            @if (cell.seat; as seat) {
+              <label
+                class="seat"
+                [class.extra]="seat.extra"
+                [class.taken]="seat.taken"
+                [class.mine]="seat.mine"
+                [class.held]="seat.holder"
+                [attr.title]="seat.label"
+              >
+                <input
+                  type="radio"
+                  name="seat"
+                  class="visually-hidden"
+                  [value]="seat.id"
+                  [attr.aria-label]="seat.label"
+                  [checked]="seat.mine"
+                  [disabled]="seat.disabled"
+                  (change)="choose(row.number, cell.column)"
+                />
+                <span aria-hidden="true">{{ seat.mine ? '✓' : seat.holder }}</span>
+              </label>
+            } @else {
+              <span class="aisle" aria-hidden="true">{{ cell.column ? '' : row.number }}</span>
+            }
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <p class="picked" aria-live="polite">
+    @if (chosen(); as seat) {
+      <span
+        ><strong>Seat {{ seat.row }}{{ seat.column }}</strong> for {{ who()[traveller()].name }},
+        {{ chosenPrice() }}</span
+      >
+      <button type="button" class="btn btn-ghost btn-sm" (click)="remove()">Remove seat</button>
+    } @else {
+      <span>Choose a seat for {{ who()[traveller()].name }}.</span>
+    }
+  </p>
+} @else {
+  <p class="note">
+    The airline shows no seat map for this flight. It gives you a seat at check-in.
+  </p>
+}

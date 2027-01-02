@@ -540,6 +540,208 @@
         }
       }
     },
+    "/api/v1/flights/selected-offers/{selectedOfferId}/add-ons": {
+      "get": {
+        "tags": [
+          "Flights"
+        ],
+        "operationId": "ListFlightAddOns",
+        "parameters": [
+          {
+            "name": "selectedOfferId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightAddOnsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/flights/selected-offers/{selectedOfferId}/add-on-quotes": {
+      "post": {
+        "tags": [
+          "Flights"
+        ],
+        "operationId": "QuoteFlightAddOns",
+        "parameters": [
+          {
+            "name": "selectedOfferId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlightAddOnChoicesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlightAddOnQuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hotels/searches": {
       "post": {
         "tags": [
@@ -2901,6 +3103,27 @@
           }
         }
       },
+      "BagChoiceRequest": {
+        "required": [
+          "traveller",
+          "slice",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "traveller": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "BaggageAllowanceResponse": {
         "required": [
           "checkedBags",
@@ -2931,6 +3154,26 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "BagOptionResponse": {
+        "required": [
+          "code",
+          "weightKg",
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "weightKg": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "price": {
+            "$ref": "#/components/schemas/MoneyResponse"
           }
         }
       },
@@ -3619,6 +3862,113 @@
           }
         }
       },
+      "FlightAddOnChoicesRequest": {
+        "type": "object",
+        "properties": {
+          "seats": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeatChoiceRequest"
+            }
+          },
+          "meals": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MealChoiceRequest"
+            }
+          },
+          "bags": {
+            "maxItems": 300,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BagChoiceRequest"
+            }
+          },
+          "insurance": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FlightAddOnQuoteResponse": {
+        "required": [
+          "seats",
+          "meals",
+          "bags",
+          "insurance",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "seats": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "meals": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "bags": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "insurance": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          },
+          "total": {
+            "$ref": "#/components/schemas/MoneyResponse"
+          }
+        }
+      },
+      "FlightAddOnsResponse": {
+        "required": [
+          "flights",
+          "bags",
+          "insurance"
+        ],
+        "type": "object",
+        "properties": {
+          "flights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlightSegmentAddOnsResponse"
+            }
+          },
+          "bags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlightBagsResponse"
+            }
+          },
+          "insurance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TravelInsuranceResponse"
+              }
+            ]
+          }
+        }
+      },
+      "FlightBagsResponse": {
+        "required": [
+          "slice",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "slice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BagOptionResponse"
+            }
+          }
+        }
+      },
       "FlightFareResponse": {
         "required": [
           "priceBreakdown",
@@ -3953,6 +4303,46 @@
             "items": {
               "$ref": "#/components/schemas/AirlineResponse"
             }
+          }
+        }
+      },
+      "FlightSegmentAddOnsResponse": {
+        "required": [
+          "slice",
+          "segment",
+          "seatMap",
+          "meals",
+          "mealsPerTraveller"
+        ],
+        "type": "object",
+        "properties": {
+          "slice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seatMap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SeatMapResponse"
+              }
+            ]
+          },
+          "meals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MealOptionResponse"
+            }
+          },
+          "mealsPerTraveller": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4572,6 +4962,73 @@
           },
           "wording": {
             "$ref": "#/components/schemas/ConsentWordingResponse"
+          }
+        }
+      },
+      "MealChoiceRequest": {
+        "required": [
+          "traveller",
+          "slice",
+          "segment",
+          "code",
+          "quantity"
+        ],
+        "type": "object",
+        "properties": {
+          "traveller": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MealDiet": {
+        "enum": [
+          "Vegetarian",
+          "NonVegetarian"
+        ]
+      },
+      "MealOptionResponse": {
+        "required": [
+          "code",
+          "name",
+          "description",
+          "diet",
+          "price"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diet": {
+            "$ref": "#/components/schemas/MealDiet"
+          },
+          "price": {
+            "$ref": "#/components/schemas/MoneyResponse"
           }
         }
       },
@@ -5260,6 +5717,124 @@
           }
         }
       },
+      "SeatChoiceRequest": {
+        "required": [
+          "traveller",
+          "slice",
+          "segment",
+          "row",
+          "column"
+        ],
+        "type": "object",
+        "properties": {
+          "traveller": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "segment": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "row": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "column": {
+            "type": "string"
+          }
+        }
+      },
+      "SeatKind": {
+        "enum": [
+          "Standard",
+          "ExtraLegroom"
+        ]
+      },
+      "SeatMapResponse": {
+        "required": [
+          "aircraft",
+          "columns",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "aircraft": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeatRowResponse"
+            }
+          }
+        }
+      },
+      "SeatResponse": {
+        "required": [
+          "column",
+          "kind",
+          "available",
+          "price",
+          "adultsOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SeatKind"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MoneyResponse"
+              }
+            ]
+          },
+          "adultsOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SeatRowResponse": {
+        "required": [
+          "number",
+          "seats"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeatResponse"
+            }
+          }
+        }
+      },
       "SelectedFlightOfferResponse": {
         "required": [
           "selectedOfferId",
@@ -5610,6 +6185,28 @@
               "string"
             ],
             "format": "date"
+          }
+        }
+      },
+      "TravelInsuranceResponse": {
+        "required": [
+          "name",
+          "benefits",
+          "pricePerTraveller"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "benefits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pricePerTraveller": {
+            "$ref": "#/components/schemas/MoneyResponse"
           }
         }
       },

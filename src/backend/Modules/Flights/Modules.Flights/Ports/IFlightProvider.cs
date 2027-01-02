@@ -47,6 +47,14 @@ public interface IFlightProvider
     Task<Result<FlightOffer, ProviderError>> RevalidateAsync(ProviderOfferRef offer, CancellationToken cancellationToken);
 
     /// <summary>
+    /// What can be added to this offer (ADR 0061): seat maps, meals, extra bags and insurance, with the supplier's prices in
+    /// the offer's currency. An idempotent read. What the supplier does not sell is left out.
+    /// Called only when the provider lists <see cref="ProviderOperation.ListAddOns"/> as implemented.
+    /// </summary>
+    Task<Result<FlightAddOns, ProviderError>> ListAddOnsAsync(ProviderOfferRef offer, CancellationToken cancellationToken) =>
+        throw new NotSupportedException($"Provider {Id} offers no add-ons.");
+
+    /// <summary>
     /// Books the offer under OUR <see cref="FlightBookingDetails.ClientReference"/>. A WRITE: never retried blindly
     /// (booking rules). Adapters MUST guarantee at most one booking per client reference: by the supplier's own
     /// idempotency where it has it, otherwise by looking the reference up before booking. A repeat returns the existing

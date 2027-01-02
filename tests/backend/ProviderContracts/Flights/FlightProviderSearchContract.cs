@@ -426,6 +426,33 @@ public abstract class FlightProviderSearchContract
     }
 
     [Fact]
+    public async Task Add_ons_belong_to_the_offers_own_flights_and_are_priced_in_its_currency()
+    {
+        if (!Provider.Capabilities.Implements(ProviderOperation.ListAddOns))
+        {
+            Assert.Skip($"{Provider.Id} offers no add-ons (ADR 0061).");
+        }
+
+        var offer = (await SearchOffers(RoundTrip()))[0];
+
+        var result = await Provider.ListAddOnsAsync(offer.Reference, TestContext.Current.CancellationToken);
+
+        result.IsSuccess.ShouldBeTrue(result.IsSuccess ? string.Empty : $"Add-ons failed: {result.Error}");
+        var addOns = result.Value;
+        addOns.Flights.ShouldAllBe(f => f.Slice < offer.Slices.Count && f.Segment < offer.Slices[f.Slice].Segments.Count);
+        addOns.Bags.ShouldAllBe(b => b.Slice < offer.Slices.Count);
+        var maps = addOns.Flights.Where(f => f.SeatMap is not null).Select(f => f.SeatMap!).ToList();
+        var seats = maps.SelectMany(m => m.Rows).SelectMany(r => r.Seats).ToList();
+        maps.ShouldAllBe(m => m.Rows.All(r => r.Seats.All(s => s.Column.Length > 0 && m.Columns.Contains(s.Column))));
+        seats.ShouldAllBe(s => s.Available == (s.Price != null));
+        var prices = seats.Where(s => s.Price is not null).Select(s => s.Price!.Value)
+            .Concat(addOns.Flights.SelectMany(f => f.Meals).Select(m => m.Price))
+            .Concat(addOns.Bags.SelectMany(b => b.Options).Select(o => o.Price))
+            .Concat(addOns.Insurance is { } insurance ? [insurance.PricePerTraveller] : []);
+        prices.ShouldAllBe(p => p.Currency == offer.TotalPrice.Currency && p.Amount >= 0m);
+    }
+
+    [Fact]
     public async Task Ticketing_and_cancellation_honour_cancellation()
     {
         SkipUnlessFulfilment();

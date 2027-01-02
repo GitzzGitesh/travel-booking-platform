@@ -71,6 +71,9 @@ public enum ProviderOperation
 
     /// <summary>A read-only fare calendar (ADR 0056): the lowest fare on each of several departure dates.</summary>
     SearchDateFares,
+
+    /// <summary>A read-only list of what can be added to an offer (ADR 0061): seats, meals, bags and insurance.</summary>
+    ListAddOns,
 }
 
 /// <param name="Note">Why, or what must be confirmed (e.g. "needs a consolidator agreement for ticketing").</param>
