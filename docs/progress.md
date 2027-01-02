@@ -9,12 +9,18 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, audit batch 5, automation (`tools/README.md`):** no change to the product.
+> - `release-review` skill and script: every check before a pull request, then the `production-review` checklist, in one report. It never commits, pushes or merges.
+> - `start-local` and `stop-local` run the whole platform on a development computer, and refuse to start without enough free memory.
+> - `list-database-updates` writes the SQL a release must apply, for review. `walk-pages` and `compare-pictures` (`tests/e2e/tools`) show pages at several widths.
+> - **Next:** batch 6 (small refactors) or B2B (BO-10), when the product owner says so.
+
 > **2027-01-02, audit batch 4, data and speed (ADR 0060, Q37, F-83, F-162):**
 > - My trips reads what all its trips booked in one query per product (flights, hotels), not one per trip.
 > - The Worker deletes, every hour and in small batches, selections expired for 7 days that no order uses, and messages processed 7 days ago. A message that may still be delivered or replayed keeps its marks.
 > - The fare strip's supplier answers are kept for 5 minutes, and it has its own limit (20 a minute per address), so it no longer uses up searches. Our charges and the 4-hour rule are still applied on every request.
 > - **Migrations** (local databases only): `AddExpiredSelectionCleanup` in `flights` and in `hotels`. Runbook `database-go-live.md`.
-> - **Next:** batch 5 (automation) or B2B (BO-10), when the product owner says so.
+> - **Next:** batch 5 (automation), below.
 
 > **2027-01-02, audit batch 3, booking rules (Q36, F-160, F-161):**
 > - A flight can be booked up to 4 hours before it leaves. A return must leave at least 2 hours after the outbound lands. Both are checked at search, selection, price check, order and checkout, in the airports' time zones, and the customer is told why. KI-1 and KI-2 are closed.

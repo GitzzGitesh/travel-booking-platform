@@ -35,6 +35,8 @@ E2E and accessibility (`tests/e2e`, Playwright + axe-core, against the productio
 
 Database-backed E2E journeys (flight search, offer selection, the customer flight and hotel booking journeys, the admin-web operations journey) need `E2E_FLIGHTS_DB`: a connection string to a local SQL Server with the Flights, Orders, Access, Payments, Customers, Hotels, Pricing and Notifications migrations, and the mock payment provider's (`Integrations.Payments.Mock`), applied (`dotnet ef database update ... --connection "$E2E_FLIGHTS_DB"`, local databases only). Without it they are skipped locally and fail in CI, which provisions its own. The E2E Api listens on 5099, never the dev port 5080. If SQL Server runs in WSL, connect via the WSL address (`wsl hostname -I`), not `localhost`.
 
+Local tools (`tools/README.md`, Node only): `node tools/start-local.mjs` and `node tools/stop-local.mjs` (database, Api, Worker and both sites; `--only=customer-web` for less), `node tools/list-database-updates.mjs --since=<last release>` (SQL to review, applies nothing), `node tools/release-review.mjs` (every check before a pull request), `walk-pages.mjs` and `compare-pictures.mjs` in `tests/e2e/tools`. Their tests: `node --test "tools/tests/*.test.mjs"`.
+
 Not yet available: Aspire AppHost run (deferred; see `docs/progress.md`, chunk 4b).
 
 Also:
@@ -84,12 +86,23 @@ Also:
 - Update `docs/progress.md`, and any affected docs/runbooks/ADRs, in the same change.
 - Ask before adding dependencies, committing, or pushing.
 
+## Token and time efficiency rules
+
+1. Run only the tests affected by your change while working (single test file/class, or `--filter`). Full test suite runs ONCE, only before opening a PR or merging. Never rerun a suite that already passed unless code changed after it.
+2. If one test fails, debug that one test only. Do not rerun the full suite to check a fix; rerun the failing test plus its neighbours.
+3. Do not re-read files you already read in this session. Do not re-verify things already verified. No repeated screenshots of unchanged pages.
+4. Keep reports short: what changed, test result in one line, PR number, what needs my decision. No long tables unless I ask.
+5. Batch small fixes together instead of one PR per tiny change. Ask me only for real decisions; for everything else use the existing pattern in the codebase and move on.
+6. Before starting a big task, give a 3-line plan and estimate. If you are stuck on the same failure twice, stop and report instead of trying a third variation silently.
+7. Prefer editing existing code over rewriting. No refactoring outside the agreed batch scope.
+8. When a command is slow, run it once in background and continue other work; do not poll it repeatedly.
+
 ## Where things live
 
 | Path | Purpose |
 |---|---|
 | `.claude/rules/` | Focused engineering rules. Global rules load always; path-scoped rules load with matching files |
-| `.claude/skills/` | `travel-domain` (domain reference), `implement-story` (delivery workflow), `production-review` (change review checklist) |
+| `.claude/skills/` | `travel-domain` (domain reference), `implement-story` (delivery workflow), `production-review` (change review checklist), `release-review` (every check before a pull request, then that checklist) |
 | `.claude/agents/` | Read-only reviewers: `architecture-reviewer`, `security-reviewer`, `booking-flow-reviewer`; design-phase specialists (ADR 0033): `design-director`, `customer-experience-designer`, `admin-operations-designer`, `motion-designer`, `design-system-engineer` (read-only) and `ui-qa-specialist` (browser QA, Bash for agent-browser and frontend builds only) |
 | `.claude/hooks/guard-secrets.mjs` | PreToolUse hook that blocks writing secrets or key files |
 | `docs/requirements/` | Scope, non-functional requirements, glossary, open business questions |
@@ -97,6 +110,7 @@ Also:
 | `docs/adr/` | Architecture decisions (MADR-lite). Accepted ADRs are immutable; supersede them instead |
 | `docs/quality/` | Testing strategy, failure-scenario catalog, known issues, definition of done |
 | `docs/runbooks/` | Operational runbooks, written alongside the features they cover |
+| `tools/` | Local scripts: start and stop, database update list, release review (`tools/README.md`) |
 
 ## Definition of Done (summary)
 
