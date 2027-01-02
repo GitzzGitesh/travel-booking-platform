@@ -71,6 +71,13 @@ jobs:
       - name: Install
         run: npm ci
 
+      # NuGet advisories fail the Backend restore (warnings are errors); npm needs its own step.
+      - name: Check npm packages for known vulnerabilities
+        run: npm audit --audit-level=high
+
+      - name: Format check
+        run: npm run check:format
+
       - name: Check generated API client is up to date
         run: |
           npm run generate:api-client
@@ -188,6 +195,10 @@ jobs:
       - name: Install E2E dependencies
         working-directory: tests/e2e
         run: npm ci
+
+      - name: Check E2E npm packages for known vulnerabilities
+        working-directory: tests/e2e
+        run: npm audit --audit-level=high
 
       - name: Resolve Playwright version
         id: playwright

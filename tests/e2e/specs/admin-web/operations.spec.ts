@@ -49,7 +49,10 @@ test.describe('admin-web operations', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Payment attempt reviews' }),
     ).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Nobody to review.' })).toBeVisible();
+    // Empty on a new database; one used before lists customers, each with a count of refusals.
+    await expect(page.getByRole('table').getByRole('row').nth(1)).toHaveText(
+      /^\s*(Nobody to review\.|\S+\s*\d+)\s*$/,
+    );
     await expectNoAccessibilityViolations(page);
     // Operations hold no access permission: neither the link nor the page.
     await expect(page.getByRole('link', { name: 'Staff access' })).toHaveCount(0);

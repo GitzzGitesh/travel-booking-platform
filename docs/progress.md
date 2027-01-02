@@ -4,6 +4,12 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 
 ## Current phase: 4 — Identity & admin foundation, in progress (Phase 3, the first vertical slice, is complete with mock providers: row 5 below)
 
+> **2027-01-02, code audit and batch 1:** `AUDIT_REPORT.md` (repository root) lists the findings and the order to fix them. Batch 1 is done, with no change to the product:
+> - CI now runs `npm audit` (high and above) for both npm projects and checks the frontend's formatting (`npm run check:format`).
+> - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
+> - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
+> - **Next:** batch 2 (protect the site), when the product owner says so.
+
 > **2027-01-01, fare families, review page and coupons (ADR 0056, 0057, 0058):** built on the mock supplier, in the shapes a distribution system returns, so the Amadeus adapter can replace it with no page change.
 > - **Results:** three fares per flight compared in a pop-up, prices on seven nearby dates, five sort orders, quick filters (Refundable, Zero Cancellation, Best Value).
 > - **Review page:** steps that stay in view (Trip Summary, Traveller, Add-ons, Payment), a fare summary and coupons beside the form, cancellation and change timelines, saved travellers to tick, an optional frequent-flyer number and company invoice details, a name check before continuing, and important information.
