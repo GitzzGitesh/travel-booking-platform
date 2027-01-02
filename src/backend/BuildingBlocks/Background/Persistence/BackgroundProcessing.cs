@@ -262,8 +262,16 @@ public static class BackgroundServiceCollectionExtensions
 
     /// <summary>Dispatches <typeparamref name="TContext"/>'s outbox on a leased schedule.</summary>
     public static IServiceCollection AddOutboxDispatcher<TContext>(this IServiceCollection services, string name, TimeSpan interval)
+        where TContext : DbContext
+    {
+        services.AddScoped<IUnfinishedMessages, UnfinishedMessages<TContext>>();
+        return services.AddBackgroundJob<OutboxDispatcher<TContext>, TContext>(name, interval);
+    }
+
+    /// <summary>Deletes <typeparamref name="TContext"/>'s old processed messages, hourly (ADR 0060).</summary>
+    public static IServiceCollection AddProcessedMessagePurge<TContext>(this IServiceCollection services, string name)
         where TContext : DbContext =>
-        services.AddBackgroundJob<OutboxDispatcher<TContext>, TContext>(name, interval);
+        services.AddBackgroundJob<PurgeProcessedMessagesJob<TContext>, TContext>(name, RowRetention.Interval);
 
     public static IServiceCollection AddIntegrationEventHandler<TEvent, THandler>(this IServiceCollection services)
         where TEvent : IIntegrationEvent

@@ -384,6 +384,8 @@ public sealed class OfferPricingTests
             return Task.FromResult(true);
         }
 
+        public Task<IReadOnlyList<SelectedOffer>> FindByIdsAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<SelectedOffer?> FindByIdAsync(Guid selectedOfferId, CancellationToken cancellationToken) => Task.FromResult(offer?.Id == selectedOfferId ? offer : null);
 
         public Task<SelectedOffer?> FindForUpdateAsync(Guid selectedOfferId, CancellationToken cancellationToken) => FindByIdAsync(selectedOfferId, cancellationToken);

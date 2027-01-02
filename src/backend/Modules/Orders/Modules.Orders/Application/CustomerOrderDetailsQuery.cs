@@ -30,19 +30,18 @@ internal sealed class CustomerOrderDetailsQuery(
     }
 
     /// <summary>
-    /// What each item of these orders (already the customer's own) booked, by item id. One read by primary key per item, one
-    /// after the other (the contexts are scoped): meant for one page of orders, at most <c>MaxPageSize</c>.
+    /// What each item of these orders (already the customer's own) booked, by item id. One read for all the flights and one
+    /// for all the stays, each only when there are any: meant for one page of orders, at most <c>MaxPageSize</c>.
     /// </summary>
     public async Task<IReadOnlyDictionary<Guid, BookedItemDetails>> DescribeAsync(IEnumerable<Order> orders, CancellationToken cancellationToken)
     {
-        var booked = new Dictionary<Guid, BookedItemDetails>();
-        foreach (var item in orders.SelectMany(order => order.Items))
-        {
-            booked[item.Id] = item.Product is OrderProduct.Hotel
-                ? new BookedItemDetails(null, await hotels.GetStayAsync(item.SelectedOfferId, cancellationToken))
-                : new BookedItemDetails(await flights.GetItineraryAsync(item.SelectedOfferId, cancellationToken), null);
-        }
-
-        return booked;
+        var items = orders.SelectMany(order => order.Items).ToList();
+        var stayIds = items.Where(item => item.Product is OrderProduct.Hotel).Select(item => item.SelectedOfferId).ToList();
+        var flightIds = items.Where(item => item.Product is not OrderProduct.Hotel).Select(item => item.SelectedOfferId).ToList();
+        var stays = stayIds.Count > 0 ? await hotels.GetStaysAsync(stayIds, cancellationToken) : null;
+        var itineraries = flightIds.Count > 0 ? await flights.GetItinerariesAsync(flightIds, cancellationToken) : null;
+        return items.ToDictionary(
+            item => item.Id,
+            item => new BookedItemDetails(itineraries?.GetValueOrDefault(item.SelectedOfferId), stays?.GetValueOrDefault(item.SelectedOfferId)));
     }
 }

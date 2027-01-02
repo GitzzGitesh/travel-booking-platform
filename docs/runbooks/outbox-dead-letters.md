@@ -26,7 +26,7 @@ A replay is safe: each receiving handler ignores a message it already consumed (
 
 ## Do NOT
 - Do not clear `FailedAt` in the database by hand: that skips the audit. Use the replay.
-- Do not delete outbox or inbox rows.
+- Do not delete outbox or inbox rows. The Worker deletes processed ones after 7 days and keeps the marks an undelivered message still needs, so a replay is safe at any age (ADR 0060).
 - Do not capture, release or notify by hand to make up for a given-up message: replay it.
 
 ## Escalate

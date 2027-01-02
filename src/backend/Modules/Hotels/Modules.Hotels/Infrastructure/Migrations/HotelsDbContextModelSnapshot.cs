@@ -24,6 +24,26 @@ namespace TravelBooking.Modules.Hotels.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("TravelBooking.BuildingBlocks.Background.Persistence.JobLease", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTimeOffset>("LeaseUntil")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("JobLeases", "hotels");
+                });
+
             modelBuilder.Entity("TravelBooking.Modules.Hotels.Domain.HotelSelection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -90,6 +110,11 @@ namespace TravelBooking.Modules.Hotels.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset?>("FreeCancellationUntil")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("KeptForOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTimeOffset>("OfferExpiresAt")
                         .HasColumnType("datetimeoffset");
@@ -204,6 +229,9 @@ namespace TravelBooking.Modules.Hotels.Infrastructure.Migrations
                         });
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OfferExpiresAt")
+                        .HasFilter("[KeptForOrder] = 0");
 
                     b.HasIndex("SearchId", "OfferId", "CustomerId")
                         .IsUnique();

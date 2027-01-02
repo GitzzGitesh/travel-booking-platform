@@ -47,6 +47,7 @@ public static class OrdersModule
                 "Orders:BookingReconciliation needs 0 < LookupAfter <= NotFoundConclusiveAfter < ManualReviewAfter.")
             .ValidateOnStart();
         services.AddScoped<IOrderTravellerNeeds, OrderTravellerNeedsQuery>();
+        services.AddScoped<IOrderedSelections, SqlOrderedSelections>(); // ADR 0060: which expired selections must stay
         services.AddScoped<CustomerOrderDetailsQuery>(); // the customer's own order page, with what each item booked
         services.AddScoped<OperationsOrderDetailsQuery>(); // the operations order page, with its hotel stays
 
@@ -369,6 +370,7 @@ public static class OrdersModule
         services.AddBackgroundJob<ExpireUnpaidOrdersJob, OrdersDbContext>(ExpireUnpaidOrdersJob.Name, TimeSpan.FromMinutes(1));
         services.AddIntegrationEventHandler<TravelBooking.Modules.Payments.Contracts.PaymentRefundSettled, PaymentRefundSettledHandler>(); // ADR 0027
         services.AddBackgroundJob<WatchRefundCasesJob, OrdersDbContext>(WatchRefundCasesJob.Name, TimeSpan.FromHours(1));
+        services.AddProcessedMessagePurge<OrdersDbContext>("orders.purge-processed-messages");
         return services;
     }
 

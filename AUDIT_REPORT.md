@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-02. **Code:** `main` at `30848c5`. **Scope:** frontend, backend, tests and CI. No code was changed.
 
-**Status:** batch 1 (S-8, S-13, R-4, F-11 formatting check, T-3, T-6, T-8) is done in the pull request that adds this report. Batch 2 (S-1, S-4, S-12, R-3, P-1, P-5) is done too (ADR 0059). Batch 3 (R-2, T-2) is done too (Q36). The findings below describe the code before it.
+**Status:** batch 1 (S-8, S-13, R-4, F-11 formatting check, T-3, T-6, T-8) is done in the pull request that adds this report. Batch 2 (S-1, S-4, S-12, R-3, P-1, P-5) is done too (ADR 0059). Batch 3 (R-2, T-2) is done too (Q36). Batch 4 (P-2, P-3, P-4, S-7) is done too (ADR 0060). The findings below describe the code before it.
 
 ## Summary
 

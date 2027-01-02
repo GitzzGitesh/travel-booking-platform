@@ -88,16 +88,19 @@ internal sealed class FlightSelections(ISelectedOfferStore store, RevalidateSele
 internal sealed class FlightItineraries(ISelectedOfferStore store, IAirportDirectory airports, IAirlineDirectory airlines) : IFlightItineraries
 {
     public async Task<FlightItinerary?> GetItineraryAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
-        await store.FindByIdAsync(selectedOfferId, cancellationToken) is { } offer
-            ? new FlightItinerary(
-                [.. offer.Slices.Select(slice => new FlightItineraryLeg([.. slice.Segments.Select(s => new FlightItinerarySegment(
-                    s.MarketingCarrier, s.FlightNumber, s.Origin.Value, s.Destination.Value, s.DepartureLocal, s.ArrivalLocal,
-                    airports.Find(s.Origin)?.TimeZoneId, airports.Find(s.Destination)?.TimeZoneId, airlines.Find(s.MarketingCarrier)?.Name))]))],
-                offer.Cabin.ToString(), offer.Adults, offer.Children, offer.Infants)
-            {
-                Fare = Terms(offer),
-            }
-            : null;
+        await store.FindByIdAsync(selectedOfferId, cancellationToken) is { } offer ? Itinerary(offer) : null;
+
+    public async Task<IReadOnlyDictionary<Guid, FlightItinerary>> GetItinerariesAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) =>
+        (await store.FindByIdsAsync(selectedOfferIds, cancellationToken)).ToDictionary(offer => offer.Id, Itinerary);
+
+    private FlightItinerary Itinerary(SelectedOffer offer) => new(
+        [.. offer.Slices.Select(slice => new FlightItineraryLeg([.. slice.Segments.Select(s => new FlightItinerarySegment(
+            s.MarketingCarrier, s.FlightNumber, s.Origin.Value, s.Destination.Value, s.DepartureLocal, s.ArrivalLocal,
+            airports.Find(s.Origin)?.TimeZoneId, airports.Find(s.Destination)?.TimeZoneId, airlines.Find(s.MarketingCarrier)?.Name))]))],
+        offer.Cabin.ToString(), offer.Adults, offer.Children, offer.Infants)
+    {
+        Fare = Terms(offer),
+    };
 
     private FlightFareTerms Terms(SelectedOffer offer)
     {

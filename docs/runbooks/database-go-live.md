@@ -10,7 +10,7 @@
 - The local test database and its test bookings are never copied to production.
 - The applications never change a database at startup, on purpose: an update is a reviewed step of a release.
 
-## The two most recent updates (#156)
+## The updates of #156
 
 | Migration | Schema | What it adds |
 |---|---|---|
@@ -19,9 +19,18 @@
 
 Both only add columns. Without them, the new code's queries on travellers and promo codes fail.
 
+## Also needed since audit batch 4
+
+| Migration | Schema | What it adds |
+|---|---|---|
+| `AddExpiredSelectionCleanup` | `flights` | `SelectedOffers.KeptForOrder` (false for every row), an index on the expiry, the `JobLeases` table |
+| `AddExpiredSelectionCleanup` | `hotels` | The same on `Selections` |
+
+They only add. Without them, the new Api cannot store a selection, and the cleanup fails. Apply the `orders` migrations too: the cleanup asks Orders which selections are in use (ADR 0060).
+
 ## First release: apply everything
 
-A new database needs **every** migration of all eight modules, not only these two: Flights, Orders, Access, Payments, Customers, Hotels, Pricing and Notifications.
+A new database needs **every** migration of all eight modules, not only these: Flights, Orders, Access, Payments, Customers, Hotels, Pricing and Notifications.
 
 For each module:
 

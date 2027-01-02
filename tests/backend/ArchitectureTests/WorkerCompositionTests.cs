@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.Integrations.Payments.Mock.Persistence;
 using TravelBooking.Modules.Payments.Ports;
 using TravelBooking.Worker;
@@ -89,6 +90,30 @@ public sealed class WorkerCompositionTests
         var exception = Should.Throw<Exception>(() => host.Services.GetRequiredService<IStartupValidator>().Validate());
 
         exception.ToString().ShouldContain("No payment provider is composed; exactly one production-ready provider is required in Production");
+    }
+
+    // ADR 0060: the cleanup of handled-message marks asks every outbox first. One missing from this host could let a mark go
+    // while its message can still be replayed, so the outboxes are counted here against the contexts that have one.
+    [Fact]
+    public void The_worker_runs_every_cleanup_and_asks_every_outbox()
+    {
+        using var host = Worker(Environments.Development);
+        using var scope = host.Services.CreateScope();
+
+        var jobs = host.Services.GetServices<BackgroundJobSchedule>().ToList();
+        string[] cleanups = [
+            "flights.purge-expired-selections", "hotels.purge-expired-selections",
+            "orders.purge-processed-messages", "payments.purge-processed-messages", "customers.purge-processed-messages"];
+        cleanups.ShouldBeSubsetOf(jobs.Where(job => job.Interval == RowRetention.Interval).Select(job => job.Name));
+        jobs.ShouldAllBe(job => scope.ServiceProvider.GetService(job.JobType) != null);
+
+        var outboxes = AppDomain.CurrentDomain.GetAssemblies()
+            .Where(assembly => assembly.GetName().Name!.StartsWith("Modules.", StringComparison.Ordinal))
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type.IsSubclassOf(typeof(DbContext)) && !type.IsAbstract)
+            .Count(type => scope.ServiceProvider.GetService(type) is DbContext db && db.Model.FindEntityType(typeof(OutboxMessage)) is not null);
+        outboxes.ShouldBe(2); // Orders and Payments
+        scope.ServiceProvider.GetServices<IUnfinishedMessages>().Count().ShouldBe(outboxes);
     }
 
     private static IHost Worker(string environment)

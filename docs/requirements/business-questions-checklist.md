@@ -116,7 +116,7 @@ The full context is in [`../product/customer-site-plan.md`](../product/customer-
 ## 5. Defaults Claude decided under delegated authority, for the business to confirm
 
 These are working and recorded in their ADRs. The business can keep them or change them:
-- A return flight must leave at least 2 hours after the outbound lands (Q36). The 4 hours before departure are the product owner's own decision.
+- Decided by the product owner: no sale under 4 hours before departure, a return at least 2 hours after the outbound lands (Q36), and expired selections deleted after 7 days (Q37).
 - Hotels are not in the launch scope; flights come first (Q1, Q3).
 - Combined flight and hotel orders are not at launch (Q7).
 - Group bookings (10 or more passengers) and child-only bookings are refused online and sent to support (Q13).

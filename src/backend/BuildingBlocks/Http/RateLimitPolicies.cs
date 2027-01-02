@@ -19,6 +19,12 @@ public static class RateLimitPolicies
     public const string SupplierCalls = "supplier-calls";
 
     /// <summary>
+    /// The fare strip, asked for by every results page and mostly answered from a cache: its own budget, so it never uses up
+    /// the customer's <see cref="SupplierCalls"/>.
+    /// </summary>
+    public const string DateFares = "date-fares";
+
+    /// <summary>
     /// Payment provider notifications (webhooks): anonymous, authenticated by the provider's signature. Their own budget, so a
     /// provider's burst never competes with customers for the anonymous one, and a flood is cut before any signature check.
     /// </summary>

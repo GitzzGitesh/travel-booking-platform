@@ -16,6 +16,9 @@ internal sealed class SqlSelectedOfferStore(FlightsDbContext db) : ISelectedOffe
     public Task<SelectedOffer?> FindByIdAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
         db.SelectedOffers.AsNoTracking().SingleOrDefaultAsync(o => o.Id == selectedOfferId, cancellationToken);
 
+    public async Task<IReadOnlyList<SelectedOffer>> FindByIdsAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) =>
+        await db.SelectedOffers.AsNoTracking().Where(o => selectedOfferIds.Contains(o.Id)).ToListAsync(cancellationToken);
+
     public Task<SelectedOffer?> FindForUpdateAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
         db.SelectedOffers.SingleOrDefaultAsync(o => o.Id == selectedOfferId, cancellationToken);
 

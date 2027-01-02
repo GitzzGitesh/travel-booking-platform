@@ -292,6 +292,8 @@ public sealed class HotelSelectionTests
 
         public Task<bool> TrySaveAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
+        public Task<IReadOnlyList<HotelSelection>> FindByIdsAsync(IReadOnlyCollection<Guid> selectionIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<HotelSelection?> FindByIdAsync(Guid selectionId, CancellationToken cancellationToken) => FindForUpdateAsync(selectionId, cancellationToken);
     }
 }

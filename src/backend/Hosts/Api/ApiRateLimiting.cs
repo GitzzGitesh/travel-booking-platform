@@ -29,6 +29,9 @@ public sealed class ApiRateLimitingOptions
 
     public RateLimitWindowOptions SupplierCalls { get; set; } = new();
 
+    /// <summary>The fare strip, per address: see <see cref="RateLimitPolicies.DateFares"/>.</summary>
+    public RateLimitWindowOptions DateFares { get; set; } = new();
+
     /// <summary>Payment provider notifications (webhooks), per sending address: see <see cref="RateLimitPolicies.PaymentNotifications"/>.</summary>
     public RateLimitWindowOptions PaymentNotifications { get; set; } = new();
 
@@ -60,7 +63,7 @@ internal static class ApiRateLimiting
     {
         services.AddOptions<ApiRateLimitingOptions>()
             .Bind(configuration.GetSection(ApiRateLimitingOptions.SectionName))
-            .Validate(o => IsValid(o.Anonymous) && IsValid(o.SupplierCalls) && IsValid(o.PaymentNotifications) && IsValid(o.Customer) && IsValid(o.DocumentDownloads)
+            .Validate(o => IsValid(o.Anonymous) && IsValid(o.SupplierCalls) && IsValid(o.DateFares) && IsValid(o.PaymentNotifications) && IsValid(o.Customer) && IsValid(o.DocumentDownloads)
                 && IsValid(o.StaffAddresses) && IsValid(o.Staff), "RateLimiting windows need PermitLimit 1-100000 and WindowSeconds 1-3600.")
             .ValidateOnStart();
 
@@ -69,6 +72,7 @@ internal static class ApiRateLimiting
             limiter.OnRejected = WriteRejection;
             AddPolicy(limiter, RateLimitPolicies.Anonymous, options => options.Anonymous);
             AddPolicy(limiter, RateLimitPolicies.SupplierCalls, options => options.SupplierCalls);
+            AddPolicy(limiter, RateLimitPolicies.DateFares, options => options.DateFares);
             AddPolicy(limiter, RateLimitPolicies.PaymentNotifications, options => options.PaymentNotifications);
             AddPolicy(limiter, RateLimitPolicies.StaffAddresses, options => options.StaffAddresses);
         });
