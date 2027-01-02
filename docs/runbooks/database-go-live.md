@@ -34,14 +34,14 @@ A new database needs **every** migration of all eight modules, not only these: F
 
 For each module:
 
-1. Write the SQL and review it: `dotnet ef migrations script --idempotent --project src/backend/Modules/<Module>/Modules.<Module> --startup-project src/backend/Modules/<Module>/Modules.<Module> --output <file>.sql`
+1. Write the SQL and review it: `node tools/list-database-updates.mjs` writes one idempotent file per module to `artifacts/database-updates`, leaves the mock payment provider out, and applies nothing
 2. Apply the reviewed script with the release's own database identity, **before** the new Api and Worker start.
 3. Check that the schema's migration history names the module's newest migration.
 
 ## Later releases
 
 1. Back up, or confirm that point-in-time restore is on.
-2. Apply the pending migrations as above, then deploy the Api and the Worker together.
+2. Write the SQL of the new migrations only, `node tools/list-database-updates.mjs --since=<tag or commit of the last release>`, review and apply it as above, then deploy the Api and the Worker together.
 
 ## Do NOT
 

@@ -68,6 +68,10 @@ jobs:
           cache: npm
           cache-dependency-path: src/frontend/package-lock.json
 
+      - name: Test the local tools
+        working-directory: .
+        run: node --test "tools/tests/*.test.mjs"
+
       - name: Install
         run: npm ci
 
