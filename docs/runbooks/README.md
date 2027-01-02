@@ -23,6 +23,7 @@ Step-by-step procedures for operational situations. A runbook is written **in th
 | `reconciliation-mismatch.md` | Phase 5 | Finance reconciliation mismatch |
 | `secret-rotation.md` | Phase 1 (first deployment) | Scheduled / suspected leak |
 | `database-go-live.md` (written) | Notes after #156 | Every release with a new migration, and the first one |
+| `deployment-settings.md` (written) | Audit R-4 | Before the first deployment; every page answers 400, or the hosts do not start |
 | `database-restore.md` | First production deployment | DR drill / incident |
 
 ## Template

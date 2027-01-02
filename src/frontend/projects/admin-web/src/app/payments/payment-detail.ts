@@ -148,9 +148,9 @@ import { StatusBadge } from '../shared/status';
               <section class="action" [attr.aria-labelledby]="'refund-review-' + refund.refundId">
                 <h2 [id]="'refund-review-' + refund.refundId">Refund in manual review</h2>
                 <p>
-                  Refund <span class="mono">{{ refund.refundId }}</span
-                  >: ask the payment provider for it by our reference. Its answer settles it or
-                  leaves it in review; nothing is refunded again.
+                  Refund <span class="mono">{{ refund.refundId }}</span>: ask the payment provider
+                  for it by our reference. Its answer settles it or leaves it in review; nothing is
+                  refunded again.
                 </p>
                 <adm-reason-form
                   action="Check with the payment provider"

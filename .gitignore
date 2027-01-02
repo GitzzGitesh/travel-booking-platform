@@ -57,6 +57,9 @@ desktop.ini
 !.vscode/extensions.json
 !.vscode/settings.json
 
+# ---- Design reference images (local only) ----
+/ref/
+
 # ---- Claude Code (personal, not shared) ----
 .claude/settings.local.json
 CLAUDE.local.md

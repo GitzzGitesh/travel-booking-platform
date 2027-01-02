@@ -147,6 +147,41 @@ public sealed class CustomerOrderEndpointTests(SqlApiFactory api) : IClassFixtur
     }
 
     [Fact]
+    public async Task F04_a_price_sent_by_the_client_is_ignored_when_selecting_and_ordering()
+    {
+        var token = Token();
+        var (searchId, offerId) = await Search("JFK");
+        var cheap = new { amount = "1.00", currency = "EUR" };
+
+        using var select = await SendAsync(new HttpRequestMessage(HttpMethod.Post, "/api/v1/flights/selected-offers")
+        {
+            Content = JsonContent.Create(new { searchId, offerId, totalPrice = cheap, price = cheap }),
+        }, token);
+        select.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var selected = await Read(select);
+        var selection = selected.GetProperty("selectedOfferId").GetGuid();
+        var serverPrice = Price(selected.GetProperty("totalPrice"));
+        serverPrice.Amount.ShouldBeGreaterThan(1m);
+        using (var revalidated = await Revalidate(selection, token))
+        {
+            revalidated.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, _orders)
+        {
+            Content = JsonContent.Create(new { selectedOfferId = selection, agreedPrice = cheap, totalPrice = cheap }),
+        };
+        request.Headers.Add("Idempotency-Key", NewKey());
+        using var created = await SendAsync(request, token);
+
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+        Price((await Read(created)).GetProperty("items")[0].GetProperty("agreedPrice")).ShouldBe(serverPrice);
+
+        static (decimal Amount, string? Currency) Price(JsonElement price) =>
+            (decimal.Parse(price.GetProperty("amount").GetString()!, System.Globalization.CultureInfo.InvariantCulture), price.GetProperty("currency").GetString());
+    }
+
+    [Fact]
     public async Task Customer_B_can_neither_see_nor_take_over_customer_As_order()
     {
         var alice = Token();
