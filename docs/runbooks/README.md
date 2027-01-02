@@ -22,6 +22,7 @@ Step-by-step procedures for operational situations. A runbook is written **in th
 | `refund-failed.md` | Refund phase | Refund `Failed` |
 | `reconciliation-mismatch.md` | Phase 5 | Finance reconciliation mismatch |
 | `secret-rotation.md` | Phase 1 (first deployment) | Scheduled / suspected leak |
+| `database-go-live.md` (written) | Notes after #156 | Every release with a new migration, and the first one |
 | `database-restore.md` | First production deployment | DR drill / incident |
 
 ## Template
