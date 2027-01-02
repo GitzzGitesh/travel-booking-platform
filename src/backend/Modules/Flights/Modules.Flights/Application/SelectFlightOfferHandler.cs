@@ -16,6 +16,9 @@ internal interface ISelectedOfferStore
     /// <summary>Reads a selection by its id, without tracking; null if there is none.</summary>
     Task<SelectedOffer?> FindByIdAsync(Guid selectedOfferId, CancellationToken cancellationToken);
 
+    /// <summary>Reads these selections in one query, without tracking; ids with none are left out.</summary>
+    Task<IReadOnlyList<SelectedOffer>> FindByIdsAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken);
+
     /// <summary>Loads a selection to change it; null if there is none with this id.</summary>
     Task<SelectedOffer?> FindForUpdateAsync(Guid selectedOfferId, CancellationToken cancellationToken);
 

@@ -154,6 +154,7 @@ public static class CustomersModule
     {
         services.AddBackgroundJob<PurgePersonalDataJob, CustomersDbContext>(PurgePersonalDataJob.Name, TimeSpan.FromHours(1));
         services.AddIntegrationEventHandler<OrderAbandoned, OrderAbandonedHandler>();
+        services.AddProcessedMessagePurge<CustomersDbContext>("customers.purge-processed-messages");
         return services;
     }
 

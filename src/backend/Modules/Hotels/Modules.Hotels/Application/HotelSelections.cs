@@ -195,6 +195,9 @@ internal interface IHotelSelectionStore
     /// <summary>A read (not tracked).</summary>
     Task<HotelSelection?> FindByIdAsync(Guid selectionId, CancellationToken cancellationToken);
 
+    /// <summary>These selections in one read (not tracked); ids with none are left out.</summary>
+    Task<IReadOnlyList<HotelSelection>> FindByIdsAsync(IReadOnlyCollection<Guid> selectionIds, CancellationToken cancellationToken);
+
     /// <summary>False if another request changed it first (optimistic concurrency).</summary>
     Task<bool> TrySaveAsync(CancellationToken cancellationToken);
 }

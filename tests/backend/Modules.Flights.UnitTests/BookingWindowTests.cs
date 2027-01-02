@@ -194,6 +194,8 @@ public sealed class BookingWindowTests
             return Task.FromResult(true);
         }
 
+        public Task<IReadOnlyList<SelectedOffer>> FindByIdsAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<SelectedOffer?> FindByIdAsync(Guid selectedOfferId, CancellationToken cancellationToken) => Task.FromResult(Offer);
 
         public Task<SelectedOffer?> FindForUpdateAsync(Guid selectedOfferId, CancellationToken cancellationToken) => Task.FromResult(Offer);

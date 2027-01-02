@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TravelBooking.BuildingBlocks;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.Modules.Hotels.Application;
 using TravelBooking.Modules.Hotels.Domain;
 
@@ -13,12 +14,14 @@ internal sealed class HotelsDbContext(DbContextOptions<HotelsDbContext> options)
 {
     public const string Schema = "hotels";
     public const string ConnectionStringName = "Hotels";
+    public const string KeptForOrder = "KeptForOrder";
 
     public DbSet<HotelSelection> Selections => Set<HotelSelection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.AddJobLeases(); // ADR 0060: the cleanup job's lease
 
         var selection = modelBuilder.Entity<HotelSelection>();
         selection.ToTable("Selections", table =>
@@ -88,6 +91,10 @@ internal sealed class HotelsDbContext(DbContextOptions<HotelsDbContext> options)
 
         // Optimistic concurrency: a revalidation and an acceptance racing on the same row cannot both win.
         selection.Property<byte[]>("RowVersion").IsRowVersion();
+
+        // ADR 0060: set by the cleanup once Orders says an order uses this row, so it is never deleted nor checked again.
+        selection.Property<bool>(KeptForOrder).HasDefaultValue(false);
+        selection.HasIndex(nameof(HotelSelection.OfferExpiresAt)).HasFilter($"[{KeptForOrder}] = 0"); // the cleanup's work list
     }
 
     private static void MapOptionalMoney(EntityTypeBuilder<HotelSelection> selection, string prefix)
@@ -136,6 +143,9 @@ internal sealed class SqlHotelSelectionStore(HotelsDbContext db) : IHotelSelecti
 
     public Task<HotelSelection?> FindByIdAsync(Guid selectionId, CancellationToken cancellationToken) =>
         db.Selections.AsNoTracking().SingleOrDefaultAsync(s => s.Id == selectionId, cancellationToken);
+
+    public async Task<IReadOnlyList<HotelSelection>> FindByIdsAsync(IReadOnlyCollection<Guid> selectionIds, CancellationToken cancellationToken) =>
+        await db.Selections.AsNoTracking().Where(s => selectionIds.Contains(s.Id)).ToListAsync(cancellationToken);
 
     public async Task<bool> TrySaveAsync(CancellationToken cancellationToken)
     {

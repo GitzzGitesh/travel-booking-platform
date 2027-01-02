@@ -11,10 +11,12 @@ internal sealed record PricedDateFare(DateOnly DepartureDate, Money? FromPrice);
 
 /// <summary>
 /// The fare strip above the results (ADR 0056): the lowest total on the days around the searched departure, our charges
-/// included as in a search (ADR 0038). One supplier call, and only to a supplier with a fare calendar; any other gives no
-/// dates, and no strip. An indication: choosing a date runs a full search.
+/// included as in a search (ADR 0038). At most one supplier call, none when <see cref="DateFaresCache"/> has the answer, and
+/// only to a supplier with a fare calendar; any other gives no dates, and no strip. Our charges and the booking window are
+/// always applied now, never cached. An indication: choosing a date runs a full search.
 /// </summary>
-internal sealed class SearchDateFaresHandler(FlightProviders providers, ICustomerPricing pricing, BookingWindow window, TimeProvider timeProvider)
+internal sealed class SearchDateFaresHandler(
+    FlightProviders providers, ICustomerPricing pricing, BookingWindow window, DateFaresCache cache, TimeProvider timeProvider)
 {
     internal const int Days = 7;
 
@@ -29,14 +31,27 @@ internal sealed class SearchDateFaresHandler(FlightProviders providers, ICustome
         var dates = Around(criteria.DepartureDate, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime));
         // A return already chosen stays: no fare for a departure after it.
         var searchable = dates.Where(date => criteria.ReturnDate is not { } back || date <= back).ToList();
-        var result = await provider.SearchDateFaresAsync(criteria, searchable, cancellationToken);
-        if (!result.IsSuccess)
+        if (searchable.Count == 0)
         {
-            return Result<IReadOnlyList<PricedDateFare>, ProviderError>.Failure(result.Error);
+            return Result<IReadOnlyList<PricedDateFare>, ProviderError>.Success([.. dates.Select(date => new PricedDateFare(date, null))]);
+        }
+
+        var key = DateFaresCache.Key(provider.Id, criteria, searchable);
+        var supplierFares = (await cache.FindAsync(key, cancellationToken))?.Fares;
+        if (supplierFares is null)
+        {
+            var result = await provider.SearchDateFaresAsync(criteria, searchable, cancellationToken);
+            if (!result.IsSuccess)
+            {
+                return Result<IReadOnlyList<PricedDateFare>, ProviderError>.Failure(result.Error);
+            }
+
+            supplierFares = result.Value;
+            await cache.StoreAsync(key, supplierFares, cancellationToken);
         }
 
         // No price for a flight a search would not offer (F-160).
-        var fares = result.Value.Where(fare => searchable.Contains(fare.DepartureDate) && window.Check(fare.Lowest.Slices) is null).DistinctBy(fare => fare.DepartureDate).ToList();
+        var fares = supplierFares.Where(fare => searchable.Contains(fare.DepartureDate) && window.Check(fare.Lowest.Slices) is null).DistinctBy(fare => fare.DepartureDate).ToList();
         var passengers = criteria.Passengers;
         var charges = await FlightPricing.PriceAsync(
             pricing, [.. fares.Select(f => f.Lowest)], passengers.Adults + passengers.Children + passengers.Infants, criteria.Cabin, cancellationToken);

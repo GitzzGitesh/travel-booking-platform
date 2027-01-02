@@ -192,6 +192,7 @@ public static class PaymentsModule
         services.AddIntegrationEventHandler<OrderRefundRequested, OrderRefundRequestedHandler>();
         services.AddBackgroundJob<ExecuteRefundsJob, PaymentsDbContext>(ExecuteRefundsJob.Name, TimeSpan.FromSeconds(30));
         services.AddOutboxDispatcher<PaymentsDbContext>(OutboxJobName, TimeSpan.FromSeconds(5));
+        services.AddProcessedMessagePurge<PaymentsDbContext>("payments.purge-processed-messages");
         return services;
     }
 }

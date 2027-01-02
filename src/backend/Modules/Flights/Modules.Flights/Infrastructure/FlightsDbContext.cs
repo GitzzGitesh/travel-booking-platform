@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Design;
 using TravelBooking.BuildingBlocks;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.Modules.Flights.Domain;
 using TravelBooking.Modules.Flights.Ports;
 
@@ -12,12 +13,14 @@ internal sealed class FlightsDbContext(DbContextOptions<FlightsDbContext> option
 {
     public const string Schema = "flights";
     public const string ConnectionStringName = "Flights";
+    public const string KeptForOrder = "KeptForOrder";
 
     public DbSet<SelectedOffer> SelectedOffers => Set<SelectedOffer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.AddJobLeases(); // ADR 0060: the cleanup job's lease
 
         var offer = modelBuilder.Entity<SelectedOffer>();
         offer.ToTable("SelectedOffers", table =>
@@ -98,6 +101,10 @@ internal sealed class FlightsDbContext(DbContextOptions<FlightsDbContext> option
 
         // Optimistic concurrency: a revalidation and an acceptance racing on the same row cannot both win.
         offer.Property<byte[]>("RowVersion").IsRowVersion();
+
+        // ADR 0060: set by the cleanup once Orders says an order uses this row, so it is never deleted nor checked again.
+        offer.Property<bool>(KeptForOrder).HasDefaultValue(false);
+        offer.HasIndex(nameof(SelectedOffer.OfferExpiresAt)).HasFilter($"[{KeptForOrder}] = 0"); // the cleanup's work list
     }
 
     private static void MapCharges(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<SelectedOffer> offer, string property, string column) =>

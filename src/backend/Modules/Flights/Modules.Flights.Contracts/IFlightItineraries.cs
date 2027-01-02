@@ -10,6 +10,9 @@ public interface IFlightItineraries
 {
     /// <summary>The selection's itinerary, or null when there is none.</summary>
     Task<FlightItinerary?> GetItineraryAsync(Guid selectedOfferId, CancellationToken cancellationToken);
+
+    /// <summary>The itineraries of these selections, by selection id, in one read; a selection with none is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, FlightItinerary>> GetItinerariesAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken);
 }
 
 /// <param name="Legs">Outbound first, then the return for a round trip.</param>

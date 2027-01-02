@@ -10,6 +10,9 @@ public interface IHotelStays
 {
     /// <summary>The stay of this selection, or null when there is none.</summary>
     Task<HotelStay?> GetStayAsync(Guid selectedOfferId, CancellationToken cancellationToken);
+
+    /// <summary>The stays of these selections, by selection id, in one read; a selection with none is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, HotelStay>> GetStaysAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken);
 }
 
 /// <param name="TimeZone">The property's IANA time zone: its cancellation deadline is stated in it.</param>

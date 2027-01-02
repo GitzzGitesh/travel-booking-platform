@@ -243,10 +243,13 @@ internal sealed partial class HotelBookings(IHotelSelectionStore store, HotelPro
 internal sealed class HotelStays(IHotelSelectionStore store) : IHotelStays
 {
     public async Task<HotelStay?> GetStayAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
-        await store.FindByIdAsync(selectedOfferId, cancellationToken) is { } s
-            ? new HotelStay(
-                s.PropertyName, s.AddressLine, s.CityCode, s.CountryCode, s.StarRating, s.TimeZone, s.CheckIn, s.CheckOut, s.Nights,
-                s.RoomDescription, s.Board.ToString(), new HotelCancellationTerms(s.Refundable, s.FreeCancellationUntil, s.PenaltyAfterDeadline),
-                s.Status is HotelSelectionStatus.Booked)
-            : null;
+        await store.FindByIdAsync(selectedOfferId, cancellationToken) is { } selection ? Stay(selection) : null;
+
+    public async Task<IReadOnlyDictionary<Guid, HotelStay>> GetStaysAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) =>
+        (await store.FindByIdsAsync(selectedOfferIds, cancellationToken)).ToDictionary(selection => selection.Id, Stay);
+
+    private static HotelStay Stay(HotelSelection s) => new(
+        s.PropertyName, s.AddressLine, s.CityCode, s.CountryCode, s.StarRating, s.TimeZone, s.CheckIn, s.CheckOut, s.Nights,
+        s.RoomDescription, s.Board.ToString(), new HotelCancellationTerms(s.Refundable, s.FreeCancellationUntil, s.PenaltyAfterDeadline),
+        s.Status is HotelSelectionStatus.Booked);
 }

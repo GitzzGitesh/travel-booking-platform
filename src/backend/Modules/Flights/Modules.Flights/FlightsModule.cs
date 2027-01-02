@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Flights.Application;
@@ -54,6 +55,7 @@ public static class FlightsModule
         // Search results are held in HybridCache (ADR 0011: in-memory L1; Redis L2 later is configuration only).
         services.AddHybridCache(options => options.MaximumPayloadBytes = FlightSearchCache.MaximumPayloadBytes);
         services.AddSingleton<FlightSearchCache>();
+        services.AddSingleton<DateFaresCache>();
 
         // The module's own schema. The connection string is resolved when the context is first used, so search works
         // in environments without a database. Migrations are never applied at startup (database rules).
@@ -69,6 +71,10 @@ public static class FlightsModule
         services.AddScoped<ISelectedOfferStore, SqlSelectedOfferStore>();
         return services;
     }
+
+    /// <summary>The Worker's Flights job: deleting expired selections no order uses (ADR 0060). Never registered in the Api.</summary>
+    public static IServiceCollection AddFlightsBackgroundJobs(this IServiceCollection services) =>
+        services.AddBackgroundJob<PurgeExpiredSelectionsJob, FlightsDbContext>(PurgeExpiredSelectionsJob.Name, RowRetention.Interval);
 
     public static IEndpointRouteBuilder MapFlightsEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -86,10 +92,11 @@ public static class FlightsModule
             .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .AllowAnonymous();
 
-        // The fare strip above the results (ADR 0056): one supplier call, so the same tighter limit as a search.
+        // The fare strip above the results (ADR 0056): at most one supplier call, often none (DateFaresCache). Its own limit,
+        // so the strip every results page asks for does not use up the customer's searches.
         group.MapPost("/date-fares", SearchDateFaresEndpoint.Handle)
             .WithName("SearchFlightDateFares")
-            .RequireRateLimiting(RateLimitPolicies.SupplierCalls)
+            .RequireRateLimiting(RateLimitPolicies.DateFares)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .ProducesProblem(StatusCodes.Status502BadGateway)

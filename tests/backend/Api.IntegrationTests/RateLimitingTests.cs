@@ -21,6 +21,7 @@ namespace TravelBooking.Api.IntegrationTests;
 public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     private const string _searchUrl = "/api/v1/flights/searches";
+    private const string _dateFaresUrl = "/api/v1/flights/date-fares";
 
     // Test-only: sets the connection's address, as Kestrel would for a real socket.
     private const string _testClientHeader = "X-Test-Client-IP";
@@ -28,7 +29,7 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
     private static readonly Dictionary<string, string> _routePolicies = new()
     {
         ["/api/v1/flights/searches"] = RateLimitPolicies.SupplierCalls,
-        ["/api/v1/flights/date-fares"] = RateLimitPolicies.SupplierCalls,
+        ["/api/v1/flights/date-fares"] = RateLimitPolicies.DateFares, // its own budget, apart from searches
         ["/api/v1/flights/airports"] = RateLimitPolicies.Anonymous, // public reference data, no supplier call
         ["/api/v1/flights/selected-offers"] = RateLimitPolicies.Anonymous,
         ["/api/v1/flights/selected-offers/{selectedOfferId:guid}/revalidations"] = RateLimitPolicies.SupplierCalls,
@@ -203,6 +204,7 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
     [InlineData("ForwardedHeaders:KnownProxies:0", "not-an-address")]
     [InlineData("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/99")]
     [InlineData("RateLimiting:SupplierCalls:PermitLimit", "0")]
+    [InlineData("RateLimiting:DateFares:PermitLimit", "0")]
     [InlineData("RateLimiting:Anonymous:WindowSeconds", "0")]
     [InlineData("RateLimiting:PaymentNotifications:PermitLimit", "0")]
     [InlineData("RateLimiting:Staff:PermitLimit", "0")]
@@ -244,6 +246,19 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
         search.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    // F-162: every results page asks for the fare strip too, so it has a budget of its own.
+    [Fact]
+    public async Task F162_the_fare_strip_and_the_search_do_not_use_up_each_other()
+    {
+        using var host = Host(supplierLimit: 1, settings: new() { ["RateLimiting:DateFares:PermitLimit"] = "1" });
+        using var client = host.CreateClient();
+
+        (await Search(client, "203.0.113.10", url: _dateFaresUrl)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Search(client, "203.0.113.10", url: _dateFaresUrl)).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        (await Search(client, "203.0.113.10")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Search(client, "203.0.113.10")).StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
     private static async Task<HttpResponseMessage> Lookup(HttpClient client, string clientAddress)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/flights/airports?query=Tunis");
@@ -269,10 +284,10 @@ public sealed class RateLimitingTests(WebApplicationFactory<Program> factory) : 
             builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter, TestClientAddress>().AddNoPricingRules()); // no Pricing database here
         });
 
-    private static async Task<HttpResponseMessage> Search(HttpClient client, string clientAddress, string? forwardedFor = null)
+    private static async Task<HttpResponseMessage> Search(HttpClient client, string clientAddress, string? forwardedFor = null, string url = _searchUrl)
     {
         var departure = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30).ToString("yyyy-MM-dd");
-        using var request = new HttpRequestMessage(HttpMethod.Post, _searchUrl)
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = JsonContent.Create(new { origin = "LHR", destination = "JFK", departureDate = departure }),
         };

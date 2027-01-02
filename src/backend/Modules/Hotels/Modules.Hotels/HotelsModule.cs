@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TravelBooking.BuildingBlocks.Background.Persistence;
 using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Hotels.Application;
@@ -60,6 +61,10 @@ public static class HotelsModule
         services.AddScoped<IHotelSelectionStore, SqlHotelSelectionStore>();
         return services;
     }
+
+    /// <summary>The Worker's Hotels job: deleting expired selections no order uses (ADR 0060). Never registered in the Api.</summary>
+    public static IServiceCollection AddHotelsBackgroundJobs(this IServiceCollection services) =>
+        services.AddBackgroundJob<PurgeExpiredSelectionsJob, HotelsDbContext>(PurgeExpiredSelectionsJob.Name, RowRetention.Interval);
 
     public static IEndpointRouteBuilder MapHotelsEndpoints(this IEndpointRouteBuilder endpoints)
     {

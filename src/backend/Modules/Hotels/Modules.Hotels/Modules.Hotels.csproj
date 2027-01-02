@@ -21,6 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\Modules.Hotels.Contracts\Modules.Hotels.Contracts.csproj" />
+    <!-- Which expired selections an order uses (ADR 0060): a query through Contracts only. -->
+    <ProjectReference Include="..\..\Orders\Modules.Orders.Contracts\Modules.Orders.Contracts.csproj" />
     <!-- Customer prices (ADR 0038): markup and service fee on every offer, a query through Contracts only. -->
     <ProjectReference Include="..\..\Pricing\Modules.Pricing.Contracts\Modules.Pricing.Contracts.csproj" />
   </ItemGroup>

@@ -303,7 +303,11 @@ public sealed class TripDocumentTests
             ],
             "PremiumEconomy", 1, 1, 0);
 
+        public Task<IReadOnlyDictionary<Guid, FlightItinerary>> GetItinerariesAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<FlightItinerary?> GetItineraryAsync(Guid selectedOfferId, CancellationToken cancellationToken) => Task.FromResult(Itinerary);
+
+        public Task<IReadOnlyDictionary<Guid, HotelStay>> GetStaysAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task<HotelStay?> GetStayAsync(Guid selectedOfferId, CancellationToken cancellationToken) => Task.FromResult<HotelStay?>(_stay);
 

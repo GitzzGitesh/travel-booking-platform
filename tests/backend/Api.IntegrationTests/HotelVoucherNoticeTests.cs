@@ -90,6 +90,8 @@ public sealed class HotelVoucherNoticeTests
 
         public bool Throws { get; set; }
 
+        public Task<IReadOnlyDictionary<Guid, HotelStay>> GetStaysAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<HotelStay?> GetStayAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
             Throws ? throw new TimeoutException("database") : Task.FromResult(Stay);
     }

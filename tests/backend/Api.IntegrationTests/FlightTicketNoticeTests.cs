@@ -171,6 +171,8 @@ public sealed class FlightTicketNoticeTests
 
     private sealed class NoStays : IHotelStays
     {
+        public Task<IReadOnlyDictionary<Guid, HotelStay>> GetStaysAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<HotelStay?> GetStayAsync(Guid selectedOfferId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
@@ -216,6 +218,8 @@ internal sealed class StubItineraries : IFlightItineraries
     public FlightItinerary? Itinerary { get; set; }
 
     public bool Throws { get; set; }
+
+    public Task<IReadOnlyDictionary<Guid, FlightItinerary>> GetItinerariesAsync(IReadOnlyCollection<Guid> selectedOfferIds, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<FlightItinerary?> GetItineraryAsync(Guid selectedOfferId, CancellationToken cancellationToken) =>
         Throws ? throw new TimeoutException("database") : Task.FromResult(Itinerary);

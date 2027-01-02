@@ -63,6 +63,8 @@ public static class WorkerComposition
         builder.Services.AddSabreFlightProvider(builder.Configuration);
         builder.Services.AddTravelportFlightProvider(builder.Configuration);
 
+        builder.Services.AddFlightsBackgroundJobs(); // ADR 0060: expired selections
+        builder.Services.AddHotelsBackgroundJobs();
         builder.Services.AddOrdersBackgroundJobs();
         builder.Services.AddPaymentsBackgroundJobs();
         builder.Services.AddPricingBackgroundJobs(); // ADR 0054: promo code uses are settled by Orders' events
