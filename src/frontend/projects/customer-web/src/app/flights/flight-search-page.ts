@@ -57,6 +57,7 @@ import { PriceChangeText } from '../booking/price-change';
 import {
   bookingRefusal,
   customerMoment,
+  endedSession,
   existingOrder,
   localToday,
   offerGone,
@@ -113,7 +114,7 @@ type SelectionState =
   | { readonly kind: 'expired' }
   | { readonly kind: 'soldOut' }
   | { readonly kind: 'tooSoon'; readonly title: string; readonly message: string }
-  | { readonly kind: 'error' };
+  | { readonly kind: 'error'; readonly ended?: true };
 
 /**
  * Revalidating the saved selection with the airline (F-01..F-03). A changed price is shown and must be accepted by
@@ -438,7 +439,7 @@ export class FlightSearchPage {
         ? { kind: 'tooSoon', ...tooSoon }
         : isProblem(error, 422, 'offer-expired')
           ? { kind: 'expired' }
-          : { kind: 'error' };
+          : (endedSession(error) ?? { kind: 'error' });
     }
     // The customer may have searched again meanwhile: never show an old search's selection under new results.
     const current = this.state();
@@ -677,7 +678,7 @@ export class FlightSearchPage {
 
   private applyPriceProblem(selectedOfferId: string, error: unknown): void {
     const change = priceChange(error);
-    const gone = offerGone(error);
+    const gone = offerGone(error) ?? endedSession(error);
     if (change) {
       this.applyPriceCheck(selectedOfferId, { kind: 'changed', ...change });
     } else if (tooSoonProblem(error)) {

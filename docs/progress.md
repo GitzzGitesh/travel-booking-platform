@@ -9,6 +9,8 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, old sign-in blocked every selection (F-163):** a browser that still held an expired session got 401 on each selection until it signed in again. The refusal now removes the cookie, and the page asks to select again. No migration, no API change.
+
 > **2027-01-02, audit batch 6, small refactors:** no visible change, no migration, no API change.
 > - The flight and hotel searches share their error texts, price-change reading and price-change text (`shared/offer-search.ts`, `booking/price-change.ts`). customer-web reads the API's problem type in one place (`shared/problems.ts`), and the backend recognises a duplicate key in one place (`BuildingBlocks/Persistence/DuplicateKey.cs`).
 > - The local test sign-in is compiled out of both production builds; `npm run check:no-development-sign-in` proves it, in CI too.

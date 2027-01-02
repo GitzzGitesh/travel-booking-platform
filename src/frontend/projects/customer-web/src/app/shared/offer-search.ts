@@ -99,6 +99,18 @@ export function offerGone(error: unknown): { readonly kind: 'soldOut' | 'expired
       : null;
 }
 
+/**
+ * F-163: the sign-in had ended, so the server refused the selection and removed the old session. Selecting again works,
+ * signed in or not. Null for any other problem.
+ */
+export function endedSession(
+  error: unknown,
+): { readonly kind: 'error'; readonly ended: true } | null {
+  return error instanceof HttpErrorResponse && error.status === 401
+    ? { kind: 'error', ended: true }
+    : null;
+}
+
 /** The order this selection already became (a repeat after a lost answer), or null. */
 export function existingOrder(error: unknown): string | null {
   const problem = problemBody<{ type?: unknown; orderId?: unknown }>(error);

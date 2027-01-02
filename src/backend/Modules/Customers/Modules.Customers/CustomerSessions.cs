@@ -124,8 +124,12 @@ internal static partial class CustomerSessions
                     context.Response.Cookies.Delete(HintCookieName, HintCookie());
                     return Task.CompletedTask;
                 },
-                // An API: no redirects to a login page, just the status.
-                OnRedirectToLogin = context => Status(context, StatusCodes.Status401Unauthorized),
+                // An API: no redirects to a login page, just the status. A cookie sent and still not signed in is of no use.
+                OnRedirectToLogin = async context =>
+                {
+                    await context.HttpContext.EndRefusedCustomerSessionAsync();
+                    await Status(context, StatusCodes.Status401Unauthorized);
+                },
                 OnRedirectToAccessDenied = context => Status(context, StatusCodes.Status403Forbidden),
                 OnRedirectToLogout = context => Status(context, StatusCodes.Status204NoContent),
                 OnRedirectToReturnUrl = context => Status(context, StatusCodes.Status204NoContent),

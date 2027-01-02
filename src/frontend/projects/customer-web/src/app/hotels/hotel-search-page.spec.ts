@@ -172,6 +172,24 @@ describe('HotelSearchPage', () => {
     await settle();
   }
 
+  it('asks to select again when an old sign-in had ended, at selection and at the price check (F-163)', async () => {
+    const refused = { status: 401, statusText: 'Unauthorized' };
+    await searchWith([offer('offer-1', '300')]);
+    const select = $('.offer button.select');
+    await click(select);
+    http.expectOne(selectUrl).flush(null, refused);
+    await settle();
+    expect($('.selection [role="alert"]').textContent).toContain('Your sign-in had ended.');
+
+    await click(select);
+    http.expectOne(selectUrl).flush(selected(), { status: 201, statusText: 'Created' });
+    await settle();
+    await click(button('Confirm price'));
+    http.expectOne(revalidateUrl).flush(null, refused);
+    await settle();
+    expect($('.selection [role="alert"]').textContent).toContain('Your sign-in had ended.');
+  });
+
   it('shows the home sections below the search until a search starts', async () => {
     const headings = (): string[] =>
       [...element.querySelectorAll('.content h2')].map((h) => h.textContent!.trim());

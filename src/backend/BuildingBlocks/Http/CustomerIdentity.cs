@@ -74,8 +74,20 @@ public static partial class CustomerIdentity
         var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CustomerIdentity).FullName!);
         LogRejected(logger, http.Request.Path.Value ?? string.Empty, http.TraceIdentifier);
         http.Response.Headers.WWWAuthenticate = "Bearer";
+        if (!bearer && !result.Succeeded)
+        {
+            await http.EndRefusedCustomerSessionAsync();
+        }
+
         return OptionalCustomer.Rejected;
     }
+
+    /// <summary>
+    /// Removes a session cookie that was just refused (F-163): expired, or made with keys we no longer hold. The browser
+    /// would otherwise send it with every request and be refused each time, until the customer signs in again.
+    /// </summary>
+    public static Task EndRefusedCustomerSessionAsync(this HttpContext http) =>
+        http.Request.Cookies.ContainsKey(SessionCookieName) ? http.SignOutAsync(SessionScheme) : Task.CompletedTask;
 
     [LoggerMessage(Level = LogLevel.Warning, EventName = "CustomerTokenRejected", Message = "Security: a customer token was refused on {Path} (trace {TraceId})")]
     private static partial void LogRejected(ILogger logger, string path, string traceId);

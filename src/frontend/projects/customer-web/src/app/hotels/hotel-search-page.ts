@@ -50,6 +50,7 @@ import { PriceChangeText } from '../booking/price-change';
 import {
   bookingRefusal,
   customerMoment,
+  endedSession,
   existingOrder,
   localToday,
   offerGone,
@@ -95,7 +96,7 @@ type SelectionState =
   | { readonly kind: 'saved'; readonly selection: SelectedHotelOfferResponse }
   | { readonly kind: 'expired' }
   | { readonly kind: 'soldOut' }
-  | { readonly kind: 'error' };
+  | { readonly kind: 'error'; readonly ended?: true };
 
 /**
  * Revalidating the saved selection with the hotel (F-01..F-03, F-53). A changed price, or changed terms at the same
@@ -316,7 +317,9 @@ export class HotelSearchPage {
       });
       outcome = { kind: 'saved', selection };
     } catch (error) {
-      outcome = isProblem(error, 422, 'offer-expired') ? { kind: 'expired' } : { kind: 'error' };
+      outcome = isProblem(error, 422, 'offer-expired')
+        ? { kind: 'expired' }
+        : (endedSession(error) ?? { kind: 'error' });
     }
     const current = this.state();
     if (current.kind !== 'results' || current.searchId !== state.searchId) {
@@ -505,7 +508,7 @@ export class HotelSearchPage {
 
   private applyPriceProblem(selectedOfferId: string, error: unknown): void {
     const change = priceChange(error);
-    const gone = offerGone(error);
+    const gone = offerGone(error) ?? endedSession(error);
     if (change) {
       const problem = problemBody<HotelSelectionProblemResponse>(error);
       this.applyPriceCheck(selectedOfferId, {
