@@ -150,6 +150,18 @@
   outline-offset: 1px;
 }
 
+/* The radio itself, clear, over its whole card. It never stops under the steps or the button at the foot. */
+input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+  scroll-margin-block: 11rem 6rem;
+}
+
 .aisle {
   align-self: center;
   font-size: var(--text-xs);

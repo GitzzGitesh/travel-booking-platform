@@ -23,6 +23,12 @@ h3 {
   font-size: var(--text-headline);
 }
 
+h3 button,
+.skip,
+fieldset input {
+  scroll-margin-block: 11rem 6rem;
+}
+
 h3 button {
   display: flex;
   align-items: center;

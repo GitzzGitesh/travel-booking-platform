@@ -134,6 +134,11 @@ h4 {
   text-align: center;
 }
 
+.stepper button,
+.segmented button {
+  scroll-margin-block: 11rem 6rem;
+}
+
 .stepper button {
   width: 36px;
   height: 36px;

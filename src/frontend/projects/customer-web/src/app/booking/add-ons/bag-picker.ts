@@ -26,7 +26,6 @@ import { WhoTabs } from './who-tabs';
           <input
             type="radio"
             name="bag"
-            class="visually-hidden"
             [value]="option.code ?? ''"
             [checked]="chosen() === option.code"
             (change)="store.chooseBag(journey(), traveller(), option.code)"
@@ -51,6 +50,7 @@ import { WhoTabs } from './who-tabs';
       gap: var(--space-3);
     }
     label {
+      position: relative;
       display: grid;
       justify-items: center;
       gap: var(--space-1);
@@ -61,6 +61,17 @@ import { WhoTabs } from './who-tabs';
       font-size: var(--text-sm);
       text-align: center;
       cursor: pointer;
+    }
+    /* The radio itself, clear, over its whole card. It never stops under the steps or the button at the foot. */
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: inherit;
+      scroll-margin-block: 11rem 6rem;
     }
     label:hover {
       border-color: var(--color-brand-line);

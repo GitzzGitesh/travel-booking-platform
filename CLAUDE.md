@@ -88,7 +88,7 @@ Also:
 
 ## Token and time efficiency rules
 
-1. Run only the tests affected by your change while working (single test file/class, or `--filter`). Full test suite runs ONCE, only before opening a PR or merging. Never rerun a suite that already passed unless code changed after it.
+1. Run only the tests affected by your change while working (single test file/class, or `--filter`). Before a PR, test the changed code and the functionality near it, never the full suite locally (product owner, 2027-01-02): CI runs everything on the PR. Merge the PR once every CI check is green. Never rerun a suite that already passed unless code changed after it.
 2. If one test fails, debug that one test only. Do not rerun the full suite to check a fix; rerun the failing test plus its neighbours.
 3. Do not re-read files you already read in this session. Do not re-verify things already verified. No repeated screenshots of unchanged pages.
 4. Keep reports short: what changed, test result in one line, PR number, what needs my decision. No long tables unless I ask.
