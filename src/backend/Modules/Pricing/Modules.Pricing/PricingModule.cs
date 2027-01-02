@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Orders.Contracts;
@@ -31,6 +32,7 @@ public static class PricingModule
         // context (as for Hotels): Flights and Hotels construct ICustomerPricing for every search, so without it pricing fails
         // on use inside CustomerPricing, which fails closed (PricingUnavailableException: 503 try-again), never a 500 while
         // resolving services. Migrations are never applied at startup (database rules).
+        services.AddDatabaseReadiness<PricingDbContext>();
         services.AddDbContext<PricingDbContext>(options =>
         {
             void Sql(Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder sql)

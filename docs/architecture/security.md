@@ -60,8 +60,13 @@ Tokens: the Api validates JWTs from both issuers with separate authentication sc
 | Supply-chain risk | Dependabot, lockfiles, licence checks, pinned SDKs |
 | XSS / injection | Angular sanitisation, strict CSP, parameterised queries |
 
+## Security headers of the sites
+- **customer-web:** its server sends a Content Security Policy (scripts by hash, Stripe allowed, no framing) and the other headers (ADR 0059).
+- **admin-web** is static files: its host must send a strict policy (the E2E server `tests/e2e/support/serve-spa.mjs` shows one that works). Still to do with hosting (Q2).
+
 ## Rate limiting and client addresses
 - Every anonymous `/api/v1` endpoint has a per-client rate-limit policy (`BuildingBlocks.Http.RateLimitPolicies`): `anonymous` by default, and the tighter `supplier-calls` where a request reaches a paid supplier. Payment provider notifications (webhooks) have their own budget, `payment-notifications`, so a provider's burst never competes with customers and a flood is cut before any signature check. Limits are in `RateLimiting` configuration and are per Api instance until a distributed limiter exists (ADR 0011).
+- The staff API is limited twice: loosely per address before authentication (`staff-addresses`), then per signed-in staff member by staff id (`RateLimiting:Staff`), so colleagues behind one office address do not use up each other's requests. Staff sign-in keeps the `anonymous` limit.
 - The client is the connection's address: per address for IPv4, per /64 prefix for IPv6 (one client controls a whole /64). It comes from `X-Forwarded-For` / `X-Forwarded-Proto` **only when the sender is a configured trusted proxy** (`ForwardedHeaders:KnownProxies/KnownNetworks`), and only the nearest hop counts. With nothing configured, forwarding is off. Never set `ASPNETCORE_FORWARDEDHEADERS_ENABLED`, which trusts every sender.
 - Each deployment sets its own ingress addresses (the hosting decision). Exposure outside Development stays gated until then (docs/progress.md).
 

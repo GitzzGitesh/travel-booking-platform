@@ -40,6 +40,12 @@ public sealed class ApiRateLimitingOptions
 
     /// <summary>A signed-in customer's travel-document downloads (ADR 0053), per customer: see <see cref="CustomerDocumentLimiter"/>.</summary>
     public RateLimitWindowOptions DocumentDownloads { get; set; } = new();
+
+    /// <summary>The staff API per address: see <see cref="RateLimitPolicies.StaffAddresses"/>.</summary>
+    public RateLimitWindowOptions StaffAddresses { get; set; } = new();
+
+    /// <summary>A signed-in staff member's requests, per staff id: see <see cref="StaffRequestLimiter"/>.</summary>
+    public RateLimitWindowOptions Staff { get; set; } = new();
 }
 
 internal static class ApiRateLimiting
@@ -54,7 +60,8 @@ internal static class ApiRateLimiting
     {
         services.AddOptions<ApiRateLimitingOptions>()
             .Bind(configuration.GetSection(ApiRateLimitingOptions.SectionName))
-            .Validate(o => IsValid(o.Anonymous) && IsValid(o.SupplierCalls) && IsValid(o.PaymentNotifications) && IsValid(o.Customer) && IsValid(o.DocumentDownloads), "RateLimiting windows need PermitLimit 1-100000 and WindowSeconds 1-3600.")
+            .Validate(o => IsValid(o.Anonymous) && IsValid(o.SupplierCalls) && IsValid(o.PaymentNotifications) && IsValid(o.Customer) && IsValid(o.DocumentDownloads)
+                && IsValid(o.StaffAddresses) && IsValid(o.Staff), "RateLimiting windows need PermitLimit 1-100000 and WindowSeconds 1-3600.")
             .ValidateOnStart();
 
         services.AddRateLimiter(limiter =>
@@ -63,19 +70,21 @@ internal static class ApiRateLimiting
             AddPolicy(limiter, RateLimitPolicies.Anonymous, options => options.Anonymous);
             AddPolicy(limiter, RateLimitPolicies.SupplierCalls, options => options.SupplierCalls);
             AddPolicy(limiter, RateLimitPolicies.PaymentNotifications, options => options.PaymentNotifications);
+            AddPolicy(limiter, RateLimitPolicies.StaffAddresses, options => options.StaffAddresses);
         });
 
-        // Per signed-in customer, after authorization (an endpoint filter), for their writes only.
-        services.AddSingleton(provider => new CustomerWriteLimiter(PerCustomer(provider, options => options.Customer)));
-        services.AddSingleton(provider => new CustomerDocumentLimiter(PerCustomer(provider, options => options.DocumentDownloads)));
+        // Per signed-in person, after authorization (endpoint filters): a customer's writes, a staff member's requests.
+        services.AddSingleton(provider => new CustomerWriteLimiter(PerPerson(provider, options => options.Customer)));
+        services.AddSingleton(provider => new CustomerDocumentLimiter(PerPerson(provider, options => options.DocumentDownloads)));
+        services.AddSingleton(provider => new StaffRequestLimiter(PerPerson(provider, options => options.Staff)));
         return services;
     }
 
-    private static PartitionedRateLimiter<string> PerCustomer(IServiceProvider provider, Func<ApiRateLimitingOptions, RateLimitWindowOptions> select)
+    private static PartitionedRateLimiter<string> PerPerson(IServiceProvider provider, Func<ApiRateLimitingOptions, RateLimitWindowOptions> select)
     {
         var window = select(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApiRateLimitingOptions>>().Value);
-        return PartitionedRateLimiter.Create<string, string>(customerId =>
-            RateLimitPartition.GetFixedWindowLimiter(customerId, _ => new FixedWindowRateLimiterOptions
+        return PartitionedRateLimiter.Create<string, string>(id =>
+            RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = window.PermitLimit,
                 Window = TimeSpan.FromSeconds(window.WindowSeconds),

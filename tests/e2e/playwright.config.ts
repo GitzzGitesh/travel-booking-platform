@@ -75,6 +75,8 @@ export default defineConfig({
         // Every journey comes from one local address, so the per-client limits (appsettings.json) are raised for E2E only.
         RateLimiting__Anonymous__PermitLimit: '10000',
         RateLimiting__SupplierCalls__PermitLimit: '10000',
+        RateLimiting__StaffAddresses__PermitLimit: '10000',
+        RateLimiting__Staff__PermitLimit: '10000',
       },
       reuseExistingServer: !process.env['CI'],
       timeout: 180_000,

@@ -4,12 +4,18 @@ import {
   isMainModule,
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
+import compression from 'compression';
 import express from 'express';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { publicOrigin } from './app/seo/public-origin';
 import { robotsTxt, sitemapXml } from './app/seo/site-pages';
+import { contentSecurityPolicy, inlineScriptHashes, securityHeaders } from './security-headers';
 import { createServerErrorHandler } from './server-error-handler';
+import { cacheControl } from './static-cache';
+
+/** Angular's own flag: false in a production build, set by the development server otherwise. */
+declare const ngDevMode: unknown;
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -24,8 +30,24 @@ function tryRead(path: string): string | null {
 
 const errorPage = tryRead(join(browserDistFolder, 'errors/500.html'));
 
+/** Every page the build wrote, read once at startup for the hashes of its inline scripts (ADR 0059). */
+function builtPages(): string[] {
+  try {
+    return readdirSync(browserDistFolder, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.html'))
+      .map((file) => readFileSync(join(browserDistFolder, file), 'utf8'));
+  } catch {
+    return []; // no hash: the policy is stricter, never weaker
+  }
+}
+
+const isDevServer = typeof ngDevMode === 'undefined' || !!ngDevMode;
+const csp = isDevServer ? null : contentSecurityPolicy(inlineScriptHashes(builtPages()));
+
 const app = express();
 app.disable('x-powered-by');
+app.use(securityHeaders(csp));
+app.use(compression());
 const angularApp = new AngularNodeAppEngine();
 
 // This server only renders the Angular app. It hosts no API endpoints: the frontend talks only
@@ -56,14 +78,10 @@ app.get('/sitemap.xml', (_req, res) => {
  */
 app.use(
   express.static(browserDistFolder, {
-    maxAge: '1y',
     index: false,
     redirect: false,
-    // The error page is never cached, so a changed contact or a fixed page shows at once (F-91).
     setHeaders: (res, path) => {
-      if (path.endsWith(join('errors', '500.html'))) {
-        res.setHeader('Cache-Control', 'no-store');
-      }
+      res.setHeader('Cache-Control', cacheControl(relative(browserDistFolder, path)));
     },
   }),
 );
@@ -72,6 +90,8 @@ app.use(
  * Handle all other requests by rendering the Angular application.
  */
 app.use((req, res, next) => {
+  // A page names the build's files, so it is checked again on each visit; a route may say otherwise (the 404).
+  res.set('Cache-Control', 'no-cache');
   angularApp
     .handle(req)
     .then((response) => (response ? writeResponseToNodeResponse(response, res) : next()))

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using TravelBooking.BuildingBlocks.Background.Persistence;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Access.Contracts;
 using TravelBooking.Modules.Orders.Application;
@@ -51,6 +52,7 @@ public static class OrdersModule
 
         // The module's own schema. The connection string is resolved on first use; migrations are never applied at
         // startup (database rules).
+        services.AddDatabaseReadiness<OrdersDbContext>();
         services.AddDbContext<OrdersDbContext>(options => options.UseSqlServer(
             configuration.GetConnectionString(OrdersDbContext.ConnectionStringName)
                 ?? throw new InvalidOperationException($"Connection string '{OrdersDbContext.ConnectionStringName}' is not configured."),

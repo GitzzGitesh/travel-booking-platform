@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Hotels.Application;
 using TravelBooking.Modules.Hotels.Contracts;
@@ -38,6 +39,7 @@ public static class HotelsModule
         // the context: Orders constructs Hotels' contracts for every order (ADR 0030 §6), and a flight order must not
         // depend on Hotels' configuration. Without it, hotel selection fails on use (a 500); search needs no database.
         // Migrations are never applied at startup (database rules).
+        services.AddDatabaseReadiness<HotelsDbContext>();
         services.AddDbContext<HotelsDbContext>(options =>
         {
             void Sql(Microsoft.EntityFrameworkCore.Infrastructure.SqlServerDbContextOptionsBuilder sql)

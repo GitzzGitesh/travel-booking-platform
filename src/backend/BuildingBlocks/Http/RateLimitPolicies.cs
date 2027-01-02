@@ -9,6 +9,12 @@ public static class RateLimitPolicies
     /// <summary>Anonymous API calls: the default for the <c>/api/v1</c> group.</summary>
     public const string Anonymous = "anonymous";
 
+    /// <summary>
+    /// The staff API per address, before authentication: loose enough for an office behind one address. Each signed-in staff
+    /// member has their own limit too (<see cref="StaffRequestLimiter"/>); staff sign-in keeps <see cref="Anonymous"/>.
+    /// </summary>
+    public const string StaffAddresses = "staff-addresses";
+
     /// <summary>Anonymous calls that reach a paid supplier (search, revalidation): a tighter limit against scraping.</summary>
     public const string SupplierCalls = "supplier-calls";
 

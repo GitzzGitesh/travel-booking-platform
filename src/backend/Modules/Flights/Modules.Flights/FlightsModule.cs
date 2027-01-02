@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TravelBooking.BuildingBlocks.Health;
 using TravelBooking.BuildingBlocks.Http;
 using TravelBooking.Modules.Flights.Application;
 using TravelBooking.Modules.Flights.Endpoints;
@@ -55,6 +56,7 @@ public static class FlightsModule
 
         // The module's own schema. The connection string is resolved when the context is first used, so search works
         // in environments without a database. Migrations are never applied at startup (database rules).
+        services.AddDatabaseReadiness<FlightsDbContext>();
         services.AddDbContext<FlightsDbContext>(options => options.UseSqlServer(
             configuration.GetConnectionString(FlightsDbContext.ConnectionStringName)
                 ?? throw new InvalidOperationException($"Connection string '{FlightsDbContext.ConnectionStringName}' is not configured."),

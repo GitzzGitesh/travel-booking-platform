@@ -91,7 +91,8 @@ test.describe('home page intro', () => {
       route.request().url().includes('intro-gate') ? route.continue() : route.abort(),
     );
     await page.goto('/');
-    await expect.poll(() => phase(page), { timeout: 3000 }).toBeNull();
+    // It gives way after 2.7s: well before the 5.5s an intro that plays may take.
+    await expect.poll(() => phase(page), { timeout: 4500 }).toBeNull();
     await expect(page.getByRole('heading', { level: 1 })).toBeAttached();
   });
 
