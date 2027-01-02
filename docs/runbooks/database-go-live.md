@@ -1,0 +1,46 @@
+# Database updates when going live
+
+**When:** before the first production release, and before every later release that brings a new migration.
+**Owner:** whoever deploys.
+
+## Where we are (2027-01-02)
+
+- **There is no live database yet.** Hosting is not set up, so nothing has been applied outside local and test databases.
+- **The update files are not missing.** Every migration is in Git on `main`. A migration file is only the instruction; each database changes when someone applies it there. CI applies all of them to a throwaway database on every run.
+- The local test database and its test bookings are never copied to production.
+- The applications never change a database at startup, on purpose: an update is a reviewed step of a release.
+
+## The two most recent updates (#156)
+
+| Migration | Schema | What it adds |
+|---|---|---|
+| `AddOptionalTravellerAndInvoiceDetails` | `customers` | Optional columns: frequent flyer on `Travellers`; company, tax number, address and region on `TravellerSets` |
+| `AddListedPromoCodes` | `pricing` | `PromoCodes.Listed`, false for every existing code |
+
+Both only add columns. Without them, the new code's queries on travellers and promo codes fail.
+
+## First release: apply everything
+
+A new database needs **every** migration of all eight modules, not only these two: Flights, Orders, Access, Payments, Customers, Hotels, Pricing and Notifications.
+
+For each module:
+
+1. Write the SQL and review it: `dotnet ef migrations script --idempotent --project src/backend/Modules/<Module>/Modules.<Module> --startup-project src/backend/Modules/<Module>/Modules.<Module> --output <file>.sql`
+2. Apply the reviewed script with the release's own database identity, **before** the new Api and Worker start.
+3. Check that the schema's migration history names the module's newest migration.
+
+## Later releases
+
+1. Back up, or confirm that point-in-time restore is on.
+2. Apply the pending migrations as above, then deploy the Api and the Worker together.
+
+## Do NOT
+
+- Apply `Integrations.Payments.Mock` migrations to production (`mock-payment-provider.md`).
+- Run a migration's `Down` in production: it drops the columns and the data in them.
+- Put a connection string or password in Git, this file or a ticket.
+
+## Still to do
+
+- Choose the hosting, then add the release pipeline that runs these steps.
+- Write `database-restore.md` with the first production deployment.
