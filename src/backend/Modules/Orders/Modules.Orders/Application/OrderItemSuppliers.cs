@@ -12,6 +12,8 @@ internal enum ItemUnavailable
     NeedsPriceCheck,
     Expired,
     SoldOut,
+    DepartsTooSoon,
+    ReturnTooSoon,
     TryAgain,
     SupplierCannotBook,
 }
@@ -49,6 +51,8 @@ internal sealed class OrderItemSelections(IFlightSelections flights, IHotelSelec
                 FlightSelectionUnavailable.NeedsPriceCheck => ItemUnavailable.NeedsPriceCheck,
                 FlightSelectionUnavailable.Expired => ItemUnavailable.Expired,
                 FlightSelectionUnavailable.SoldOut => ItemUnavailable.SoldOut,
+                FlightSelectionUnavailable.DepartsTooSoon => ItemUnavailable.DepartsTooSoon,
+                FlightSelectionUnavailable.ReturnTooSoon => ItemUnavailable.ReturnTooSoon,
                 FlightSelectionUnavailable.TryAgain => ItemUnavailable.TryAgain,
                 FlightSelectionUnavailable.SupplierCannotBook => ItemUnavailable.SupplierCannotBook,
                 _ => ItemUnavailable.NotFound,

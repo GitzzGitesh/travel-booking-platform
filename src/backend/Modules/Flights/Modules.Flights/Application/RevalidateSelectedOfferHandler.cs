@@ -24,6 +24,9 @@ internal abstract record SelectedOfferFailure
     /// <summary>F-03: the offer sold out. The customer searches again.</summary>
     internal sealed record SoldOut : SelectedOfferFailure;
 
+    /// <summary>F-160, F-161: too close to departure, or to the outbound's arrival. Nothing changed; the customer chooses another flight.</summary>
+    internal sealed record CannotBeSold(NotSellable Reason) : SelectedOfferFailure;
+
     /// <summary>The quote being accepted is not the current one (the price changed again, or nothing was quoted).</summary>
     internal sealed record StaleQuote : SelectedOfferFailure;
 
@@ -42,7 +45,7 @@ internal abstract record SelectedOfferFailure
 /// Revalidation is a read at the supplier, so repeating it is safe. Our charges are priced again with the current rules
 /// (ADR 0038): changed charges at the same supplier price are a quote too (F-05). Pricing fails closed: nothing is saved.
 /// </summary>
-internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, FlightProviders providers, ICustomerPricing pricing, TimeProvider timeProvider)
+internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, FlightProviders providers, ICustomerPricing pricing, BookingWindow window, TimeProvider timeProvider)
 {
     /// <param name="customerId">The caller (from a validated token only), or null: another customer's selection is not found.</param>
     public async Task<Result<SelectedOffer, SelectedOfferFailure>> HandleAsync(Guid selectedOfferId, string? customerId, CancellationToken cancellationToken)
@@ -62,6 +65,11 @@ internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, 
         if (offer.OfferExpiresAt <= now)
         {
             return await MarkUnavailable(offer, SelectedOfferStatus.Expired, cancellationToken);
+        }
+
+        if (window.Check(offer.Slices) is { } notSellable)
+        {
+            return Failure(new SelectedOfferFailure.CannotBeSold(notSellable));
         }
 
         if (providers.FindFor(offer.ProviderId, ProviderOperation.Revalidate) is not { } provider)
@@ -85,6 +93,12 @@ internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, 
         if (revalidated.Value.ExpiresAt <= now)
         {
             return await MarkUnavailable(offer, SelectedOfferStatus.Expired, cancellationToken);
+        }
+
+        // The supplier may have moved the flights since they were selected.
+        if (window.Check(revalidated.Value.Slices) is { } moved)
+        {
+            return Failure(new SelectedOfferFailure.CannotBeSold(moved));
         }
 
         var charges = await FlightPricing.PriceAsync(pricing, revalidated.Value, offer.Adults + offer.Children + offer.Infants, offer.Cabin, cancellationToken);
@@ -127,7 +141,7 @@ internal sealed class RevalidateSelectedOfferHandler(ISelectedOfferStore store, 
 /// The customer accepts a changed price (F-01) by the quote id they were shown. Idempotent: accepting the same quote
 /// again returns the confirmed selection. The price itself never comes from the client.
 /// </summary>
-internal sealed class AcceptSelectedOfferPriceHandler(ISelectedOfferStore store, TimeProvider timeProvider)
+internal sealed class AcceptSelectedOfferPriceHandler(ISelectedOfferStore store, BookingWindow window, TimeProvider timeProvider)
 {
     /// <param name="customerId">The caller (from a validated token only), or null: only the owner accepts an owned selection's price.</param>
     public async Task<Result<SelectedOffer, SelectedOfferFailure>> HandleAsync(Guid selectedOfferId, Guid priceQuoteId, string? customerId, CancellationToken cancellationToken)
@@ -136,6 +150,11 @@ internal sealed class AcceptSelectedOfferPriceHandler(ISelectedOfferStore store,
         if (offer is null || !offer.IsVisibleTo(customerId))
         {
             return Result<SelectedOffer, SelectedOfferFailure>.Failure(new SelectedOfferFailure.NotFound());
+        }
+
+        if (offer.IsAvailable && window.Check(offer.Slices) is { } notSellable)
+        {
+            return Result<SelectedOffer, SelectedOfferFailure>.Failure(new SelectedOfferFailure.CannotBeSold(notSellable));
         }
 
         var accepted = offer.AcceptPrice(priceQuoteId, timeProvider.GetUtcNow());

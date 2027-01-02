@@ -123,6 +123,9 @@ internal abstract record CheckoutFailure
     /// <summary>F-03: search again.</summary>
     internal sealed record SoldOut(Guid ItemId) : CheckoutFailure;
 
+    /// <summary>F-160, F-161: too close to departure, or to the outbound's arrival. Nothing was charged; choose other flights.</summary>
+    internal sealed record CannotBeSold(ItemUnavailable Reason) : CheckoutFailure;
+
     /// <summary>The supplier could not answer, or the order changed at the same time: nothing was charged; retry.</summary>
     internal sealed record TryAgain : CheckoutFailure;
 
@@ -293,6 +296,7 @@ internal sealed class AuthorizeCheckoutHandler(
                     ItemUnavailable.NeedsPriceCheck => new CheckoutFailure.PriceChanged(item.Id),
                     ItemUnavailable.Expired or ItemUnavailable.NotFound => new CheckoutFailure.OfferExpired(item.Id),
                     ItemUnavailable.SoldOut => new CheckoutFailure.SoldOut(item.Id),
+                    ItemUnavailable.DepartsTooSoon or ItemUnavailable.ReturnTooSoon => new CheckoutFailure.CannotBeSold(revalidated.Error),
                     ItemUnavailable.SupplierCannotBook => new CheckoutFailure.SupplierCannotBook(item.Id),
                     _ => new CheckoutFailure.TryAgain(),
                 };

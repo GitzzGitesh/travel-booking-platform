@@ -237,6 +237,8 @@ public sealed class AuthorizeCheckoutHandlerTests
     [InlineData(FlightSelectionUnavailable.Expired, typeof(CheckoutFailure.OfferExpired))] // F-02
     [InlineData(FlightSelectionUnavailable.NotFound, typeof(CheckoutFailure.OfferExpired))]
     [InlineData(FlightSelectionUnavailable.SoldOut, typeof(CheckoutFailure.SoldOut))] // F-03
+    [InlineData(FlightSelectionUnavailable.DepartsTooSoon, typeof(CheckoutFailure.CannotBeSold))] // F-160
+    [InlineData(FlightSelectionUnavailable.ReturnTooSoon, typeof(CheckoutFailure.CannotBeSold))] // F-161
     [InlineData(FlightSelectionUnavailable.TryAgain, typeof(CheckoutFailure.TryAgain))]
     [InlineData(FlightSelectionUnavailable.SupplierCannotBook, typeof(CheckoutFailure.SupplierCannotBook))] // Q6: a search-only adapter
     internal async Task An_offer_that_cannot_be_booked_is_never_paid_for(FlightSelectionUnavailable reason, Type expected)

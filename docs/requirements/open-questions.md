@@ -43,6 +43,9 @@ Business and requirement decisions that engineering cannot make alone. Add quest
 
 ## Answered
 
+### Q36. How late a flight can be booked (answered 2027-01-02)
+**Answer (product owner):** **up to 4 hours before departure.** Later flights are refused at search, selection and checkout, with a clear message. A return that leaves before the outbound lands is refused too, and so is one that leaves too soon after. **Decided by Claude (delegated), for the product owner to confirm:** "too soon" is less than **2 hours** after the outbound lands. Both limits are constants in `BookingWindow` (Flights). To check with Amadeus: how close to departure a ticket can still be issued.
+
 ### Q1. Merchant of record: flights (answered 2026-09-25)
 **Answer:** **Option A. Our company is the merchant of record for flights**: we charge the customer, and the supplier is settled separately. This keeps card entry on our payment provider's hosted fields (PCI SAQ-A, ADR 0006) and supports the authorize → book → capture flow (ADR 0005). **Not decided:** the hotel model, charge currencies and FX (Q5), the payment provider's commercial terms, fraud rules (Q10), refund thresholds (Q11), and supplier settlement (Q6).
 

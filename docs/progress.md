@@ -9,11 +9,17 @@ _Last updated: 2027-01-01 (browser test of both sites and its fixes; customer-si
 > - F-04 has a test, and F-62's existing test is recorded. The admin queue journey also passes on a used database.
 > - New runbook `deployment-settings.md`: among others `NG_ALLOWED_HOSTS`, without which every page answers 400.
 
+> **2027-01-02, audit batch 3, booking rules (Q36, F-160, F-161):**
+> - A flight can be booked up to 4 hours before it leaves. A return must leave at least 2 hours after the outbound lands. Both are checked at search, selection, price check, order and checkout, in the airports' time zones, and the customer is told why. KI-1 and KI-2 are closed.
+> - Two browser journeys: a customer's cancellation handled by staff, and a refund opened by one person and approved by another. The browser tests now run the Worker too, which charges and refunds.
+> - No migration, no change to the API's shape (two new problem types).
+> - **Next:** batch 4, once the product owner confirms how long to keep expired selections (7 days proposed).
+
 > **2027-01-02, audit batch 2, protect the site (ADR 0059):**
 > - The customer site sends security headers with a strict script policy that allows Stripe, compresses pages and scripts, and lets browsers keep only versioned files for a year.
 > - `/health/ready` checks every module's database; `/health` still says only that the Api runs.
 > - Staff are limited by staff id (120 requests a minute each), no longer together by address.
-> - **Still open:** the admin site's headers belong to its host (Q2). **Next:** batch 3, once the product owner confirms the minimum booking time before departure.
+> - **Still open:** the admin site's headers belong to its host (Q2).
 
 > **2027-01-01, fare families, review page and coupons (ADR 0056, 0057, 0058):** built on the mock supplier, in the shapes a distribution system returns, so the Amadeus adapter can replace it with no page change.
 > - **Results:** three fares per flight compared in a pop-up, prices on seven nearby dates, five sort orders, quick filters (Refundable, Zero Cancellation, Best Value).

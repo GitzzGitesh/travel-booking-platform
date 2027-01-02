@@ -104,7 +104,7 @@ public sealed class SearchFlightsHandlerTests
         Enum.GetValues<ProviderErrorKind>().ShouldAllBe(kind => ProviderProblems.For(kind).StatusCode >= 422);
 
     private static SearchFlightsHandler Handler(IFlightProvider provider, FakeCustomerPricing? pricing = null) =>
-        new(new FlightProviders([provider]), new FlightSearchCache(NewCache(), NullLogger<FlightSearchCache>.Instance), pricing ?? new FakeCustomerPricing(), _clock,
+        new(new FlightProviders([provider]), new FlightSearchCache(NewCache(), NullLogger<FlightSearchCache>.Instance), pricing ?? new FakeCustomerPricing(), BookingWindowTests.At(_clock), _clock,
             NullLogger<SearchFlightsHandler>.Instance);
 
     internal static HybridCache NewCache() =>

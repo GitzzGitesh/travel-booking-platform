@@ -1,6 +1,18 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
+ * Moves the calendar's focused day with a key, and waits until it has moved. The calendar redraws when a picked date is in
+ * another month, and a key pressed before the new day has focus is lost: the test would then search other dates.
+ */
+async function moveDay(page: Page, key: string): Promise<void> {
+  const day = page.getByRole('dialog').locator('button.day:focus');
+  const before = (await day.getAttribute('data-date'))!;
+  await page.keyboard.press(key);
+  await expect(day).toHaveAttribute('data-date', /./);
+  await expect(day).not.toHaveAttribute('data-date', before);
+}
+
+/**
  * Fills the search with the keyboard-driven calendar: it opens on today, so 4 weeks and 2 days later is 30 days
  * ahead, and a round trip continues straight to the return date, one week after departure.
  */
@@ -41,12 +53,12 @@ export async function fillSearch(
     'ArrowRight',
     'ArrowRight',
   ]) {
-    await page.keyboard.press(key);
+    await moveDay(page, key);
   }
   await page.keyboard.press('Enter');
   if (options.roundTrip) {
     await expect(page.getByRole('heading', { name: 'Choose your return date' })).toBeVisible();
-    await page.keyboard.press('ArrowDown');
+    await moveDay(page, 'ArrowDown');
     await page.keyboard.press('Enter');
   }
   await expect(page.getByRole('dialog')).toHaveCount(0);

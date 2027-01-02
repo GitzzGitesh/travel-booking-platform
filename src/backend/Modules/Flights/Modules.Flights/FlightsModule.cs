@@ -35,6 +35,7 @@ public static class FlightsModule
         // Airport and airline reference data (names, IANA time zones): core data, not part of the provider port (ADR 0014).
         services.TryAddSingleton<IAirportDirectory, Infrastructure.ReferenceData.EmbeddedAirportDirectory>();
         services.TryAddSingleton<IAirlineDirectory, Infrastructure.ReferenceData.EmbeddedAirlineDirectory>();
+        services.AddSingleton<BookingWindow>();
         services.AddScoped<SearchFlightsHandler>();
         services.AddScoped<SearchDateFaresHandler>();
         services.AddScoped<SelectFlightOfferHandler>();

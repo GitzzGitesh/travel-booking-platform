@@ -30,6 +30,7 @@ internal static class SearchFlightsEndpoint
         {
             SearchFlightsFailure.InvalidDates invalid => TypedResults.ValidationProblem(
                 new Dictionary<string, string[]> { [invalid.Field] = [invalid.Message] }),
+            SearchFlightsFailure.NothingSellable none => NotSellableProblems.For(none.Reason),
             SearchFlightsFailure.ProviderFailed failed => ProviderProblems.For(failed.Error.Kind),
             _ => throw new InvalidOperationException($"Unhandled search failure {result.Error}."),
         };

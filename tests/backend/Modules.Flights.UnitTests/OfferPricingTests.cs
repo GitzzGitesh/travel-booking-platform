@@ -203,7 +203,7 @@ public sealed class OfferPricingTests
         var store = new RecordingStore();
         var pricing = new FakeCustomerPricing { MarkupPerPassenger = 15m, ServiceFee = 3m };
 
-        var result = await new SelectFlightOfferHandler(cache, store, pricing, new FakeTimeProvider(_now)).HandleAsync(searchId, offerId, "customer-1", TestContext.Current.CancellationToken);
+        var result = await new SelectFlightOfferHandler(cache, store, pricing, BookingWindowTests.At(new FakeTimeProvider(_now)), new FakeTimeProvider(_now)).HandleAsync(searchId, offerId, "customer-1", TestContext.Current.CancellationToken);
 
         result.Value.Offer.CustomerAgreedTotal.ShouldBe(Xts(288m));
         store.Added.ShouldHaveSingleItem().Charges.RuleId.ShouldBe(_rule);
@@ -216,7 +216,7 @@ public sealed class OfferPricingTests
         var store = new RecordingStore();
 
         await Should.ThrowAsync<PricingUnavailableException>(() =>
-            new SelectFlightOfferHandler(cache, store, new FakeCustomerPricing { Unavailable = true }, new FakeTimeProvider(_now))
+            new SelectFlightOfferHandler(cache, store, new FakeCustomerPricing { Unavailable = true }, BookingWindowTests.At(new FakeTimeProvider(_now)), new FakeTimeProvider(_now))
                 .HandleAsync(searchId, offerId, "customer-1", TestContext.Current.CancellationToken));
         store.Added.ShouldBeEmpty();
     }
@@ -257,7 +257,7 @@ public sealed class OfferPricingTests
         var revalidation = Revalidation(store, pricing);
         var providers = new FlightProviders([new RevalidatingProvider()]);
 
-        var result = await new FlightSelections(store, revalidation, providers, new FakeTimeProvider(_now)).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
+        var result = await new FlightSelections(store, revalidation, providers, BookingWindowTests.At(new FakeTimeProvider(_now)), new FakeTimeProvider(_now)).RevalidateAsync(offer.Id, SelectedOfferStateTests.Customer, TestContext.Current.CancellationToken);
 
         var bookable = result.Value;
         (bookable.AgreedTotalPrice, bookable.SupplierPrice, bookable.Markup, bookable.ServiceFee).ShouldBe((Xts(295m), Xts(270m), Xts(20m), Xts(5m)));
@@ -355,7 +355,8 @@ public sealed class OfferPricingTests
         new FlightProviders([new SearchingProvider(offers)]),
         new FlightSearchCache(SearchFlightsHandlerTests.NewCache(), NullLogger<FlightSearchCache>.Instance),
         pricing,
-        new FakeTimeProvider(new DateTimeOffset(2027, 3, 10, 0, 30, 0, TimeSpan.Zero)),
+        BookingWindowTests.At(new FakeTimeProvider(_now)),
+        new FakeTimeProvider(_now),
         NullLogger<SearchFlightsHandler>.Instance);
 
     private static async Task<(FlightSearchCache Cache, Guid SearchId, Guid OfferId)> CachedSearch(FlightOffer offer)
@@ -367,7 +368,7 @@ public sealed class OfferPricingTests
     }
 
     private static RevalidateSelectedOfferHandler Revalidation(ISelectedOfferStore store, FakeCustomerPricing pricing) =>
-        new(store, new FlightProviders([new RevalidatingProvider()]), pricing, new FakeTimeProvider(_now));
+        new(store, new FlightProviders([new RevalidatingProvider()]), pricing, BookingWindowTests.At(new FakeTimeProvider(_now)), new FakeTimeProvider(_now));
 
     private sealed class RecordingStore(SelectedOffer? offer = null) : ISelectedOfferStore
     {

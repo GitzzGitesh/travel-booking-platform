@@ -103,7 +103,7 @@ public sealed class FlightSelectionsTests
 
     // GetBookableAsync reads the store only: the revalidation handler is never called here.
     private FlightSelections Selections(SelectedOffer offer) =>
-        new(new SingleOfferStore(offer), new RevalidateSelectedOfferHandler(new SingleOfferStore(offer), new FlightProviders([]), new FakeCustomerPricing(), _clock), new FlightProviders([]), _clock);
+        new(new SingleOfferStore(offer), new RevalidateSelectedOfferHandler(new SingleOfferStore(offer), new FlightProviders([]), new FakeCustomerPricing(), BookingWindowTests.At(_clock), _clock), new FlightProviders([]), BookingWindowTests.At(_clock), _clock);
 
     private sealed class SingleOfferStore(SelectedOffer offer) : ISelectedOfferStore
     {

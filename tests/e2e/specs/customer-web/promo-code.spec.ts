@@ -41,7 +41,7 @@ function thousandths(text: string | null): number {
 }
 
 // CUS-26 (ADR 0054): one person proposes a code, another approves it, and a customer pays the discounted total. The
-// capture of that amount runs in the Worker, which this suite does not start: PromoCodeApiTests covers it.
+// capture of that amount runs in the Worker: PromoCodeApiTests covers it.
 test('a promo code is proposed, approved by someone else, applied and paid with its discount', async ({
   page,
   browser,

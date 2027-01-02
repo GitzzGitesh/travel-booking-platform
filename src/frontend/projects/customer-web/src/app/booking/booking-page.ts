@@ -1364,6 +1364,8 @@ export class BookingPage {
       case 'offer-expired':
       case 'sold-out':
       case 'not-bookable':
+      case 'departure-too-soon':
+      case 'return-too-soon':
         this.endAttempt();
         this.searchAgain.set(true);
         return `${problem.title ?? `This ${this.product()} is no longer available.`} Your card has not been charged.`;

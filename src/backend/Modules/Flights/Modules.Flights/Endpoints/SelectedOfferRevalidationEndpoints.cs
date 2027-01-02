@@ -61,6 +61,7 @@ internal static class SelectedOfferProblems
         SelectedOfferFailure.NotFound => Problem(StatusCodes.Status404NotFound, "selected-offer-not-found", "This selection was not found. Please search again."),
         SelectedOfferFailure.OfferExpired => Problem(StatusCodes.Status422UnprocessableEntity, "offer-expired", "This offer is no longer available. Please search again."),
         SelectedOfferFailure.SoldOut => Problem(StatusCodes.Status422UnprocessableEntity, "sold-out", "This flight is sold out. Please search again."),
+        SelectedOfferFailure.CannotBeSold refused => NotSellableProblems.For(refused.Reason),
         SelectedOfferFailure.StaleQuote => Problem(StatusCodes.Status409Conflict, "price-quote-stale", "The price has changed again. Please check the latest price."),
         SelectedOfferFailure.Conflict => Problem(StatusCodes.Status409Conflict, "concurrency-conflict", "This selection was updated at the same time. Please try again."),
         SelectedOfferFailure.ProviderFailed { Error.Kind: ProviderErrorKind.Unavailable or ProviderErrorKind.RateLimited or ProviderErrorKind.AuthFailure or ProviderErrorKind.Unknown } =>
